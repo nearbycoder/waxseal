@@ -12,6 +12,15 @@ publish.workspace = true
 waxseal-core = { workspace = true }
 hound = { workspace = true }
 thiserror = { workspace = true }
+symphonia = { version = "0.5", default-features = false, features = ["aac", "alac", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
+
+# Core Audio (process taps for system audio) on macOS, WASAPI (loopback) on Windows.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+cpal = "0.18"
+
+# Linux: PulseAudio's protocol in pure Rust (also served by PipeWire), for monitor sources.
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "0.18", features = ["pulseaudio"] }
 
 [dev-dependencies]
 tempfile = "3"
