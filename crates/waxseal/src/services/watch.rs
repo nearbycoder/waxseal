@@ -106,7 +106,14 @@ mod mac {
 
     #[link(name = "CoreAudio", kind = "framework")]
     unsafe extern "C" {
-        fn AudioObjectGetPropertyData(object: u32, address: *const Address, qualifier_size: u32, qualifier: *const c_void, size: *mut u32, data: *mut c_void) -> i32;
+        fn AudioObjectGetPropertyData(
+            object: u32,
+            address: *const Address,
+            qualifier_size: u32,
+            qualifier: *const c_void,
+            size: *mut u32,
+            data: *mut c_void,
+        ) -> i32;
     }
 
     const fn fourcc(s: &[u8; 4]) -> u32 {

@@ -81,22 +81,63 @@ impl Hub {
 
     pub fn run(mut self, rx: Receiver<Cmd>) {
         self.report_models();
+        // The keychain's copy of the trial clock (deleting preferences doesn't restart a trial).
+        let merged = waxseal_core::license::TrialClock::merge(self.prefs.trial, super::keystore::read_trial());
+        if let Some(t) = merged {
+            super::keystore::write_trial(&t);
+            self.emit(Event::Trial(t));
+        }
         for cmd in rx {
             if matches!(cmd, Cmd::Shutdown) {
                 break;
             }
             self.handle_cmd(cmd);
         }
+        // Quitting mid-recording: stop, let the audio seal and the transcript catch up, and save
+        // the meeting here, since the window won't see `RecordingFinished`.
         if let Some(mut s) = self.session.take() {
+            let was_recording = !s.is_finished();
             s.stop();
-            for _ in 0..50 {
+            for _ in 0..200 {
                 if s.is_finished() {
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
+            if was_recording
+                && s.is_finished()
+                && let Some(f) = s.join()
+            {
+                self.save_interrupted(f);
+            }
         }
         self.engines.shutdown();
+    }
+
+    /// Saves a recording the app quit during: the meeting as the window last saved it, plus the
+    /// rest of the transcript and the sealed audio.
+    fn save_interrupted(&self, f: recorder::Finished) {
+        let Some(store) = &self.store else { return };
+        let Ok(mut m) = store.load_meeting(&f.meeting_id) else { return };
+        if m.status != MeetingStatus::Recording {
+            return;
+        }
+        for seg in f.segments {
+            if !m.segments.iter().any(|x| x.speaker == seg.speaker && x.start_ms == seg.start_ms) {
+                transcript::insert_segment(&mut m, seg);
+            }
+        }
+        if m.language.is_none() {
+            m.language = f.language;
+        }
+        m.duration_ms = m.duration_ms.max(f.duration_ms);
+        m.audio = f.audio;
+        if self.prefs.delete_audio_after_transcription && store.delete_audio(&m.id).is_ok() {
+            m.audio = AudioState::None;
+        }
+        m.status = MeetingStatus::Ready;
+        m.updated_at = Utc::now();
+        let _ = store.save_meeting(&m);
     }
 
     fn report_models(&self) {
@@ -131,7 +172,7 @@ impl Hub {
                     return;
                 }
                 match Vault::open(&self.dirs.library) {
-                    Ok(mut v) if v.needs_passcode() => {
+                    Ok(v) if v.needs_passcode() => {
                         self.vault = Some(v);
                         let _ = &mut self.vault;
                         self.emit(Event::NeedsPasscode);
@@ -148,17 +189,19 @@ impl Hub {
             }
             Cmd::CreateVault { passcode } => match Vault::create(&self.dirs.library, &SystemKeyStore) {
                 Ok(mut v) => {
-                    if let Some(p) = passcode {
-                        if let Err(e) = v.set_passcode(&p, KdfParams::DEFAULT, &SystemKeyStore) {
-                            self.toast(format!("Couldn't set the passcode: {e}"), true);
-                        }
+                    if let Some(p) = passcode
+                        && let Err(e) = v.set_passcode(&p, KdfParams::DEFAULT, &SystemKeyStore)
+                    {
+                        self.toast(format!("Couldn't set the passcode: {e}"), true);
                     }
                     self.opened(v);
                 }
                 Err(e) => self.emit(Event::LibraryFailed(e.to_string())),
             },
             Cmd::Unlock(pass) => {
-                let Some(mut v) = self.vault.take() else { return };
+                let Some(mut v) = self.vault.take() else {
+                    return;
+                };
                 match v.unlock_with_passcode(&pass) {
                     Ok(()) => self.opened(v),
                     Err(e) => {
@@ -184,7 +227,7 @@ impl Hub {
                 }
             }
             Cmd::Lock => {
-                if self.session.is_some() {
+                if self.session.as_ref().is_some_and(|s| !s.is_finished()) {
                     return;
                 }
                 if let Some(v) = self.vault.as_mut().filter(|v| v.needs_passcode()) {
@@ -195,10 +238,10 @@ impl Hub {
                 }
             }
             Cmd::SaveMeeting(m) => {
-                if let Some(store) = &self.store {
-                    if let Err(e) = store.save_meeting(&m) {
-                        self.toast(format!("Couldn't save “{}”: {e}", m.title), true);
-                    }
+                if let Some(store) = &self.store
+                    && let Err(e) = store.save_meeting(&m)
+                {
+                    self.toast(format!("Couldn't save “{}”: {e}", m.title), true);
                 }
             }
             Cmd::DeleteMeeting(id) => {
@@ -219,10 +262,10 @@ impl Hub {
                 }
             }
             Cmd::SaveLibrary(lib) => {
-                if let Some(store) = &self.store {
-                    if let Err(e) = store.save_library(&lib) {
-                        self.toast(format!("Couldn't save settings: {e}"), true);
-                    }
+                if let Some(store) = &self.store
+                    && let Err(e) = store.save_library(&lib)
+                {
+                    self.toast(format!("Couldn't save settings: {e}"), true);
                 }
             }
             Cmd::SavePrefs(p) => {
@@ -239,7 +282,9 @@ impl Hub {
                 self.report_models();
             }
             Cmd::StartRecording(req) => {
-                let Some(store) = self.store.clone() else { return };
+                let Some(store) = self.store.clone() else {
+                    return;
+                };
                 if self.session.as_ref().is_some_and(|s| !s.is_finished()) {
                     return;
                 }
@@ -263,7 +308,9 @@ impl Hub {
                         let id = m.id.clone();
                         let mut progress = |p: waxseal_core::summarize::Progress| {
                             let (stage, fraction) = match p.stage {
-                                Stage::Reading => (format!("Reading part {} of {}", (p.done + 1).min(p.total), p.total), 0.1 + 0.6 * p.done as f32 / p.total.max(1) as f32),
+                                Stage::Reading => {
+                                    (format!("Reading part {} of {}", (p.done + 1).min(p.total), p.total), 0.1 + 0.6 * p.done as f32 / p.total.max(1) as f32)
+                                }
                                 Stage::Combining => ("Combining sections".to_owned(), 0.75),
                                 Stage::Writing => ("Writing notes".to_owned(), if p.done == 0 { 0.8 } else { 1.0 }),
                             };
@@ -325,17 +372,11 @@ impl Hub {
             }
             Cmd::TestSystemAudio => {
                 let handle = self.handle.clone();
-                std::thread::Builder::new()
-                    .name("waxseal-audio-test".into())
-                    .spawn(move || emit(&handle, Event::SystemAudioTest(system_audio_test())))
-                    .ok();
+                std::thread::Builder::new().name("waxseal-audio-test".into()).spawn(move || emit(&handle, Event::SystemAudioTest(system_audio_test()))).ok();
             }
             Cmd::CheckMic => {
                 let handle = self.handle.clone();
-                std::thread::Builder::new()
-                    .name("waxseal-mic-check".into())
-                    .spawn(move || emit(&handle, Event::MicPermission(mic_check())))
-                    .ok();
+                std::thread::Builder::new().name("waxseal-mic-check".into()).spawn(move || emit(&handle, Event::MicPermission(mic_check()))).ok();
             }
             Cmd::CheckUpdates { manual } => {
                 let handle = self.handle.clone();
@@ -389,14 +430,16 @@ impl Hub {
     }
 
     fn play(&mut self, id: String) {
-        let Some(store) = self.store.clone() else { return };
+        let Some(store) = self.store.clone() else {
+            return;
+        };
         let mut slot = self.playback.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((pid, p)) = slot.as_ref() {
-            if *pid == id {
-                p.play();
-                self.emit(Event::Playback { meeting_id: id, playing: true, position_ms: p.position_ms(), duration_ms: p.duration_ms() });
-                return;
-            }
+        if let Some((pid, p)) = slot.as_ref()
+            && *pid == id
+        {
+            p.play();
+            self.emit(Event::Playback { meeting_id: id, playing: true, position_ms: p.position_ms(), duration_ms: p.duration_ms() });
+            return;
         }
         *slot = None;
         match waxseal_audio::sealed::read(&store.audio_path(&id), store.key(), &id).map_err(|e| e.to_string()).and_then(Playback::new) {
@@ -413,7 +456,9 @@ impl Hub {
                         loop {
                             std::thread::sleep(Duration::from_millis(250));
                             let guard = pb.lock().unwrap_or_else(|e| e.into_inner());
-                            let Some((pid, p)) = guard.as_ref().filter(|(pid, _)| *pid == id) else { return };
+                            let Some((pid, p)) = guard.as_ref().filter(|(pid, _)| *pid == id) else {
+                                return;
+                            };
                             let playing = p.is_playing();
                             emit(&handle, Event::Playback { meeting_id: pid.clone(), playing, position_ms: p.position_ms(), duration_ms: p.duration_ms() });
                             if !playing {
@@ -428,7 +473,9 @@ impl Hub {
     }
 
     fn import(&mut self, path: PathBuf, template: String) {
-        let Some(store) = self.store.clone() else { return };
+        let Some(store) = self.store.clone() else {
+            return;
+        };
         let (engines, handle) = (self.engines.clone(), self.handle.clone());
         std::thread::Builder::new()
             .name("waxseal-import".into())
@@ -473,7 +520,10 @@ impl Hub {
                             }
                             for s in segs {
                                 if let Some(text) = transcript::clean_text(&s.text, s.no_speech) {
-                                    transcript::insert_segment(&mut m, Segment { id: 0, speaker: "room".into(), start_ms: s.start_ms, end_ms: s.end_ms, text, edited: false });
+                                    transcript::insert_segment(
+                                        &mut m,
+                                        Segment { id: 0, speaker: "room".into(), start_ms: s.start_ms, end_ms: s.end_ms, text, edited: false },
+                                    );
                                 }
                             }
                         }
@@ -498,11 +548,18 @@ fn system_audio_test() -> Result<f32, String> {
     let cap = waxseal_audio::Capture::start(waxseal_audio::CaptureOptions { mic_device: None, mic: false, system: true }, tx).map_err(|e| e.to_string())?;
     std::thread::sleep(Duration::from_millis(300));
     waxseal_audio::capture::play_test_tone(1.2)?;
+    // A live tap never goes quiet, so collect for a fixed time rather than until silence.
     let mut heard = Vec::new();
-    while let Ok(p) = rx.recv_timeout(Duration::from_millis(200)) {
-        heard.extend(p.samples);
+    let deadline = std::time::Instant::now() + Duration::from_millis(400);
+    while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
+        if let Ok(p) = rx.recv_timeout(left) {
+            heard.extend(p.samples);
+        }
     }
     cap.stop();
+    while let Ok(p) = rx.try_recv() {
+        heard.extend(p.samples);
+    }
     let peak = heard.chunks(1600).map(waxseal_audio::vad::db).fold(f32::NEG_INFINITY, f32::max);
     if heard.is_empty() {
         Err("No system audio arrived. On macOS, allow Waxseal under System Settings → Privacy & Security → Screen & System Audio Recording.".into())
@@ -517,7 +574,9 @@ fn system_audio_test() -> Result<f32, String> {
 fn mic_check() -> bool {
     use std::sync::mpsc;
     let (tx, rx) = mpsc::channel();
-    let Ok(cap) = waxseal_audio::Capture::start(waxseal_audio::CaptureOptions { mic_device: None, mic: true, system: false }, tx) else { return false };
+    let Ok(cap) = waxseal_audio::Capture::start(waxseal_audio::CaptureOptions { mic_device: None, mic: true, system: false }, tx) else {
+        return false;
+    };
     let mut heard = Vec::new();
     let start = std::time::Instant::now();
     while start.elapsed() < Duration::from_millis(1200) {

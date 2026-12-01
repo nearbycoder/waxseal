@@ -11,7 +11,7 @@ use chrono::{DateTime, Utc};
 use rune::{AppHandle, Live, TextEdit, Tx};
 use waxseal_core::engines::{Hardware, ModelKind};
 use waxseal_core::license::{Entitlement, License, TrialClock};
-use waxseal_core::model::{AudioState, Meeting, MeetingStatus, Notes, Segment, Template};
+use waxseal_core::model::{AudioState, Meeting, Notes, Segment, Template};
 use waxseal_core::prefs::Prefs;
 use waxseal_core::search::{Hit, Index};
 use waxseal_core::store::Library;
@@ -151,6 +151,8 @@ pub enum Confirm {
     DeleteAudio(String),
     Deactivate,
     RemovePasscode,
+    /// ⌘Q or the Dock's Quit while recording.
+    QuitWhileRecording,
 }
 
 #[derive(Clone, Debug)]
@@ -203,7 +205,11 @@ impl TemplateEditor {
             .iter()
             .zip(self.template.sections.iter().map(|s| s.id.clone()).chain(std::iter::repeat(String::new())))
             .filter(|((title, _), _)| !title.text.trim().is_empty())
-            .map(|((title, instr), id)| waxseal_core::model::TemplateSection { id, title: title.text.trim().to_owned(), instruction: instr.text.trim().to_owned() })
+            .map(|((title, instr), id)| waxseal_core::model::TemplateSection {
+                id,
+                title: title.text.trim().to_owned(),
+                instruction: instr.text.trim().to_owned(),
+            })
             .collect();
         t.normalize();
         t
@@ -218,9 +224,15 @@ pub struct Toast {
 }
 
 /// What background work reports.
+#[allow(clippy::large_enum_variant)]
 pub enum Event {
     /// The library opened (or was created) and unlocked.
-    LibraryOpened { meetings: Vec<Meeting>, library: Library, protection: Protection, failures: usize },
+    LibraryOpened {
+        meetings: Vec<Meeting>,
+        library: Library,
+        protection: Protection,
+        failures: usize,
+    },
     /// A passcode is needed.
     NeedsPasscode,
     /// No library yet: onboarding creates one.
@@ -228,28 +240,80 @@ pub enum Event {
     UnlockFailed(String),
     LibraryFailed(String),
     ProtectionChanged(Protection),
-    RecordingStarted { meeting_id: String, mic: SourceUi, system: SourceUi },
-    SourcesChanged { mic: SourceUi, system: SourceUi },
-    Segments { meeting_id: String, segments: Vec<Segment>, language: Option<String> },
-    QueueDepth { meeting_id: String, pending: usize },
+    RecordingStarted {
+        meeting_id: String,
+        mic: SourceUi,
+        system: SourceUi,
+    },
+    SourcesChanged {
+        mic: SourceUi,
+        system: SourceUi,
+    },
+    Segments {
+        meeting_id: String,
+        segments: Vec<Segment>,
+        language: Option<String>,
+    },
+    QueueDepth {
+        meeting_id: String,
+        pending: usize,
+    },
     /// Capture stopped and every chunk is transcribed.
-    RecordingFinished { meeting_id: String, duration_ms: u64, audio: AudioState },
-    RecordingFailed { meeting_id: String, error: String },
-    JobProgress { meeting_id: String, job: Job },
-    JobFinished { meeting_id: String },
-    NotesReady { meeting_id: String, notes: Notes },
-    NotesFailed { meeting_id: String, error: String },
-    Imported { meeting: Meeting },
-    Model { kind: ModelKind, state: ModelState },
-    EngineBackend { kind: ModelKind, backend: String },
+    RecordingFinished {
+        meeting_id: String,
+        duration_ms: u64,
+        audio: AudioState,
+    },
+    RecordingFailed {
+        meeting_id: String,
+        error: String,
+    },
+    JobProgress {
+        meeting_id: String,
+        job: Job,
+    },
+    JobFinished {
+        meeting_id: String,
+    },
+    NotesReady {
+        meeting_id: String,
+        notes: Notes,
+    },
+    NotesFailed {
+        meeting_id: String,
+        error: String,
+    },
+    Imported {
+        meeting: Meeting,
+    },
+    Model {
+        kind: ModelKind,
+        state: ModelState,
+    },
+    EngineBackend {
+        kind: ModelKind,
+        backend: String,
+    },
     MeetingDetected(String),
     UpdateAvailable(Manifest),
     AudioDeleted(String),
-    Toast { text: String, error: bool },
-    Playback { meeting_id: String, playing: bool, position_ms: u64, duration_ms: u64 },
+    Toast {
+        text: String,
+        error: bool,
+    },
+    Playback {
+        meeting_id: String,
+        playing: bool,
+        position_ms: u64,
+        duration_ms: u64,
+    },
     SystemAudioTest(Result<f32, String>),
     MicPermission(bool),
-    LibraryStats { bytes: u64 },
+    LibraryStats {
+        bytes: u64,
+    },
+    /// The trial clock after merging the keychain's copy.
+    Trial(TrialClock),
 }
 
 pub struct App {
@@ -304,7 +368,6 @@ pub struct App {
     pub library_bytes: u64,
     pub export_menu: bool,
     pub regenerate_open: bool,
-    pub select_open: Option<&'static str>,
     pub idle_since: f64,
     pub sidebar_pane: rune_kit::shell::PaneState,
     /// Microphones to choose from in Settings.
@@ -359,7 +422,9 @@ impl App {
 
     /// Saves a meeting in the background and re-indexes it for search.
     pub fn persist(&mut self, id: &str) {
-        let Some(m) = self.meeting(id).cloned() else { return };
+        let Some(m) = self.meeting(id).cloned() else {
+            return;
+        };
         if let Ok(mut idx) = self.index.write() {
             idx.upsert(&m);
         }
@@ -382,9 +447,5 @@ impl App {
 
     pub fn apply(&mut self, ev: Event, tx: &mut Tx) {
         crate::actions::apply(self, ev, tx);
-    }
-
-    pub fn status_of(&self, id: &str) -> Option<&MeetingStatus> {
-        self.meeting(id).map(|m| &m.status)
     }
 }

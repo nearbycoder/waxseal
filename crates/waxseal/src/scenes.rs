@@ -20,16 +20,15 @@ fn seg(id: u32, speaker: &str, start_s: u64, end_s: u64, text: &str) -> Segment 
     Segment { id, speaker: speaker.into(), start_ms: start_s * 1000, end_ms: end_s * 1000, text: text.into(), edited: false }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn call(id: &str, title: &str, template: &str, at: DateTime<Utc>, minutes: u64, me: &str, them: &str, app: Option<&str>) -> Meeting {
     let mut m = Meeting::new(title, MeetingSource::Recorded { app: app.map(str::to_owned), mic: true, system: true }, template, at);
     m.id = id.into();
     m.duration_ms = minutes * 60_000;
     m.language = Some("en".into());
     m.status = MeetingStatus::Ready;
-    m.speakers = vec![
-        Speaker { id: "me".into(), label: me.into(), channel: Channel::Me },
-        Speaker { id: "them".into(), label: them.into(), channel: Channel::Them },
-    ];
+    m.speakers =
+        vec![Speaker { id: "me".into(), label: me.into(), channel: Channel::Me }, Speaker { id: "them".into(), label: them.into(), channel: Channel::Them }];
     m.audio = AudioState::Stored { sample_rate: 16_000, channels: 2, duration_ms: minutes * 60_000 };
     m
 }
@@ -47,15 +46,51 @@ pub fn library(now: DateTime<Utc>) -> Vec<Meeting> {
 
     let mut a = call("m_DEMO000000000001", "Rivera v. Northwind — intake call", "legal_memo", now - Duration::hours(2), 38, "Me", "Ms. Rivera", Some("Zoom"));
     a.segments = vec![
-        seg(0, "me", 2, 9, "Thanks for making the time today. Before we start, I'm recording this call for my notes. It stays on my computer. Is that all right?"),
+        seg(
+            0,
+            "me",
+            2,
+            9,
+            "Thanks for making the time today. Before we start, I'm recording this call for my notes. It stays on my computer. Is that all right?",
+        ),
         seg(1, "them", 10, 13, "Yes, that's fine."),
         seg(2, "me", 14, 22, "Good. Walk me through the contract with Northwind, from the beginning."),
-        seg(3, "them", 23, 47, "We signed on the third of March. They were to deliver the first shipment of the custom fixtures by the first of May. It arrived on the twelfth of June — six weeks late — and we'd already committed to two store openings."),
+        seg(
+            3,
+            "them",
+            23,
+            47,
+            "We signed on the third of March. They were to deliver the first shipment of the custom fixtures by the first of May. It arrived on the twelfth of June — six weeks late — and we'd already committed to two store openings.",
+        ),
         seg(4, "me", 48, 56, "Do you have the delivery schedule in writing, beyond the contract itself?"),
-        seg(5, "them", 57, 80, "Their project manager confirmed the May date twice by email, in March and again in April. I've kept everything. The contract has a late-delivery penalty of half a percent per day, capped at ten percent."),
-        seg(6, "me", 81, 98, "That cap matters. On a contract of four hundred and twenty thousand, ten percent is forty-two thousand. Were there other losses — the store openings?"),
-        seg(7, "them", 99, 126, "We had to delay the Denver opening by three weeks. Staff were already hired. I'd estimate at least ninety thousand in wages and lost sales, and I can document most of it."),
-        seg(8, "me", 127, 151, "Then we'll look at whether the penalty clause limits your recovery, or whether those losses are recoverable separately. I'll need the contract, the emails, and your figures for Denver."),
+        seg(
+            5,
+            "them",
+            57,
+            80,
+            "Their project manager confirmed the May date twice by email, in March and again in April. I've kept everything. The contract has a late-delivery penalty of half a percent per day, capped at ten percent.",
+        ),
+        seg(
+            6,
+            "me",
+            81,
+            98,
+            "That cap matters. On a contract of four hundred and twenty thousand, ten percent is forty-two thousand. Were there other losses — the store openings?",
+        ),
+        seg(
+            7,
+            "them",
+            99,
+            126,
+            "We had to delay the Denver opening by three weeks. Staff were already hired. I'd estimate at least ninety thousand in wages and lost sales, and I can document most of it.",
+        ),
+        seg(
+            8,
+            "me",
+            127,
+            151,
+            "Then we'll look at whether the penalty clause limits your recovery, or whether those losses are recoverable separately. I'll need the contract, the emails, and your figures for Denver.",
+        ),
         seg(9, "them", 152, 160, "I can send all of that by Friday."),
         seg(10, "me", 161, 176, "Perfect. One more thing — has Northwind offered anything, or said why it was late?"),
         seg(11, "them", 177, 196, "Their account manager blamed a supplier and offered a five percent credit on the next order. We haven't answered."),
@@ -88,9 +123,21 @@ pub fn library(now: DateTime<Utc>) -> Vec<Meeting> {
     b.speakers[1].label = "Client".into();
     b.segments = vec![
         seg(0, "me", 3, 8, "How have the past two weeks been?"),
-        seg(1, "them", 9, 31, "Better than the last stretch. I've been sleeping six hours most nights instead of four. Work is still a lot, but I did the breathing exercise before the review meeting and it helped."),
+        seg(
+            1,
+            "them",
+            9,
+            31,
+            "Better than the last stretch. I've been sleeping six hours most nights instead of four. Work is still a lot, but I did the breathing exercise before the review meeting and it helped.",
+        ),
         seg(2, "me", 32, 40, "That's real progress. What happened during the review?"),
-        seg(3, "them", 41, 66, "I noticed my chest tightening when my manager brought up the deadline. I took a pause, like we practised, and answered instead of freezing."),
+        seg(
+            3,
+            "them",
+            41,
+            66,
+            "I noticed my chest tightening when my manager brought up the deadline. I took a pause, like we practised, and answered instead of freezing.",
+        ),
     ];
     b.notes = Some(Notes {
         template_id: "soap".into(),
@@ -98,10 +145,22 @@ pub fn library(now: DateTime<Utc>) -> Vec<Meeting> {
         model: Some("Qwen3 4B Instruct".into()),
         summary: "Seventh session. The client reports improved sleep and successful use of a breathing technique during a stressful work review.".into(),
         sections: vec![
-            section("subjective", "Subjective", "The client reports sleeping about six hours most nights (previously four). Work stress persists. Used the breathing exercise before a review meeting and found it helpful; noticed chest tightness when a deadline was raised, paused, and responded."),
+            section(
+                "subjective",
+                "Subjective",
+                "The client reports sleeping about six hours most nights (previously four). Work stress persists. Used the breathing exercise before a review meeting and found it helpful; noticed chest tightness when a deadline was raised, paused, and responded.",
+            ),
             section("objective", "Objective", "Not discussed."),
-            section("assessment", "Assessment", "Progress toward the goal of managing acute work-related anxiety; the client is applying in-session skills independently."),
-            section("plan", "Plan", "Continue breathing practice before known stressors; begin cognitive restructuring for deadline-related thoughts next session."),
+            section(
+                "assessment",
+                "Assessment",
+                "Progress toward the goal of managing acute work-related anxiety; the client is applying in-session skills independently.",
+            ),
+            section(
+                "plan",
+                "Plan",
+                "Continue breathing practice before known stressors; begin cognitive restructuring for deadline-related thoughts next session.",
+            ),
         ],
         action_items: vec![item("Practise the breathing exercise before stressful meetings", Some("Client"), None, false)],
         decisions: vec![],
@@ -109,9 +168,24 @@ pub fn library(now: DateTime<Utc>) -> Vec<Meeting> {
     });
     out.push(b);
 
-    let mut c = call("m_DEMO000000000003", "Acme — Q4 operating review", "consulting", now - Duration::days(1) - Duration::hours(3), 62, "Me", "Acme team", Some("Microsoft Teams"));
+    let mut c = call(
+        "m_DEMO000000000003",
+        "Acme — Q4 operating review",
+        "consulting",
+        now - Duration::days(1) - Duration::hours(3),
+        62,
+        "Me",
+        "Acme team",
+        Some("Microsoft Teams"),
+    );
     c.segments = vec![
-        seg(0, "them", 5, 24, "Margins slipped two points in the quarter, mostly freight. We switched carriers in September and the new rates kicked in faster than we expected."),
+        seg(
+            0,
+            "them",
+            5,
+            24,
+            "Margins slipped two points in the quarter, mostly freight. We switched carriers in September and the new rates kicked in faster than we expected.",
+        ),
         seg(1, "me", 25, 47, "Freight is fixable. The bigger question is the returns rate in the West region — it's nearly double the others. Do we know why?"),
         seg(2, "them", 48, 63, "Not yet. Our guess is the new packaging, but we haven't checked it against the damage reports."),
     ];
@@ -132,24 +206,47 @@ pub fn library(now: DateTime<Utc>) -> Vec<Meeting> {
     });
     out.push(c);
 
-    let mut d = call("m_DEMO000000000004", "Interview — Dr. Lena Ortiz on groundwater", "interview", now - Duration::days(3), 44, "Me", "Dr. Ortiz", Some("a browser call"));
+    let mut d = call(
+        "m_DEMO000000000004",
+        "Interview — Dr. Lena Ortiz on groundwater",
+        "interview",
+        now - Duration::days(3),
+        44,
+        "Me",
+        "Dr. Ortiz",
+        Some("a browser call"),
+    );
     d.segments = vec![
         seg(0, "me", 4, 9, "Let's start with the basin itself. How much has it dropped?"),
-        seg(1, "them", 10, 31, "In the last decade the aquifer has fallen about twelve metres in the eastern wells. What worries me is that recharge in wet years isn't catching up anymore."),
+        seg(
+            1,
+            "them",
+            10,
+            31,
+            "In the last decade the aquifer has fallen about twelve metres in the eastern wells. What worries me is that recharge in wet years isn't catching up anymore.",
+        ),
     ];
     out.push(d);
 
     let mut e = call("m_DEMO000000000005", "Portfolio review — the Okafors", "advisor_review", now - Duration::days(6), 55, "Me", "Mr. & Mrs. Okafor", None);
-    e.segments = vec![seg(0, "them", 6, 20, "We'd like to start helping with our daughter's tuition next autumn, so we need some of this to be less volatile.")];
+    e.segments =
+        vec![seg(0, "them", 6, 20, "We'd like to start helping with our daughter's tuition next autumn, so we need some of this to be less volatile.")];
     out.push(e);
 
-    let mut f = Meeting::new("Contracts II — consideration", MeetingSource::Recorded { app: None, mic: true, system: false }, "lecture", now - Duration::days(12));
+    let mut f =
+        Meeting::new("Contracts II — consideration", MeetingSource::Recorded { app: None, mic: true, system: false }, "lecture", now - Duration::days(12));
     f.id = "m_DEMO000000000006".into();
     f.duration_ms = 71 * 60_000;
     f.status = MeetingStatus::Ready;
     f.language = Some("en".into());
     f.speakers = vec![Speaker { id: "room".into(), label: "Lecturer".into(), channel: Channel::Room }];
-    f.segments = vec![seg(0, "room", 12, 40, "Consideration is the price paid for the other side's promise. It need not be adequate, but it must be sufficient — something the law recognises as having value.")];
+    f.segments = vec![seg(
+        0,
+        "room",
+        12,
+        40,
+        "Consideration is the price paid for the other side's promise. It need not be adequate, but it must be sufficient — something the law recognises as having value.",
+    )];
     out.push(f);
     out
 }
@@ -180,7 +277,12 @@ pub fn fixture(s: &mut App) {
 
 fn recording(s: &mut App) {
     let now = fixed_now();
-    let mut m = Meeting::new("Northwind — settlement call", MeetingSource::Recorded { app: Some("Zoom".into()), mic: true, system: true }, "legal_memo", now - Duration::seconds(754));
+    let mut m = Meeting::new(
+        "Northwind — settlement call",
+        MeetingSource::Recorded { app: Some("Zoom".into()), mic: true, system: true },
+        "legal_memo",
+        now - Duration::seconds(754),
+    );
     m.id = "m_DEMO000000000009".into();
     m.speakers[1].label = "Mr. Chen (Northwind)".into();
     m.segments = vec![
@@ -216,6 +318,7 @@ fn onboarding(step: OnboardingStep) -> impl Fn(&mut App) {
     }
 }
 
+#[allow(clippy::type_complexity)]
 pub static SCENES: &[(&str, fn(&mut App))] = &[
     ("library", |s| fixture(s)),
     ("transcript", |s| {
@@ -277,7 +380,14 @@ pub static SCENES: &[(&str, fn(&mut App))] = &[
     }),
     ("update", |s| {
         fixture(s);
-        s.update = Some(Manifest { version: "1.0.1".into(), date: "2026-12-15".into(), notes: "Fixes.".into(), page: "https://nearbycoder.github.io/waxseal-site/#download".into(), assets: Default::default(), prerelease: true });
+        s.update = Some(Manifest {
+            version: "1.0.1".into(),
+            date: "2026-12-15".into(),
+            notes: "Fixes.".into(),
+            page: "https://nearbycoder.github.io/waxseal-site/#download".into(),
+            assets: Default::default(),
+            prerelease: true,
+        });
     }),
     ("trial-ending", |s| {
         fixture(s);

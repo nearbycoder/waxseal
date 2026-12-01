@@ -4,6 +4,8 @@
 #![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
 
 mod actions;
+#[cfg(feature = "autopilot")]
+mod autopilot;
 mod scenes;
 mod services;
 mod state;
@@ -29,7 +31,8 @@ pub const APP_ID: &str = "io.github.nearbycoder.waxseal";
 
 /// True when Rune runs headless (snapshots, trees, scripts): no backend, no devices, fixtures.
 fn headless_args() -> bool {
-    std::env::args().any(|a| matches!(a.as_str(), "--snap" | "--tree" | "--script" | "--list-scenes" | "--trace" | "--strip" | "--video" | "--html" | "--out" | "--frames"))
+    std::env::args()
+        .any(|a| matches!(a.as_str(), "--snap" | "--tree" | "--script" | "--list-scenes" | "--trace" | "--strip" | "--video" | "--html" | "--out" | "--frames"))
 }
 
 impl App {
@@ -83,7 +86,6 @@ impl App {
             library_bytes: 0,
             export_menu: false,
             regenerate_open: false,
-            select_open: None,
             idle_since: 0.0,
             sidebar_pane: rune_kit::shell::PaneState::new(288.0).range(220.0, 420.0),
             devices: Vec::new(),
@@ -93,10 +95,12 @@ impl App {
         }
     }
 
-    /// Restores the trial clock and license (verified offline) from preferences + keychain.
+    /// Restores the trial clock and license (verified offline) from preferences. The keychain's
+    /// copy of the trial clock is merged in later by the backend: keychain calls can block on a
+    /// system prompt, so they never run on the UI thread.
     fn load_entitlement(&mut self) {
         let now = Utc::now();
-        let mut trial = TrialClock::merge(self.prefs.trial, services::keystore::read_trial()).unwrap_or_else(|| TrialClock::start(now));
+        let mut trial = self.prefs.trial.unwrap_or_else(|| TrialClock::start(now));
         trial.observe(now);
         self.trial = trial;
         self.prefs.trial = Some(trial);
@@ -142,13 +146,14 @@ fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     // Idle lock for passcode libraries.
-    if let (Some(waxseal_core::vault::Protection::Passcode { .. }), Some(minutes), Phase::Ready) = (&s.protection, s.prefs.lock_after_minutes, &s.phase) {
-        if s.recording.is_none() && clock - s.idle_since > minutes as f64 * 60.0 {
-            if let Some(b) = &s.backend {
-                b.send(Cmd::Lock);
-            }
-            s.idle_since = clock;
+    if let (Some(waxseal_core::vault::Protection::Passcode { .. }), Some(minutes), Phase::Ready) = (&s.protection, s.prefs.lock_after_minutes, &s.phase)
+        && s.recording.is_none()
+        && clock - s.idle_since > minutes as f64 * 60.0
+    {
+        if let Some(b) = &s.backend {
+            b.send(Cmd::Lock);
         }
+        s.idle_since = clock;
     }
     s.watch.detect.store(s.prefs.detect_meetings && s.phase == Phase::Ready, std::sync::atomic::Ordering::Relaxed);
     s.watch.recording.store(s.recording.is_some(), std::sync::atomic::Ordering::Relaxed);
@@ -264,6 +269,8 @@ fn main() {
         })
         .keep_running()
         .standard_menus()
+        .on_quit_request_with_reason(actions::quit_request)
+        .on_quit(actions::on_quit)
         .on_close(|s: &mut App, tx: &mut Tx| {
             // Closing the window keeps recording; quitting needs the tray or ⌘Q.
             if s.recording.is_none() && !cfg!(target_os = "macos") && !tray::available() {
@@ -299,6 +306,12 @@ fn main() {
         });
     }
     let _tray = tray::install(handle.clone());
+    #[cfg(feature = "autopilot")]
+    if let Ok(plan) = std::env::var("WAXSEAL_AUTOPILOT") {
+        // Float the test window so it keeps drawing (and can be captured) behind other apps.
+        app = app.window_options(rune::WindowOptions { always_on_top: true, ..Default::default() });
+        autopilot::start(handle.clone(), plan);
+    }
     app.run();
 }
 

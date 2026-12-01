@@ -24,10 +24,19 @@ use super::engines::Engines;
 use super::{RecordRequest, emit};
 use crate::state::{App, Event, SourceUi};
 
-pub struct Session {
+/// What a recording produced, so the backend can save it itself when the app quits before the
+/// window has seen `RecordingFinished`.
+pub struct Finished {
     pub meeting_id: String,
+    pub duration_ms: u64,
+    pub audio: AudioState,
+    pub segments: Vec<Segment>,
+    pub language: Option<String>,
+}
+
+pub struct Session {
     stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
+    thread: Option<JoinHandle<Option<Finished>>>,
 }
 
 impl Session {
@@ -37,6 +46,11 @@ impl Session {
 
     pub fn is_finished(&self) -> bool {
         self.thread.as_ref().is_none_or(|t| t.is_finished())
+    }
+
+    /// The recording's result once its thread is done; `None` if it never started recording.
+    pub fn join(mut self) -> Option<Finished> {
+        self.thread.take().and_then(|t| t.join().ok()).flatten()
     }
 }
 
@@ -74,16 +88,12 @@ fn prompt(vocabulary: &[String], tail: &str) -> String {
 
 pub fn start(req: RecordRequest, store: Arc<Store>, engines: Arc<Engines>, handle: AppHandle<App>) -> Session {
     let stop = Arc::new(AtomicBool::new(false));
-    let meeting_id = req.meeting.id.clone();
     let st = stop.clone();
-    let thread = std::thread::Builder::new()
-        .name("waxseal-recorder".into())
-        .spawn(move || run(req, store, engines, handle, st))
-        .ok();
-    Session { meeting_id, stop, thread }
+    let thread = std::thread::Builder::new().name("waxseal-recorder".into()).spawn(move || run(req, store, engines, handle, st)).ok();
+    Session { stop, thread }
 }
 
-fn run(req: RecordRequest, store: Arc<Store>, engines: Arc<Engines>, handle: AppHandle<App>, stop: Arc<AtomicBool>) {
+fn run(req: RecordRequest, store: Arc<Store>, engines: Arc<Engines>, handle: AppHandle<App>, stop: Arc<AtomicBool>) -> Option<Finished> {
     let id = req.meeting.id.clone();
     let channels = if req.system { 2 } else { 1 };
     let path = store.audio_path(&id);
@@ -91,7 +101,7 @@ fn run(req: RecordRequest, store: Arc<Store>, engines: Arc<Engines>, handle: App
         Ok(w) => Some(w),
         Err(e) => {
             emit(&handle, Event::RecordingFailed { meeting_id: id, error: format!("Couldn't create the recording file: {e}") });
-            return;
+            return None;
         }
     };
     let (tx, rx) = mpsc::channel();
@@ -100,8 +110,11 @@ fn run(req: RecordRequest, store: Arc<Store>, engines: Arc<Engines>, handle: App
         Err(e) => {
             drop(writer.take());
             let _ = std::fs::remove_file(&path);
-            emit(&handle, Event::RecordingFailed { meeting_id: id, error: format!("{e}. Check that Waxseal may use the microphone in your system's privacy settings.") });
-            return;
+            emit(
+                &handle,
+                Event::RecordingFailed { meeting_id: id, error: format!("{e}. Check that Waxseal may use the microphone in your system's privacy settings.") },
+            );
+            return None;
         }
     };
     let mic_state = capture.mic.lock().map(|s| s.clone()).unwrap_or(SourceState::Off);
@@ -137,10 +150,8 @@ fn run(req: RecordRequest, store: Arc<Store>, engines: Arc<Engines>, handle: App
             last_meter = Instant::now();
             req.mic_level.set(crate::state::meter_offset(capture.levels.get(Source::Mic)));
             req.system_level.set(crate::state::meter_offset(capture.levels.get(Source::System)));
-            let states = (
-                capture.mic.lock().map(|s| s.clone()).unwrap_or(SourceState::Off),
-                capture.system.lock().map(|s| s.clone()).unwrap_or(SourceState::Off),
-            );
+            let states =
+                (capture.mic.lock().map(|s| s.clone()).unwrap_or(SourceState::Off), capture.system.lock().map(|s| s.clone()).unwrap_or(SourceState::Off));
             if states != last_states {
                 emit(&handle, Event::SourcesChanged { mic: ui(&states.0), system: ui(&states.1) });
                 last_states = states;
@@ -165,12 +176,14 @@ fn run(req: RecordRequest, store: Arc<Store>, engines: Arc<Engines>, handle: App
         None => pipe.started.elapsed().as_millis() as u64,
     };
     pipe.job_tx = None;
-    let _ = transcriber.join();
-    let audio = if pipe.write_error.is_none() && path.is_file() { AudioState::Stored { sample_rate: sealed::RATE, channels, duration_ms } } else { AudioState::None };
+    let (segments, language) = transcriber.join().unwrap_or_default();
+    let audio =
+        if pipe.write_error.is_none() && path.is_file() { AudioState::Stored { sample_rate: sealed::RATE, channels, duration_ms } } else { AudioState::None };
     if let Some(e) = pipe.write_error.take() {
         emit(&handle, Event::Toast { text: format!("Part of the audio couldn't be saved: {e}"), error: true });
     }
-    emit(&handle, Event::RecordingFinished { meeting_id: id, duration_ms, audio });
+    emit(&handle, Event::RecordingFinished { meeting_id: id.clone(), duration_ms, audio: audio.clone() });
+    Some(Finished { meeting_id: id, duration_ms, audio, segments, language })
 }
 
 /// Routes captured audio to the sealed file and the speech segmenters.
@@ -201,10 +214,10 @@ impl Pipeline {
     fn packet(&mut self, p: waxseal_audio::Packet) {
         let started = self.started;
         let first = *self.first_packet.entry(p.source).or_insert_with(|| started.elapsed().as_millis() as u64);
-        if let Some(w) = self.writer.as_mut() {
-            if let Err(e) = w.push(p.source, &p.samples) {
-                self.write_error = Some(e.to_string());
-            }
+        if let Some(w) = self.writer.as_mut()
+            && let Err(e) = w.push(p.source, &p.samples)
+        {
+            self.write_error = Some(e.to_string());
         }
         let chunks = self.segmenters.entry(p.source).or_insert_with(|| Segmenter::new(VadConfig::default())).push(&p.samples);
         for chunk in chunks {
@@ -239,13 +252,14 @@ fn spawn_transcriber(
     pending: Arc<AtomicUsize>,
     language: String,
     vocabulary: Vec<String>,
-) -> JoinHandle<()> {
+) -> JoinHandle<(Vec<Segment>, Option<String>)> {
     std::thread::Builder::new()
         .name("waxseal-transcriber".into())
         .spawn(move || {
             let tails: Mutex<HashMap<&'static str, String>> = Mutex::new(HashMap::new());
             let mut lang = language;
             let mut reported_error = false;
+            let mut all: Vec<Segment> = Vec::new();
             for job in rx {
                 let pcm: Vec<i16> = job.samples.iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
                 let tail = tails.lock().map(|t| t.get(job.speaker).cloned().unwrap_or_default()).unwrap_or_default();
@@ -276,6 +290,7 @@ fn spawn_transcriber(
                             }
                         }
                         if !out.is_empty() {
+                            all.extend(out.iter().cloned());
                             emit(&handle, Event::Segments { meeting_id: id.clone(), segments: out, language });
                         }
                     }
@@ -289,6 +304,7 @@ fn spawn_transcriber(
                 let left = pending.fetch_sub(1, Ordering::Relaxed).saturating_sub(1);
                 emit(&handle, Event::QueueDepth { meeting_id: id.clone(), pending: left });
             }
+            (all, (lang != "auto").then_some(lang))
         })
         .expect("transcriber thread")
 }

@@ -1,7 +1,6 @@
 //! Small shared pieces: icons, section labels, meters, the wax button, cards.
 
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::Kit;
 
 use crate::state::App;
 use crate::theme::{self, Ink};
@@ -33,7 +32,6 @@ icons! {
     WARNING = r#"<path d="M8 2.5L14 13H2Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" fill="none"/><path d="M8 6.5V9M8 11V11.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#;
     INFO = r#"<circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M8 7.5V11M8 5V5.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#;
     PLUS = r#"<path d="M8 3.5V12.5M3.5 8H12.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>"#;
-    CLOSE = r#"<path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>"#;
     SPARK = r#"<path d="M8 2.5L9.2 6.8L13.5 8L9.2 9.2L8 13.5L6.8 9.2L2.5 8L6.8 6.8Z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" fill="none"/>"#;
     SEAL = r#"<circle cx="8" cy="8" r="6.2" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M5 7V9M6.5 6V10M8 5V11M9.5 6V10M11 7V9" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>"#;
     BACK = r#"<path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#;
@@ -52,13 +50,11 @@ pub fn rule(ink: &Ink) -> El {
 
 /// The brand mark: a small seal with an impressed waveform.
 pub fn seal(size: f32, ink: &Ink) -> El {
-    row()
-        .size(size, size)
-        .radius(size / 2.0)
-        .fill(ink.wax)
-        .center()
-        .a11y_hidden()
-        .child(icon(&SEAL, size * 0.66).color(if ink.dark { Color::from_oklab([0.2, 0.02, 0.02, 1.0]) } else { ink.on_wax }))
+    row().size(size, size).radius(size / 2.0).fill(ink.wax).center().a11y_hidden().child(icon(&SEAL, size * 0.66).color(if ink.dark {
+        Color::from_oklab([0.2, 0.02, 0.02, 1.0])
+    } else {
+        ink.on_wax
+    }))
 }
 
 /// A wordmark: seal + "Waxseal" in the display serif.
@@ -117,14 +113,7 @@ pub fn quiet_button(key: &str, label: &str, ic: Option<&'static Icon>, ink: &Ink
 
 /// A text link.
 pub fn link(key: &str, label: &str, ink: &Ink, f: impl Fn(&mut App, &mut Tx) + 'static) -> El {
-    text(label.to_owned())
-        .key(key.to_owned())
-        .role("link")
-        .focusable(true)
-        .font(theme::UI)
-        .color(ink.link)
-        .cursor(rune::Cursor::Pointer)
-        .on_press_tx(f)
+    text(label.to_owned()).key(key.to_owned()).role("link").focusable(true).font(theme::UI).color(ink.link).cursor(rune::Cursor::Pointer).on_press_tx(f)
 }
 
 /// A horizontal level meter `METER_W` points wide. The fill slides in from the left on a live
@@ -171,8 +160,4 @@ pub fn muted(t: impl Into<String>, ink: &Ink) -> El {
 
 pub fn body(t: impl Into<String>, ink: &Ink) -> El {
     text(t.into()).font(theme::UI).color(ink.ink2).wrap()
-}
-
-pub fn kit_ref(k: &Kit) -> &Kit {
-    k
 }

@@ -21,8 +21,6 @@ use waxseal_core::store::Library;
 
 use crate::state::{App, Event};
 
-pub use engines::Engines;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExportFormat {
     Markdown,
@@ -39,14 +37,13 @@ pub struct Dirs {
     pub config: PathBuf,
     /// Downloaded models (large; not backed up by default on macOS).
     pub models: PathBuf,
-    pub logs: PathBuf,
 }
 
 impl Dirs {
     pub fn resolve() -> Dirs {
         let id = if cfg!(target_os = "linux") { "waxseal" } else { "Waxseal" };
         let d = rune::dirs::AppDirs::new(id).expect("a home folder");
-        Dirs { library: d.data().join("Library"), config: d.config().to_owned(), models: d.cache().join("Models"), logs: d.logs().to_owned() }
+        Dirs { library: d.data().join("Library"), config: d.config().to_owned(), models: d.cache().join("Models") }
     }
 }
 
@@ -93,19 +90,33 @@ pub enum Cmd {
 pub struct Backend {
     tx: Sender<Cmd>,
     pub dirs: Arc<Dirs>,
+    thread: Arc<std::sync::Mutex<Option<std::thread::JoinHandle<()>>>>,
 }
 
 impl Backend {
     pub fn start(handle: AppHandle<App>, prefs: Prefs, hw: Hardware, dirs: Dirs) -> Backend {
         let (tx, rx) = mpsc::channel();
         let dirs = Arc::new(dirs);
-        let backend = Backend { tx: tx.clone(), dirs: dirs.clone() };
         let h = handle.clone();
-        std::thread::Builder::new()
-            .name("waxseal-backend".into())
-            .spawn(move || hub::Hub::new(h, prefs, hw, dirs, tx).run(rx))
-            .expect("backend thread");
-        backend
+        let d = dirs.clone();
+        let t = tx.clone();
+        let thread =
+            std::thread::Builder::new().name("waxseal-backend".into()).spawn(move || hub::Hub::new(h, prefs, hw, d, t).run(rx)).expect("backend thread");
+        Backend { tx, dirs, thread: Arc::new(std::sync::Mutex::new(Some(thread))) }
+    }
+
+    /// Finishes queued work (saves, a recording in progress) and stops the engines, waiting up
+    /// to `timeout` for it.
+    pub fn shutdown(&self, timeout: std::time::Duration) {
+        self.send(Cmd::Shutdown);
+        let Some(thread) = self.thread.lock().ok().and_then(|mut t| t.take()) else { return };
+        let start = std::time::Instant::now();
+        while !thread.is_finished() && start.elapsed() < timeout {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        if thread.is_finished() {
+            let _ = thread.join();
+        }
     }
 
     pub fn send(&self, c: Cmd) {
@@ -128,7 +139,16 @@ impl Backend {
         self.send(Cmd::SavePrefs(Box::new(p)));
     }
     #[allow(clippy::too_many_arguments)]
-    pub fn start_recording(&self, meeting: Meeting, system: bool, mic_device: Option<String>, mic_level: Live<[f32; 2]>, system_level: Live<[f32; 2]>, language: String, vocabulary: Vec<String>) {
+    pub fn start_recording(
+        &self,
+        meeting: Meeting,
+        system: bool,
+        mic_device: Option<String>,
+        mic_level: Live<[f32; 2]>,
+        system_level: Live<[f32; 2]>,
+        language: String,
+        vocabulary: Vec<String>,
+    ) {
         self.send(Cmd::StartRecording(Box::new(RecordRequest { meeting, system, mic_device, mic_level, system_level, language, vocabulary })));
     }
     pub fn stop_recording(&self) {

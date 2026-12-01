@@ -97,12 +97,12 @@ pub fn available() -> bool {
 }
 
 pub fn set_recording(on: bool) {
-    if let Ok(guard) = TRAY.lock() {
-        if let Some(t) = guard.as_ref() {
-            let _ = t.set_icon(icon(on));
-            t.set_menu(menu(on));
-            t.set_tooltip(if on { "Waxseal — recording" } else { "Waxseal" });
-        }
+    if let Ok(guard) = TRAY.lock()
+        && let Some(t) = guard.as_ref()
+    {
+        let _ = t.set_icon(icon(on));
+        t.set_menu(menu(on));
+        t.set_tooltip(if on { "Waxseal — recording" } else { "Waxseal" });
     }
 }
 
@@ -125,7 +125,8 @@ pub fn notify_meeting(app: &str) {
     if !rune_notify::available() {
         return;
     }
-    let who = if app.starts_with("a ") { "A browser call".to_owned() } else { format!("{app}") };
-    let n = rune_notify::Notification::new("waxseal-detected", format!("{who} is in progress")).body("Open Waxseal to record it. Remember to get everyone's consent first.");
+    let who = if app.starts_with("a ") { "A browser call".to_owned() } else { app.to_string() };
+    let n = rune_notify::Notification::new("waxseal-detected", format!("{who} is in progress"))
+        .body("Open Waxseal to record it. Remember to get everyone's consent first.");
     let _ = rune_notify::post(&n);
 }

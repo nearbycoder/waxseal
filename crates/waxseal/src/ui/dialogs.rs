@@ -3,7 +3,7 @@
 
 use rune::{El, Tx, col, el, icon, row, text, text_input};
 use rune_kit::{Checkbox, Dialog, Kit, SegmentedControl, TextArea, TextInput};
-use waxseal_core::license::{self, Entitlement};
+use waxseal_core::license::Entitlement;
 
 use super::widgets::*;
 use crate::actions;
@@ -46,7 +46,14 @@ fn template_picker(s: &App, current: &str, ink: &Ink, on_pick: fn(&mut App, Stri
                 .hover_fill(if selected { ink.wax_tint } else { ink.paper3 })
                 .cursor(rune::Cursor::Pointer)
                 .on_press(move |s: &mut App| on_pick(s, id.clone()))
-                .child(col().grow(1.0).min_w(0.0).gap(1.0).child(text(t.name.clone()).font(theme::UI_MEDIUM).color(ink.ink)).child(text(t.audience.clone()).font(theme::SMALL).color(ink.ink3))),
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(1.0)
+                        .child(text(t.name.clone()).font(theme::UI_MEDIUM).color(ink.ink))
+                        .child(text(t.audience.clone()).font(theme::SMALL).color(ink.ink3)),
+                ),
         );
     }
     grid.scroll(rune::ScrollSpec::default()).max_h(230.0)
@@ -179,7 +186,12 @@ fn license_dialog(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
             .center_y()
             .child(icon(&CHECK, 14.0).color(ink.sage))
             .child(text(format!("Valid license for {}", l.holder())).font(theme::UI_MEDIUM).color(ink.sage).wrap()),
-        Some(Err(e)) => row().key("license-error").gap(8.0).center_y().child(icon(&WARNING, 14.0).color(ink.wax)).child(text(e.clone()).font(theme::UI).color(ink.wax).wrap()),
+        Some(Err(e)) => row()
+            .key("license-error")
+            .gap(8.0)
+            .center_y()
+            .child(icon(&WARNING, 14.0).color(ink.wax))
+            .child(text(e.clone()).font(theme::UI).color(ink.wax).wrap()),
         None => el(),
     };
     let valid = matches!(d.result, Some(Ok(_)));
@@ -193,7 +205,6 @@ fn license_dialog(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
             TextArea::new(&d.key)
                 .label("License key")
                 .width(None)
-                
                 .on_edit(|s: &mut App| &mut s.license_dialog.as_mut().expect("dialog").key)
                 .on_change(|s: &mut App, _tx: &mut Tx| actions::verify_license_input(s))
                 .build(k)
@@ -230,60 +241,82 @@ fn license_dialog(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
 fn confirm(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
     let Some(c) = &s.confirm else { return };
     let (title, detail, action) = match c {
-        Confirm::DeleteMeeting(_) => ("Delete this meeting?", "Its notes, transcript and audio are removed from this computer. This can't be undone.", "Delete meeting"),
-        Confirm::DeleteAudio(_) => ("Delete the audio?", "The transcript and notes stay. You won't be able to play the recording or transcribe it again.", "Delete audio"),
-        Confirm::Deactivate => ("Deactivate this computer?", "Recording stops working here until you activate again. Your meetings stay. Use your key on another computer.", "Deactivate"),
-        Confirm::RemovePasscode => ("Remove the passcode?", "Your library stays encrypted with a key kept in your system keychain, and opens without a passcode.", "Remove passcode"),
+        Confirm::DeleteMeeting(_) => {
+            ("Delete this meeting?", "Its notes, transcript and audio are removed from this computer. This can't be undone.", "Delete meeting")
+        }
+        Confirm::DeleteAudio(_) => {
+            ("Delete the audio?", "The transcript and notes stay. You won't be able to play the recording or transcribe it again.", "Delete audio")
+        }
+        Confirm::Deactivate => (
+            "Deactivate this computer?",
+            "Recording stops working here until you activate again. Your meetings stay. Use your key on another computer.",
+            "Deactivate",
+        ),
+        Confirm::RemovePasscode => {
+            ("Remove the passcode?", "Your library stays encrypted with a key kept in your system keychain, and opens without a passcode.", "Remove passcode")
+        }
+        Confirm::QuitWhileRecording => {
+            ("Stop recording and quit?", "Waxseal is recording. Quitting stops the recording and saves what was captured so far.", "Stop and quit")
+        }
     };
     let c2 = c.clone();
     let body = col().w_full().px(20.0).pb(20.0).gap(16.0).child(text(detail).font(theme::UI).color(ink.ink2).wrap()).child(
-        row()
-            .w_full()
-            .justify_end()
-            .gap(8.0)
-            .child(quiet_button("confirm-cancel", "Cancel", None, ink, |s, _| s.confirm = None))
-            .child(
-                wax_button("confirm-ok", action, None, ink, true, move |s, _| match &c2 {
-                    Confirm::DeleteMeeting(id) => actions::delete_meeting(s, id),
-                    Confirm::DeleteAudio(id) => actions::delete_audio_now(s, id),
-                    Confirm::Deactivate => actions::deactivate_license(s),
-                    Confirm::RemovePasscode => {
-                        s.confirm = None;
-                        if let Some(b) = &s.backend {
-                            b.send(crate::services::Cmd::RemovePasscode);
-                        }
+        row().w_full().justify_end().gap(8.0).child(quiet_button("confirm-cancel", "Cancel", None, ink, |s, _| s.confirm = None)).child(
+            wax_button("confirm-ok", action, None, ink, true, move |s, tx| match &c2 {
+                Confirm::DeleteMeeting(id) => actions::delete_meeting(s, id),
+                Confirm::DeleteAudio(id) => actions::delete_audio_now(s, id),
+                Confirm::Deactivate => actions::deactivate_license(s),
+                Confirm::RemovePasscode => {
+                    s.confirm = None;
+                    if let Some(b) = &s.backend {
+                        b.send(crate::services::Cmd::RemovePasscode);
                     }
-                })
-                .default_button(),
-            ),
+                }
+                Confirm::QuitWhileRecording => {
+                    s.confirm = None;
+                    tx.quit();
+                }
+            })
+            .default_button(),
+        ),
     );
     Dialog::new("confirm", title).open(true).fit().width(440.0).child(body).on_close(|s: &mut App| s.confirm = None).build(k, layer);
 }
 
 fn speaker(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
-    let Some((_, edit)) = &s.speaker_edit else { return };
-    let body = col()
-        .w_full()
-        .px(20.0)
-        .pb(20.0)
-        .gap(12.0)
-        .child(text("This changes the name everywhere in this meeting's transcript, notes and exports.").font(theme::UI).color(ink.ink2).wrap())
-        .child(
-            text_input(edit, theme::UI)
-                .key("speaker-input")
-                .label("Speaker name")
-                .single_line()
-                .color(ink.ink)
-                .on_edit(|s: &mut App| &mut s.speaker_edit.as_mut().expect("editing").1)
-                .on_submit(|s: &mut App, _tx: &mut Tx| actions::rename_speaker(s))
-                .w_full()
-                .h(32.0)
-                .px(10.0)
-                .radius(6.0)
-                .border(1.0, ink.rule)
-                .fill(ink.paper),
-        )
-        .child(row().w_full().justify_end().gap(8.0).child(quiet_button("speaker-cancel", "Cancel", None, ink, |s, _| s.speaker_edit = None)).child(wax_button("speaker-save", "Rename", None, ink, true, |s, _| actions::rename_speaker(s))));
+    let Some((_, edit)) = &s.speaker_edit else {
+        return;
+    };
+    let body =
+        col()
+            .w_full()
+            .px(20.0)
+            .pb(20.0)
+            .gap(12.0)
+            .child(text("This changes the name everywhere in this meeting's transcript, notes and exports.").font(theme::UI).color(ink.ink2).wrap())
+            .child(
+                text_input(edit, theme::UI)
+                    .key("speaker-input")
+                    .label("Speaker name")
+                    .single_line()
+                    .color(ink.ink)
+                    .on_edit(|s: &mut App| &mut s.speaker_edit.as_mut().expect("editing").1)
+                    .on_submit(|s: &mut App, _tx: &mut Tx| actions::rename_speaker(s))
+                    .w_full()
+                    .h(32.0)
+                    .px(10.0)
+                    .radius(6.0)
+                    .border(1.0, ink.rule)
+                    .fill(ink.paper),
+            )
+            .child(
+                row()
+                    .w_full()
+                    .justify_end()
+                    .gap(8.0)
+                    .child(quiet_button("speaker-cancel", "Cancel", None, ink, |s, _| s.speaker_edit = None))
+                    .child(wax_button("speaker-save", "Rename", None, ink, true, |s, _| actions::rename_speaker(s))),
+            );
     Dialog::new("speaker", "Rename speaker").open(true).fit().width(400.0).child(body).on_close(|s: &mut App| s.speaker_edit = None).build(k, layer);
 }
 
@@ -291,21 +324,34 @@ fn regenerate(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
     if !s.regenerate_open {
         return;
     }
-    let Some(m) = s.selected_meeting() else { return };
+    let Some(m) = s.selected_meeting() else {
+        return;
+    };
     let current = m.template_id.clone();
     let body = col()
         .w_full()
         .px(20.0)
         .pb(20.0)
         .gap(12.0)
-        .child(text("Notes are rewritten from the transcript with the template you pick. Edits you made to the notes are replaced.").font(theme::UI).color(ink.ink2).wrap())
+        .child(
+            text("Notes are rewritten from the transcript with the template you pick. Edits you made to the notes are replaced.")
+                .font(theme::UI)
+                .color(ink.ink2)
+                .wrap(),
+        )
         .child(template_picker(s, &current, ink, |s, id| {
             if let Some(mid) = s.selected.clone() {
                 actions::write_notes(s, &mid, Some(&id));
             }
         }))
         .child(row().w_full().justify_end().child(quiet_button("regen-cancel", "Cancel", None, ink, |s, _| s.regenerate_open = false)));
-    Dialog::new("regenerate", "Write notes with a template").open(true).fit().width(480.0).child(body).on_close(|s: &mut App| s.regenerate_open = false).build(k, layer);
+    Dialog::new("regenerate", "Write notes with a template")
+        .open(true)
+        .fit()
+        .width(480.0)
+        .child(body)
+        .on_close(|s: &mut App| s.regenerate_open = false)
+        .build(k, layer);
 }
 
 fn passcode(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
@@ -371,9 +417,4 @@ fn toast(s: &App, ink: &Ink, layer: &mut Vec<El>) {
                     .child(text(t.text.clone()).font(theme::UI_MEDIUM).color(if ink.dark { ink.ink } else { ink.paper }).wrap()),
             ),
     );
-}
-
-/// The "is this key valid" check used by tests.
-pub fn verify(key: &str) -> Result<license::License, license::LicenseError> {
-    license::verify(key, &license::embedded_public_key())
 }

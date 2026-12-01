@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleDisplayName</key><string>Waxseal</string>
+  <key>CFBundleName</key><string>Waxseal</string>
+  <key>CFBundleExecutable</key><string>waxseal</string>
+  <key>CFBundleIdentifier</key><string>io.github.nearbycoder.waxseal</string>
+  <key>CFBundleIconFile</key><string>waxseal</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>@SHORT_VERSION@</string>
+  <key>CFBundleVersion</key><string>@BUILD@</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+  <key>NSHumanReadableCopyright</key><string>© 2026 Waxseal. All rights reserved.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Waxseal records your side of the conversation. Audio stays on this Mac, encrypted.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Waxseal records the other side of your calls from your Mac's audio output. Audio stays on this Mac, encrypted.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>io.github.nearbycoder.waxseal</string>
+      <key>CFBundleURLSchemes</key><array><string>waxseal</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>

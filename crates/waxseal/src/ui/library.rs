@@ -2,7 +2,7 @@
 //! pane with the selected meeting.
 
 use chrono::{Datelike, Local};
-use rune::{Cx, El, Tx, col, el, icon, rich, row, text};
+use rune::{Cx, El, Tx, col, el, icon, row, text};
 use rune_kit::shell::{Sidebar, SidebarRow, SidebarSection, SplitView, Toolbar};
 use rune_kit::{Kit, TextInput};
 use waxseal_core::license::Entitlement;
@@ -61,10 +61,14 @@ fn group_label(m: &Meeting, now: chrono::DateTime<chrono::Utc>) -> &'static str 
 fn sidebar(s: &App, k: &Kit, ink: &Ink) -> El {
     let recording = s.recording.as_ref();
     let record = match recording {
-        Some(r) => wax_button("record", &format!("Recording · {}", waxseal_core::transcript::fmt_ts(r.elapsed_ms)), Some(&STOP), ink, true, |s, _| actions::stop_recording(s)),
+        Some(r) => wax_button("record", &format!("Recording · {}", waxseal_core::transcript::fmt_ts(r.elapsed_ms)), Some(&STOP), ink, true, |s, _| {
+            actions::stop_recording(s)
+        }),
         None => {
             let can = s.entitlement.can_record();
-            wax_button("record", if can { "Record" } else { "Record (activate)" }, Some(if can { &RECORD } else { &LOCK }), ink, true, |s, _| actions::request_record(s, None))
+            wax_button("record", if can { "Record" } else { "Record (activate)" }, Some(if can { &RECORD } else { &LOCK }), ink, true, |s, _| {
+                actions::request_record(s, None)
+            })
         }
     }
     .w_full()
@@ -94,7 +98,9 @@ fn sidebar(s: &App, k: &Kit, ink: &Ink) -> El {
     if !query.is_empty() {
         let mut section = SidebarSection::new(format!("{} result{}", s.hits.len(), if s.hits.len() == 1 { "" } else { "s" })).key("results");
         for (i, h) in s.hits.iter().enumerate() {
-            let Some(m) = s.meeting(&h.meeting_id) else { continue };
+            let Some(m) = s.meeting(&h.meeting_id) else {
+                continue;
+            };
             let id = h.meeting_id.clone();
             let at = h.at_ms;
             let field = match h.field {
@@ -145,7 +151,14 @@ fn sidebar(s: &App, k: &Kit, ink: &Ink) -> El {
     let footer = col()
         .w_full()
         .gap(2.0)
-        .child(SidebarRow::new("Import a recording…").icon(&IMPORT).height(30.0).on_select(|s: &mut App, tx: &mut Tx| actions::import_recording(s, tx)).build(k).key("import"))
+        .child(
+            SidebarRow::new("Import a recording…")
+                .icon(&IMPORT)
+                .height(30.0)
+                .on_select(|s: &mut App, tx: &mut Tx| actions::import_recording(s, tx))
+                .build(k)
+                .key("import"),
+        )
         .child(
             SidebarRow::new("Templates")
                 .icon(&TEMPLATE)
@@ -226,7 +239,10 @@ fn banners(s: &App, ink: &Ink) -> Vec<El> {
             ink,
             ink.wax,
             &RECORD,
-            text(format!("{} looks like it's in a call. Record it?", if app.starts_with("a ") { "Your browser".to_owned() } else { app.clone() })).font(theme::UI_MEDIUM).color(ink.ink).wrap(),
+            text(format!("{} looks like it's in a call. Record it?", if app.starts_with("a ") { "Your browser".to_owned() } else { app.clone() }))
+                .font(theme::UI_MEDIUM)
+                .color(ink.ink)
+                .wrap(),
             vec![
                 wax_button("detected-record", "Record…", None, ink, true, move |s, _| actions::request_record(s, Some(app.clone()))),
                 quiet_button("detected-dismiss", "Not now", None, ink, |s, _| s.detected = None),
@@ -260,7 +276,10 @@ fn banners(s: &App, ink: &Ink) -> Vec<El> {
             ink,
             ink.gilt,
             &LOCK,
-            text("Your trial has ended. Your meetings are still here — open, search and export them any time. Recording needs a license.").font(theme::UI).color(ink.ink).wrap(),
+            text("Your trial has ended. Your meetings are still here — open, search and export them any time. Recording needs a license.")
+                .font(theme::UI)
+                .color(ink.ink)
+                .wrap(),
             vec![wax_button("trial-buy", "Buy — $79", None, ink, true, |_, tx| {
                 let _ = tx.open_url(actions::BUY_URL);
             })],
@@ -303,9 +322,19 @@ fn empty_state(s: &App, ink: &Ink) -> El {
                 .gap(10.0)
                 .mt(6.0)
                 .child(wax_button("empty-record", "Record a meeting", Some(&RECORD), ink, true, |s, _| actions::request_record(s, None)))
-                .child(quiet_button("empty-import", "Import a recording…", Some(&IMPORT), ink, |s, tx| actions::import_recording(s, tx))),
+                .child(quiet_button("empty-import", "Import a recording…", Some(&IMPORT), ink, actions::import_recording)),
         )
-        .child(muted(if s.stt_model == ModelState::Ready { "Tip: ⌘R starts and stops recording from anywhere in the app.".to_owned() } else { "The speech model is still downloading; recordings made now are transcribed when it's ready.".to_owned() }, ink).mt(8.0))
+        .child(
+            muted(
+                if s.stt_model == ModelState::Ready {
+                    "Tip: ⌘R starts and stops recording from anywhere in the app.".to_owned()
+                } else {
+                    "The speech model is still downloading; recordings made now are transcribed when it's ready.".to_owned()
+                },
+                ink,
+            )
+            .mt(8.0),
+        )
 }
 
 pub fn view(s: &App, cx: &mut Cx<App>, k: &Kit, ink: &Ink, layer: &mut Vec<El>) -> El {
@@ -332,12 +361,6 @@ pub fn view(s: &App, cx: &mut Cx<App>, k: &Kit, ink: &Ink, layer: &mut Vec<El>) 
         .sidebar_padding(14.0, 10.0)
         .reduced_motion(cx.is_reduced_motion())
         .build(k)
-}
-
-/// Highlights `ranges` of `s` in wax for search snippets.
-pub fn highlighted(s: &str, ranges: &[std::ops::Range<usize>], base: rune::TextStyle, ink: &Ink) -> El {
-    let spans: Vec<rune::Span> = ranges.iter().map(|r| { let mut sp = rune::Span::new(r.start, r.end).weight(600.0); sp.color = Some(ink.wax); sp }).collect();
-    rich(s.to_owned(), spans).font(base).color(ink.ink2).wrap()
 }
 
 #[allow(dead_code)]

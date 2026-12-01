@@ -17,6 +17,8 @@ default = []
 hot = ["rune/hot"]
 # Rune's headless flags (--snap, --tree, --script) in release builds, for CI screenshots.
 tooling = ["rune/tooling"]
+# Development-only end-to-end driver (WAXSEAL_AUTOPILOT). Never enabled in release packages.
+autopilot = []
 
 [dependencies]
 rune = { workspace = true, features = ["native-file-dialog"] }

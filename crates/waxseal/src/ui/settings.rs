@@ -14,7 +14,13 @@ use crate::state::*;
 use crate::theme::{self, Ink};
 
 fn section(key: &str, title: &str, ink: &Ink) -> El {
-    col().key(key.to_owned()).w_full().gap(10.0).pt(18.0).child(text(title.to_owned()).font(theme::SUBHEAD).color(ink.ink).role("heading").level(2)).child(rule(ink))
+    col()
+        .key(key.to_owned())
+        .w_full()
+        .gap(10.0)
+        .pt(18.0)
+        .child(text(title.to_owned()).font(theme::SUBHEAD).color(ink.ink).role("heading").level(2))
+        .child(rule(ink))
 }
 
 /// A setting: label over a muted explanation, the switch on the right.
@@ -24,7 +30,14 @@ pub fn setting(k: &Kit, ink: &Ink, key: &str, on: bool, label: &str, detail: &st
         .gap(16.0)
         .center_y()
         .py(4.0)
-        .child(col().grow(1.0).min_w(0.0).gap(2.0).child(text(label.to_owned()).font(theme::UI_MEDIUM).color(ink.ink)).child(text(detail.to_owned()).font(theme::SMALL).color(ink.ink3).wrap()))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(text(label.to_owned()).font(theme::UI_MEDIUM).color(ink.ink))
+                .child(text(detail.to_owned()).font(theme::SMALL).color(ink.ink3).wrap()),
+        )
         .child(Switch::new(on).label(label).hide_label().on_toggle(f).build(k).key(key.to_owned()))
 }
 
@@ -36,14 +49,22 @@ fn model_list(s: &App, kind: ModelKind, ink: &Ink) -> El {
     let state = if kind == ModelKind::Speech { &s.stt_model } else { &s.llm_model };
     let (rec_stt, rec_llm) = engines::recommend(&s.hw);
     let recommended = if kind == ModelKind::Speech { rec_stt.id } else { rec_llm.id };
-    let mut list = col().key(format!("models-{kind:?}").to_lowercase()).role("radiogroup").label(if kind == ModelKind::Speech { "Speech model" } else { "Notes model" }).w_full().gap(6.0).focus_group();
+    let mut list = col()
+        .key(format!("models-{kind:?}").to_lowercase())
+        .role("radiogroup")
+        .label(if kind == ModelKind::Speech { "Speech model" } else { "Notes model" })
+        .w_full()
+        .gap(6.0)
+        .focus_group();
     for m in engines::offered(kind, &s.hw) {
         let selected = m.id == current.id;
         let spec: &'static ModelSpec = m;
         let status = if selected {
             match state {
                 ModelState::Ready => "Downloaded".to_owned(),
-                ModelState::Downloading { done, total } => format!("Downloading {}%", done * 100 / (*total).max(1)),
+                ModelState::Downloading { done, total } => {
+                    format!("Downloading {}%", done * 100 / (*total).max(1))
+                }
                 ModelState::Failed(e) => format!("Download failed: {e}"),
                 ModelState::Missing => format!("Not downloaded · {}", m.size_label()),
             }
@@ -73,7 +94,11 @@ fn model_list(s: &App, kind: ModelKind, ink: &Ink) -> El {
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(2.0)
-                        .child(row().gap(8.0).center_y().child(text(m.name).font(theme::UI_MEDIUM).color(ink.ink)).child(if m.id == recommended { pill("Recommended", ink.sage, ink.sage.alpha(0.12)) } else { el() }))
+                        .child(row().gap(8.0).center_y().child(text(m.name).font(theme::UI_MEDIUM).color(ink.ink)).child(if m.id == recommended {
+                            pill("Recommended", ink.sage, ink.sage.alpha(0.12))
+                        } else {
+                            el()
+                        }))
                         .child(text(format!("{} {}", m.detail, m.license)).font(theme::SMALL).color(ink.ink3).wrap()),
                 )
                 .child(text(status).font(theme::SMALL_MEDIUM).color(ink.ink2)),
@@ -82,7 +107,13 @@ fn model_list(s: &App, kind: ModelKind, ink: &Ink) -> El {
     let mut c = col().w_full().gap(8.0).child(list);
     if matches!(state, ModelState::Missing | ModelState::Failed(_)) {
         let spec = current;
-        c = c.child(row().child(quiet_button(&format!("download-{kind:?}").to_lowercase(), &format!("Download {}", spec.name), Some(&IMPORT), ink, move |s, _| super::onboarding::download(s, spec))));
+        c = c.child(row().child(quiet_button(
+            &format!("download-{kind:?}").to_lowercase(),
+            &format!("Download {}", spec.name),
+            Some(&IMPORT),
+            ink,
+            move |s, _| super::onboarding::download(s, spec),
+        )));
     }
     if let ModelState::Downloading { .. } = state {
         c = c.child(row().child(quiet_button(&format!("cancel-{kind:?}").to_lowercase(), "Cancel download", None, ink, move |s, _| {
@@ -154,35 +185,84 @@ fn chips<T: Clone + PartialEq + 'static>(key: &str, label: &str, options: &[(T, 
 }
 
 fn recording(s: &App, k: &Kit, ink: &Ink) -> El {
-    let devices: Vec<(Option<String>, &str)> = std::iter::once((None, "System default")).chain(s.devices.iter().map(|d| (Some(d.clone()), d.as_str()))).collect();
+    let devices: Vec<(Option<String>, &str)> =
+        std::iter::once((None, "System default")).chain(s.devices.iter().map(|d| (Some(d.clone()), d.as_str()))).collect();
     section("settings-recording", "Recording", ink)
-        .child(col().gap(6.0).child(text("Microphone").font(theme::UI_MEDIUM).color(ink.ink)).child(chips("mic", "Microphone", &devices, &s.prefs.mic_device, ink, |s, v| {
-            s.prefs.mic_device = v;
-            s.save_prefs();
-        })))
-        .child(setting(k, ink, "set-system-audio", s.prefs.capture_system_audio, "Record the other side of calls", "Captures system audio as “Them”. Turn off to record only your microphone by default.", |s| {
-            s.prefs.capture_system_audio = !s.prefs.capture_system_audio;
-            s.save_prefs();
-        }))
-        .child(setting(k, ink, "set-detect", s.prefs.detect_meetings, "Offer to record when a call starts", "Notices Zoom, Teams, Webex, FaceTime and browser calls on this computer. Nothing is recorded until you say so.", |s| {
-            s.prefs.detect_meetings = !s.prefs.detect_meetings;
-            s.save_prefs();
-        }))
-        .child(setting(k, ink, "set-shortcut", s.prefs.global_shortcut, "System-wide shortcut", if cfg!(target_os = "macos") { "⌥⇧⌘R starts and stops recording from any app (after a restart)." } else { "Ctrl+Alt+Shift+R starts and stops recording from any app (after a restart)." }, |s| {
-            s.prefs.global_shortcut = !s.prefs.global_shortcut;
-            s.save_prefs();
-        }))
-        .child(row().gap(10.0).center_y().child(icon(&INFO, 14.0).color(ink.gilt)).child(muted("A consent reminder appears before every recording. It can't be turned off.", ink)))
+        .child(col().gap(6.0).child(text("Microphone").font(theme::UI_MEDIUM).color(ink.ink)).child(chips(
+            "mic",
+            "Microphone",
+            &devices,
+            &s.prefs.mic_device,
+            ink,
+            |s, v| {
+                s.prefs.mic_device = v;
+                s.save_prefs();
+            },
+        )))
+        .child(setting(
+            k,
+            ink,
+            "set-system-audio",
+            s.prefs.capture_system_audio,
+            "Record the other side of calls",
+            "Captures system audio as “Them”. Turn off to record only your microphone by default.",
+            |s| {
+                s.prefs.capture_system_audio = !s.prefs.capture_system_audio;
+                s.save_prefs();
+            },
+        ))
+        .child(setting(
+            k,
+            ink,
+            "set-detect",
+            s.prefs.detect_meetings,
+            "Offer to record when a call starts",
+            "Notices Zoom, Teams, Webex, FaceTime and browser calls on this computer. Nothing is recorded until you say so.",
+            |s| {
+                s.prefs.detect_meetings = !s.prefs.detect_meetings;
+                s.save_prefs();
+            },
+        ))
+        .child(setting(
+            k,
+            ink,
+            "set-shortcut",
+            s.prefs.global_shortcut,
+            "System-wide shortcut",
+            if cfg!(target_os = "macos") {
+                "⌥⇧⌘R starts and stops recording from any app (after a restart)."
+            } else {
+                "Ctrl+Alt+Shift+R starts and stops recording from any app (after a restart)."
+            },
+            |s| {
+                s.prefs.global_shortcut = !s.prefs.global_shortcut;
+                s.save_prefs();
+            },
+        ))
+        .child(
+            row()
+                .gap(10.0)
+                .center_y()
+                .child(icon(&INFO, 14.0).color(ink.gilt))
+                .child(muted("A consent reminder appears before every recording. It can't be turned off.", ink)),
+        )
 }
 
 fn transcription(s: &App, k: &Kit, ink: &Ink) -> El {
     let langs: Vec<(String, &str)> = LANGUAGES.iter().map(|(c, n)| ((*c).to_owned(), *n)).collect();
     section("settings-transcription", "Transcription", ink)
         .child(model_list(s, ModelKind::Speech, ink))
-        .child(col().gap(6.0).child(text("Language").font(theme::UI_MEDIUM).color(ink.ink)).child(chips("lang", "Language", &langs, &s.prefs.language, ink, |s, v| {
-            s.prefs.language = v;
-            s.save_prefs();
-        })))
+        .child(col().gap(6.0).child(text("Language").font(theme::UI_MEDIUM).color(ink.ink)).child(chips(
+            "lang",
+            "Language",
+            &langs,
+            &s.prefs.language,
+            ink,
+            |s, v| {
+                s.prefs.language = v;
+                s.save_prefs();
+            },
+        )))
         .child(
             col()
                 .gap(6.0)
@@ -224,25 +304,58 @@ fn notes_section(s: &App, k: &Kit, ink: &Ink) -> El {
     let opts: Vec<(String, &str)> = templates.iter().map(|(id, n)| (id.clone(), n.as_str())).collect();
     section("settings-notes", "Notes", ink)
         .child(model_list(s, ModelKind::Notes, ink))
-        .child(col().gap(6.0).child(text("Default template").font(theme::UI_MEDIUM).color(ink.ink)).child(chips("default-template", "Default template", &opts, &s.library.default_template, ink, |s, v| {
-            s.library.default_template = v;
-            s.save_library();
-        })))
-        .child(setting(k, ink, "set-auto-notes", s.prefs.auto_notes, "Write notes when a recording ends", "Uses the meeting's template. You can rewrite them with another template any time.", |s| {
-            s.prefs.auto_notes = !s.prefs.auto_notes;
-            s.save_prefs();
-        }))
-        .child(setting(k, ink, "set-gpu", s.prefs.use_gpu, "Use the GPU", "Metal on Mac, Vulkan on Windows and Linux. Turn off if the graphics driver misbehaves; the CPU always works.", |s| {
-            s.prefs.use_gpu = !s.prefs.use_gpu;
-            s.save_prefs();
-        }))
-        .child(muted(format!("Engines: speech on {}, notes on {}.", s.backends.get("speech").map(String::as_str).unwrap_or("— (not started)"), s.backends.get("notes").map(String::as_str).unwrap_or("— (not started)")), ink))
+        .child(col().gap(6.0).child(text("Default template").font(theme::UI_MEDIUM).color(ink.ink)).child(chips(
+            "default-template",
+            "Default template",
+            &opts,
+            &s.library.default_template,
+            ink,
+            |s, v| {
+                s.library.default_template = v;
+                s.save_library();
+            },
+        )))
+        .child(setting(
+            k,
+            ink,
+            "set-auto-notes",
+            s.prefs.auto_notes,
+            "Write notes when a recording ends",
+            "Uses the meeting's template. You can rewrite them with another template any time.",
+            |s| {
+                s.prefs.auto_notes = !s.prefs.auto_notes;
+                s.save_prefs();
+            },
+        ))
+        .child(setting(
+            k,
+            ink,
+            "set-gpu",
+            s.prefs.use_gpu,
+            "Use the GPU",
+            "Metal on Mac, Vulkan on Windows and Linux. Turn off if the graphics driver misbehaves; the CPU always works.",
+            |s| {
+                s.prefs.use_gpu = !s.prefs.use_gpu;
+                s.save_prefs();
+            },
+        ))
+        .child(muted(
+            format!(
+                "Engines: speech on {}, notes on {}.",
+                s.backends.get("speech").map(String::as_str).unwrap_or("— (not started)"),
+                s.backends.get("notes").map(String::as_str).unwrap_or("— (not started)")
+            ),
+            ink,
+        ))
 }
 
 fn security(s: &App, k: &Kit, ink: &Ink) -> El {
     let (status, detail) = match &s.protection {
         Some(Protection::Keychain) => ("Encrypted · key in your system keychain", "Opens without a prompt while you're logged in to this computer."),
-        Some(Protection::KeyFile) => ("Encrypted · key in a local file", "No system keychain was available, so the key is in a file only your account can read. Add a passcode for stronger protection."),
+        Some(Protection::KeyFile) => (
+            "Encrypted · key in a local file",
+            "No system keychain was available, so the key is in a file only your account can read. Add a passcode for stronger protection.",
+        ),
         Some(Protection::Passcode { .. }) => ("Encrypted · passcode required", "Waxseal asks for your passcode when it opens and after it locks."),
         None => ("Encrypted", ""),
     };
@@ -255,31 +368,51 @@ fn security(s: &App, k: &Kit, ink: &Ink) -> El {
             .child(
                 row()
                     .gap(8.0)
-                    .child(quiet_button("set-passcode", if passcode { "Change passcode" } else { "Add a passcode" }, Some(&KEY), ink, |s, _| s.passcode_form = Some(PasscodeForm::new())))
-                    .child(if passcode { quiet_button("remove-passcode", "Remove passcode", None, ink, |s, _| s.confirm = Some(Confirm::RemovePasscode)) } else { el() }),
+                    .child(quiet_button("set-passcode", if passcode { "Change passcode" } else { "Add a passcode" }, Some(&KEY), ink, |s, _| {
+                        s.passcode_form = Some(PasscodeForm::new())
+                    }))
+                    .child(if passcode {
+                        quiet_button("remove-passcode", "Remove passcode", None, ink, |s, _| s.confirm = Some(Confirm::RemovePasscode))
+                    } else {
+                        el()
+                    }),
             ),
     );
     if passcode {
-        c = c.child(col().gap(6.0).child(text("Lock when idle").font(theme::UI_MEDIUM).color(ink.ink)).child(chips("lock-after", "Lock when idle", &lock_opts, &s.prefs.lock_after_minutes, ink, |s, v| {
-            s.prefs.lock_after_minutes = v;
-            s.save_prefs();
-        })));
+        c = c.child(col().gap(6.0).child(text("Lock when idle").font(theme::UI_MEDIUM).color(ink.ink)).child(chips(
+            "lock-after",
+            "Lock when idle",
+            &lock_opts,
+            &s.prefs.lock_after_minutes,
+            ink,
+            |s, v| {
+                s.prefs.lock_after_minutes = v;
+                s.save_prefs();
+            },
+        )));
     }
-    c.child(setting(k, ink, "set-delete-audio", s.prefs.delete_audio_after_transcription, "Delete audio after transcription", "Keeps only the transcript and notes. Audio is otherwise stored encrypted so you can play it back.", |s| {
-        s.prefs.delete_audio_after_transcription = !s.prefs.delete_audio_after_transcription;
-        s.save_prefs();
-    }))
-    .child(
-        row()
-            .gap(10.0)
-            .center_y()
-            .child(muted(format!("Library: {} on this computer.", engines::human_bytes(s.library_bytes)), ink))
-            .child(link("reveal-library", "Show in folder", ink, |s, tx| {
-                if let Some(b) = &s.backend {
-                    let _ = tx.reveal_path(&b.dirs.library);
-                }
-            })),
-    )
+    c.child(setting(
+        k,
+        ink,
+        "set-delete-audio",
+        s.prefs.delete_audio_after_transcription,
+        "Delete audio after transcription",
+        "Keeps only the transcript and notes. Audio is otherwise stored encrypted so you can play it back.",
+        |s| {
+            s.prefs.delete_audio_after_transcription = !s.prefs.delete_audio_after_transcription;
+            s.save_prefs();
+        },
+    ))
+    .child(row().gap(10.0).center_y().child(muted(format!("Library: {} on this computer.", engines::human_bytes(s.library_bytes)), ink)).child(link(
+        "reveal-library",
+        "Show in folder",
+        ink,
+        |s, tx| {
+            if let Some(b) = &s.backend {
+                let _ = tx.reveal_path(&b.dirs.library);
+            }
+        },
+    )))
     .child(muted("Waxseal has no account, collects no telemetry and sends nothing about you or your meetings anywhere.", ink))
 }
 
@@ -290,7 +423,13 @@ fn license(s: &App, ink: &Ink) -> El {
             c = c.child(
                 card(ink)
                     .key("license-card")
-                    .child(row().gap(10.0).center_y().child(icon(&CHECK, 15.0).color(ink.sage)).child(text("Waxseal is activated").font(theme::UI_MEDIUM).color(ink.ink)))
+                    .child(
+                        row()
+                            .gap(10.0)
+                            .center_y()
+                            .child(icon(&CHECK, 15.0).color(ink.sage))
+                            .child(text("Waxseal is activated").font(theme::UI_MEDIUM).color(ink.ink)),
+                    )
                     .child(muted(format!("Licensed to {} · issued {} · all 1.x updates included.", l.holder(), l.issued().format("%-d %B %Y")), ink))
                     .child(
                         row()
@@ -330,15 +469,29 @@ fn license(s: &App, ink: &Ink) -> El {
 
 fn updates(s: &App, k: &Kit, ink: &Ink) -> El {
     section("settings-updates", "Updates", ink)
-        .child(setting(k, ink, "set-updates", s.prefs.check_updates, "Check for updates once a day", "Fetches a small, signed file from the Waxseal website. Nothing about you is sent.", |s| {
-            s.prefs.check_updates = !s.prefs.check_updates;
-            s.save_prefs();
-        }))
-        .child(row().gap(10.0).center_y().child(quiet_button("check-updates", "Check now", None, ink, |s, _| {
-            if let Some(b) = &s.backend {
-                b.send(Cmd::CheckUpdates { manual: true });
-            }
-        })).child(muted(format!("You have Waxseal {}.", env!("CARGO_PKG_VERSION")), ink)))
+        .child(setting(
+            k,
+            ink,
+            "set-updates",
+            s.prefs.check_updates,
+            "Check for updates once a day",
+            "Fetches a small, signed file from the Waxseal website. Nothing about you is sent.",
+            |s| {
+                s.prefs.check_updates = !s.prefs.check_updates;
+                s.save_prefs();
+            },
+        ))
+        .child(
+            row()
+                .gap(10.0)
+                .center_y()
+                .child(quiet_button("check-updates", "Check now", None, ink, |s, _| {
+                    if let Some(b) = &s.backend {
+                        b.send(Cmd::CheckUpdates { manual: true });
+                    }
+                }))
+                .child(muted(format!("You have Waxseal {}.", env!("CARGO_PKG_VERSION")), ink)),
+        )
 }
 
 fn about(ink: &Ink) -> El {

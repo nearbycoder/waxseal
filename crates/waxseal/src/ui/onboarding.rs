@@ -47,7 +47,14 @@ fn promise(ic: &'static rune::Icon, title: &str, detail: &str, ink: &Ink) -> El 
         .w_full()
         .gap(12.0)
         .child(row().size(30.0, 30.0).radius(15.0).fill(ink.paper2).border(1.0, ink.rule).center().child(icon(ic, 14.0).color(ink.wax)))
-        .child(col().grow(1.0).min_w(0.0).gap(2.0).child(text(title.to_owned()).font(theme::UI_MEDIUM).color(ink.ink)).child(text(detail.to_owned()).font(theme::UI).color(ink.ink2).wrap()))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(text(title.to_owned()).font(theme::UI_MEDIUM).color(ink.ink))
+                .child(text(detail.to_owned()).font(theme::UI).color(ink.ink2).wrap()),
+        )
 }
 
 fn welcome(ink: &Ink) -> El {
@@ -78,25 +85,43 @@ fn privacy(s: &App, k: &Kit, ink: &Ink) -> El {
         );
     if let (true, Some(f)) = (use_pass, form) {
         c = c
-            .child(TextInput::new(&f.first).label("Passcode").placeholder("At least 8 characters").secure().width(None).on_edit(|s: &mut App| &mut s.passcode_form.as_mut().expect("form").first).build(k).key("ob-pass-1"))
-            .child(TextInput::new(&f.second).label("Repeat passcode").placeholder("Repeat passcode").secure().width(None).on_edit(|s: &mut App| &mut s.passcode_form.as_mut().expect("form").second).build(k).key("ob-pass-2"));
+            .child(
+                TextInput::new(&f.first)
+                    .label("Passcode")
+                    .placeholder("At least 8 characters")
+                    .secure()
+                    .width(None)
+                    .on_edit(|s: &mut App| &mut s.passcode_form.as_mut().expect("form").first)
+                    .build(k)
+                    .key("ob-pass-1"),
+            )
+            .child(
+                TextInput::new(&f.second)
+                    .label("Repeat passcode")
+                    .placeholder("Repeat passcode")
+                    .secure()
+                    .width(None)
+                    .on_edit(|s: &mut App| &mut s.passcode_form.as_mut().expect("form").second)
+                    .build(k)
+                    .key("ob-pass-2"),
+            );
         if let Some(e) = &f.error {
             c = c.child(text(e.clone()).font(theme::UI).color(ink.wax).key("ob-pass-error"));
         }
     }
     c.child(nav(ink, true, "Continue", true, |s, _| {
-        if s.onboarding_passcode {
-            if let Some(f) = s.passcode_form.as_mut() {
-                if f.first.text.chars().count() < 8 {
-                    f.error = Some("Use at least 8 characters.".into());
-                    return;
-                }
-                if f.first.text != f.second.text {
-                    f.error = Some("The passcodes don't match.".into());
-                    return;
-                }
-                f.error = None;
+        if s.onboarding_passcode
+            && let Some(f) = s.passcode_form.as_mut()
+        {
+            if f.first.text.chars().count() < 8 {
+                f.error = Some("Use at least 8 characters.".into());
+                return;
             }
+            if f.first.text != f.second.text {
+                f.error = Some("The passcodes don't match.".into());
+                return;
+            }
+            f.error = None;
         }
         advance(s);
         if let Some(b) = &s.backend {
@@ -111,12 +136,14 @@ fn status_row(label: &str, ok: Option<bool>, detail: &str, ink: &Ink, action: Op
         Some(false) => (&WARNING, ink.wax),
         None => (&INFO, ink.ink3),
     };
-    let mut r = row()
-        .w_full()
-        .gap(12.0)
-        .center_y()
-        .child(icon(ic, 16.0).color(color))
-        .child(col().grow(1.0).min_w(0.0).gap(2.0).child(text(label.to_owned()).font(theme::UI_MEDIUM).color(ink.ink)).child(text(detail.to_owned()).font(theme::SMALL).color(ink.ink2).wrap()));
+    let mut r = row().w_full().gap(12.0).center_y().child(icon(ic, 16.0).color(color)).child(
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(2.0)
+            .child(text(label.to_owned()).font(theme::UI_MEDIUM).color(ink.ink))
+            .child(text(detail.to_owned()).font(theme::SMALL).color(ink.ink2).wrap()),
+    );
     if let Some(a) = action {
         r = r.child(a);
     }
@@ -153,20 +180,42 @@ fn permissions(s: &App, ink: &Ink) -> El {
         .gap(14.0)
         .child(section_label("§ 2 · Audio", ink))
         .child(text("Hearing both sides").font(theme::HEADING).color(ink.ink).role("heading").level(1))
-        .child(text("Waxseal listens to your microphone (you) and your computer's audio output (everyone else on the call). It never joins your meetings as a bot.").font(theme::READING).color(ink.ink2).wrap())
-        .child(status_row("Microphone", s.mic_permission, mic_detail, ink, Some(quiet_button("mic-check", "Check again", None, ink, |s, _| {
-            s.mic_permission = None;
-            if let Some(b) = &s.backend {
-                b.send(Cmd::CheckMic);
-            }
-        }))))
-        .child(status_row("System audio", sys_ok, &sys_detail, ink, Some(quiet_button("system-test", "Play a test tone", Some(&SPEAKER), ink, |s, _| {
-            s.system_test = None;
-            if let Some(b) = &s.backend {
-                b.send(Cmd::TestSystemAudio);
-            }
-        }))))
-        .child(muted("Tip: wear headphones on calls. Without them, your microphone also hears the other side; Waxseal removes most of the echo from the transcript.", ink))
+        .child(
+            text(
+                "Waxseal listens to your microphone (you) and your computer's audio output (everyone else on the call). It never joins your meetings as a bot.",
+            )
+            .font(theme::READING)
+            .color(ink.ink2)
+            .wrap(),
+        )
+        .child(status_row(
+            "Microphone",
+            s.mic_permission,
+            mic_detail,
+            ink,
+            Some(quiet_button("mic-check", "Check again", None, ink, |s, _| {
+                s.mic_permission = None;
+                if let Some(b) = &s.backend {
+                    b.send(Cmd::CheckMic);
+                }
+            })),
+        ))
+        .child(status_row(
+            "System audio",
+            sys_ok,
+            &sys_detail,
+            ink,
+            Some(quiet_button("system-test", "Play a test tone", Some(&SPEAKER), ink, |s, _| {
+                s.system_test = None;
+                if let Some(b) = &s.backend {
+                    b.send(Cmd::TestSystemAudio);
+                }
+            })),
+        ))
+        .child(muted(
+            "Tip: wear headphones on calls. Without them, your microphone also hears the other side; Waxseal removes most of the echo from the transcript.",
+            ink,
+        ))
         .child(nav(ink, true, "Continue", true, |s, _| advance(s)))
 }
 
@@ -180,24 +229,40 @@ fn model_card(s: &App, kind: ModelKind, ink: &Ink) -> El {
     let state = if kind == ModelKind::Speech { &s.stt_model } else { &s.llm_model };
     let title = if kind == ModelKind::Speech { "Speech recognition" } else { "Notes" };
     let (detail, action): (String, El) = match state {
-        ModelState::Ready => ("Downloaded and verified.".into(), row().gap(6.0).center_y().child(icon(&CHECK, 14.0).color(ink.sage)).child(text("Ready").font(theme::UI_MEDIUM).color(ink.sage))),
+        ModelState::Ready => (
+            "Downloaded and verified.".into(),
+            row().gap(6.0).center_y().child(icon(&CHECK, 14.0).color(ink.sage)).child(text("Ready").font(theme::UI_MEDIUM).color(ink.sage)),
+        ),
         ModelState::Downloading { done, total } => (
             format!("{} of {}", engines::human_bytes(*done), engines::human_bytes(*total)),
-            col().gap(4.0).items_end().child(progress(&format!("progress-{title}"), *done as f32 / (*total).max(1) as f32, &format!("Downloading {}", spec.name), 140.0, ink)).child(text(format!("{}%", done * 100 / (*total).max(1))).font(theme::SMALL_MEDIUM).color(ink.ink2)),
+            col()
+                .gap(4.0)
+                .items_end()
+                .child(progress(&format!("progress-{title}"), *done as f32 / (*total).max(1) as f32, &format!("Downloading {}", spec.name), 140.0, ink))
+                .child(text(format!("{}%", done * 100 / (*total).max(1))).font(theme::SMALL_MEDIUM).color(ink.ink2)),
         ),
         ModelState::Failed(e) => (e.clone(), quiet_button(&format!("dl-{title}"), "Retry", None, ink, move |s, _| download(s, spec))),
-        ModelState::Missing => (format!("{} download, verified with SHA-256.", spec.size_label()), quiet_button(&format!("dl-{title}"), "Download", Some(&IMPORT), ink, move |s, _| download(s, spec))),
+        ModelState::Missing => (
+            format!("{} download, verified with SHA-256.", spec.size_label()),
+            quiet_button(&format!("dl-{title}"), "Download", Some(&IMPORT), ink, move |s, _| download(s, spec)),
+        ),
     };
-    card(ink)
-        .key(format!("model-{title}"))
-        .child(
-            row()
-                .w_full()
-                .gap(12.0)
-                .center_y()
-                .child(col().grow(1.0).min_w(0.0).gap(2.0).child(section_label(title, ink)).child(text(format!("{} — {}", spec.name, spec.detail)).font(theme::UI_MEDIUM).color(ink.ink).wrap()).child(text(detail).font(theme::SMALL).color(ink.ink3).wrap()))
-                .child(action),
-        )
+    card(ink).key(format!("model-{title}")).child(
+        row()
+            .w_full()
+            .gap(12.0)
+            .center_y()
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(2.0)
+                    .child(section_label(title, ink))
+                    .child(text(format!("{} — {}", spec.name, spec.detail)).font(theme::UI_MEDIUM).color(ink.ink).wrap())
+                    .child(text(detail).font(theme::SMALL).color(ink.ink3).wrap()),
+            )
+            .child(action),
+    )
 }
 
 pub fn download(s: &mut App, spec: &'static engines::ModelSpec) {
@@ -256,25 +321,44 @@ fn finish(s: &App, k: &Kit, ink: &Ink) -> El {
         .gap(14.0)
         .child(section_label("§ 5 · Updates", ink))
         .child(text("You're ready").font(theme::HEADING).color(ink.ink).role("heading").level(1))
-        .child(text("Waxseal makes no network requests of its own except downloading models and, if you allow it, checking for updates.").font(theme::READING).color(ink.ink2).wrap())
         .child(
-            card(ink).child(super::settings::setting(k, ink, "ob-updates", s.prefs.check_updates, "Check for updates once a day", "Fetches a small signed file from the Waxseal website. Nothing about you or your meetings is sent.", |s: &mut App| s.prefs.check_updates = !s.prefs.check_updates)),
+            text("Waxseal makes no network requests of its own except downloading models and, if you allow it, checking for updates.")
+                .font(theme::READING)
+                .color(ink.ink2)
+                .wrap(),
         )
-        .child(row().w_full().justify_between().center_y().mt(10.0).child(quiet_button("onboarding-back", "Back", Some(&BACK), ink, |s, _| s.phase = Phase::Onboarding(OnboardingStep::Consent))).child(
-            wax_button("onboarding-done", "Open Waxseal", None, ink, true, |s, _| {
-                let passcode = if s.onboarding_passcode { s.passcode_form.as_ref().map(|f| f.first.text.clone()) } else { None };
-                s.passcode_form = None;
-                s.prefs.onboarded = true;
-                s.save_prefs();
-                s.phase = Phase::Loading;
-                if let Some(b) = &s.backend {
-                    b.send(Cmd::CreateVault { passcode });
-                } else {
-                    s.phase = Phase::Ready;
-                }
-            })
-            .default_button(),
-        ))
+        .child(card(ink).child(super::settings::setting(
+            k,
+            ink,
+            "ob-updates",
+            s.prefs.check_updates,
+            "Check for updates once a day",
+            "Fetches a small signed file from the Waxseal website. Nothing about you or your meetings is sent.",
+            |s: &mut App| s.prefs.check_updates = !s.prefs.check_updates,
+        )))
+        .child(
+            row()
+                .w_full()
+                .justify_between()
+                .center_y()
+                .mt(10.0)
+                .child(quiet_button("onboarding-back", "Back", Some(&BACK), ink, |s, _| s.phase = Phase::Onboarding(OnboardingStep::Consent)))
+                .child(
+                    wax_button("onboarding-done", "Open Waxseal", None, ink, true, |s, _| {
+                        let passcode = if s.onboarding_passcode { s.passcode_form.as_ref().map(|f| f.first.text.clone()) } else { None };
+                        s.passcode_form = None;
+                        s.prefs.onboarded = true;
+                        s.save_prefs();
+                        s.phase = Phase::Loading;
+                        if let Some(b) = &s.backend {
+                            b.send(Cmd::CreateVault { passcode });
+                        } else {
+                            s.phase = Phase::Ready;
+                        }
+                    })
+                    .default_button(),
+                ),
+        )
 }
 
 pub fn view(s: &App, step: OnboardingStep, k: &Kit, ink: &Ink) -> El {
@@ -325,7 +409,16 @@ fn unlock_now(s: &mut App) {
 }
 
 pub fn loading(ink: &Ink) -> El {
-    col().key("loading").w_full().h_full().fill(ink.paper).center().gap(14.0).window_drag().child(seal(48.0, ink)).child(text("Opening your library…").font(theme::UI).color(ink.ink3))
+    col()
+        .key("loading")
+        .w_full()
+        .h_full()
+        .fill(ink.paper)
+        .center()
+        .gap(14.0)
+        .window_drag()
+        .child(seal(48.0, ink))
+        .child(text("Opening your library…").font(theme::UI).color(ink.ink3))
 }
 
 pub fn failed(e: &str, ink: &Ink) -> El {

@@ -12,7 +12,17 @@ use crate::theme::{self, Ink};
 
 fn list(s: &App, ink: &Ink) -> El {
     let editing = s.template_edit.as_ref().map(|e| e.template.id.clone());
-    let mut c = col().key("template-list").role("listbox").label("Templates").w(260.0).h_full().gap(4.0).padding(12.0).fill(ink.paper2).border_sides([0.0, 1.0, 0.0, 0.0], ink.rule).focus_group();
+    let mut c = col()
+        .key("template-list")
+        .role("listbox")
+        .label("Templates")
+        .w(260.0)
+        .h_full()
+        .gap(4.0)
+        .padding(12.0)
+        .fill(ink.paper2)
+        .border_sides([0.0, 1.0, 0.0, 0.0], ink.rule)
+        .focus_group();
     c = c.child(section_label("Templates", ink).px(8.0).py(6.0));
     for t in s.templates() {
         let selected = editing.as_deref() == Some(t.id.as_str());
@@ -37,12 +47,18 @@ fn list(s: &App, ink: &Ink) -> El {
                 .cursor(rune::Cursor::Pointer)
                 .on_press(move |s: &mut App| s.template_edit = Some(TemplateEditor::new(&tt)))
                 .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(1.0)
-                        .child(text(t.name.clone()).font(theme::UI_MEDIUM).color(ink.ink).truncate())
-                        .child(text(if modified { format!("{} · edited", t.audience) } else if t.builtin { t.audience.clone() } else { "Your template".into() }).font(theme::SMALL).color(ink.ink3).truncate()),
+                    col().grow(1.0).min_w(0.0).gap(1.0).child(text(t.name.clone()).font(theme::UI_MEDIUM).color(ink.ink).truncate()).child(
+                        text(if modified {
+                            format!("{} · edited", t.audience)
+                        } else if t.builtin {
+                            t.audience.clone()
+                        } else {
+                            "Your template".into()
+                        })
+                        .font(theme::SMALL)
+                        .color(ink.ink3)
+                        .truncate(),
+                    ),
                 ),
         );
     }
@@ -78,7 +94,13 @@ fn editor(s: &App, k: &Kit, ink: &Ink) -> El {
             .gap(8.0)
             .child(seal(40.0, ink))
             .child(text("Notes in the shape your work needs").font(theme::HEADING).color(ink.ink))
-            .child(text("Pick a template to see or edit it. Each section tells the local model what to write under that heading.").font(theme::UI).color(ink.ink2).wrap().max_w(420.0));
+            .child(
+                text("Pick a template to see or edit it. Each section tells the local model what to write under that heading.")
+                    .font(theme::UI)
+                    .color(ink.ink2)
+                    .wrap()
+                    .max_w(420.0),
+            );
     };
     let builtin = e.template.builtin;
     let mut sections = col().w_full().gap(10.0);
@@ -101,18 +123,21 @@ fn editor(s: &App, k: &Kit, ink: &Ink) -> El {
                                 .build(k)
                                 .grow(1.0),
                         )
-                        .child(quiet_button(&format!("sec-up-{i}"), "↑", None, ink, move |s, _| {
-                            if let Some(e) = s.template_edit.as_mut().filter(|_| i > 0) {
-                                e.sections.swap(i, i - 1);
-                                e.dirty = true;
-                            }
-                        }).label("Move section up"))
-                        .child(quiet_button(&format!("sec-del-{i}"), "Remove", None, ink, move |s, _| {
-                            if let Some(e) = s.template_edit.as_mut() {
-                                if e.sections.len() > 1 {
-                                    e.sections.remove(i);
+                        .child(
+                            quiet_button(&format!("sec-up-{i}"), "↑", None, ink, move |s, _| {
+                                if let Some(e) = s.template_edit.as_mut().filter(|_| i > 0) {
+                                    e.sections.swap(i, i - 1);
                                     e.dirty = true;
                                 }
+                            })
+                            .label("Move section up"),
+                        )
+                        .child(quiet_button(&format!("sec-del-{i}"), "Remove", None, ink, move |s, _| {
+                            if let Some(e) = s.template_edit.as_mut()
+                                && e.sections.len() > 1
+                            {
+                                e.sections.remove(i);
+                                e.dirty = true;
                             }
                         })),
                 )
@@ -136,10 +161,48 @@ fn editor(s: &App, k: &Kit, ink: &Ink) -> El {
         .py(22.0)
         .gap(14.0)
         .child(text(if builtin { "Built-in template" } else { "Your template" }).font(theme::LABEL).color(ink.ink3))
-        .child(field("Name", TextInput::new(&e.name).label("Name").width(None).on_edit(|s: &mut App| &mut s.template_edit.as_mut().expect("editor").name).on_change(|s: &mut App, _tx: &mut Tx| mark(s)).build(k), ink))
-        .child(field("For", TextInput::new(&e.audience).label("For").placeholder("e.g. Attorneys").width(None).on_edit(|s: &mut App| &mut s.template_edit.as_mut().expect("editor").audience).on_change(|s: &mut App, _tx: &mut Tx| mark(s)).build(k), ink))
-        .child(field("Description", TextInput::new(&e.description).label("Description").width(None).on_edit(|s: &mut App| &mut s.template_edit.as_mut().expect("editor").description).on_change(|s: &mut App, _tx: &mut Tx| mark(s)).build(k), ink))
-        .child(field("Style and rules for the whole note", TextArea::new(&e.style).label("Style").width(None).on_edit(|s: &mut App| &mut s.template_edit.as_mut().expect("editor").style).on_change(|s: &mut App, _tx: &mut Tx| mark(s)).build(k).min_h(70.0), ink))
+        .child(field(
+            "Name",
+            TextInput::new(&e.name)
+                .label("Name")
+                .width(None)
+                .on_edit(|s: &mut App| &mut s.template_edit.as_mut().expect("editor").name)
+                .on_change(|s: &mut App, _tx: &mut Tx| mark(s))
+                .build(k),
+            ink,
+        ))
+        .child(field(
+            "For",
+            TextInput::new(&e.audience)
+                .label("For")
+                .placeholder("e.g. Attorneys")
+                .width(None)
+                .on_edit(|s: &mut App| &mut s.template_edit.as_mut().expect("editor").audience)
+                .on_change(|s: &mut App, _tx: &mut Tx| mark(s))
+                .build(k),
+            ink,
+        ))
+        .child(field(
+            "Description",
+            TextInput::new(&e.description)
+                .label("Description")
+                .width(None)
+                .on_edit(|s: &mut App| &mut s.template_edit.as_mut().expect("editor").description)
+                .on_change(|s: &mut App, _tx: &mut Tx| mark(s))
+                .build(k),
+            ink,
+        ))
+        .child(field(
+            "Style and rules for the whole note",
+            TextArea::new(&e.style)
+                .label("Style")
+                .width(None)
+                .on_edit(|s: &mut App| &mut s.template_edit.as_mut().expect("editor").style)
+                .on_change(|s: &mut App, _tx: &mut Tx| mark(s))
+                .build(k)
+                .min_h(70.0),
+            ink,
+        ))
         .child(section_label("Sections", ink).mt(6.0))
         .child(sections)
         .child(row().child(quiet_button("section-add", "Add section", Some(&PLUS), ink, |s, _| {
@@ -149,39 +212,44 @@ fn editor(s: &App, k: &Kit, ink: &Ink) -> El {
             }
         })))
         .child(section_label("Also include", ink).mt(6.0))
-        .child(Switch::new(t.action_items).label("Action items").on_toggle(|s: &mut App| toggle(s, |t| t.action_items = !t.action_items)).build(k).key("inc-actions"))
+        .child(
+            Switch::new(t.action_items)
+                .label("Action items")
+                .on_toggle(|s: &mut App| toggle(s, |t| t.action_items = !t.action_items))
+                .build(k)
+                .key("inc-actions"),
+        )
         .child(Switch::new(t.decisions).label("Decisions").on_toggle(|s: &mut App| toggle(s, |t| t.decisions = !t.decisions)).build(k).key("inc-decisions"))
         .child(Switch::new(t.follow_ups).label("Follow-ups").on_toggle(|s: &mut App| toggle(s, |t| t.follow_ups = !t.follow_ups)).build(k).key("inc-followups"))
-        .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .mt(10.0)
-                .child(wax_button("template-save", "Save template", None, ink, e.dirty, |s, _| save(s)))
-                .child(if builtin && s.library.templates.iter().any(|u| u.id == t.id) {
-                    quiet_button("template-reset", "Restore default", None, ink, |s, _| {
-                        let Some(e) = s.template_edit.take() else { return };
-                        s.library.templates.retain(|u| u.id != e.template.id);
-                        s.save_library();
-                        if let Some(b) = templates::builtin().into_iter().find(|b| b.id == e.template.id) {
-                            s.template_edit = Some(TemplateEditor::new(&b));
-                        }
-                        s.toast("Template restored.", false);
-                    })
-                } else if !builtin {
-                    quiet_button("template-delete", "Delete", None, ink, |s, _| {
-                        let Some(e) = s.template_edit.take() else { return };
-                        s.library.templates.retain(|u| u.id != e.template.id);
-                        if s.library.default_template == e.template.id {
-                            s.library.default_template = "general".into();
-                        }
-                        s.save_library();
-                        s.toast("Template deleted.", false);
-                    })
-                } else {
-                    el()
-                }),
-        );
+        .child(row().w_full().gap(8.0).mt(10.0).child(wax_button("template-save", "Save template", None, ink, e.dirty, |s, _| save(s))).child(
+            if builtin && s.library.templates.iter().any(|u| u.id == t.id) {
+                quiet_button("template-reset", "Restore default", None, ink, |s, _| {
+                    let Some(e) = s.template_edit.take() else {
+                        return;
+                    };
+                    s.library.templates.retain(|u| u.id != e.template.id);
+                    s.save_library();
+                    if let Some(b) = templates::builtin().into_iter().find(|b| b.id == e.template.id) {
+                        s.template_edit = Some(TemplateEditor::new(&b));
+                    }
+                    s.toast("Template restored.", false);
+                })
+            } else if !builtin {
+                quiet_button("template-delete", "Delete", None, ink, |s, _| {
+                    let Some(e) = s.template_edit.take() else {
+                        return;
+                    };
+                    s.library.templates.retain(|u| u.id != e.template.id);
+                    if s.library.default_template == e.template.id {
+                        s.library.default_template = "general".into();
+                    }
+                    s.save_library();
+                    s.toast("Template deleted.", false);
+                })
+            } else {
+                el()
+            },
+        ));
     col().key("template-scroll").grow(1.0).h_full().min_h(0.0).scroll(ScrollSpec::default()).child(content).scroll_bar(k)
 }
 
@@ -199,7 +267,9 @@ fn toggle(s: &mut App, f: fn(&mut Template)) {
 }
 
 fn save(s: &mut App) {
-    let Some(e) = s.template_edit.as_mut() else { return };
+    let Some(e) = s.template_edit.as_mut() else {
+        return;
+    };
     let t = e.build();
     if t.name.is_empty() || t.sections.is_empty() {
         s.toast("A template needs a name and at least one section.", true);

@@ -44,21 +44,17 @@ fn header(s: &App, m: &Meeting, ink: &Ink, k: &Kit) -> El {
                 }
             })
             .w_full(),
-        None => text(m.title.clone())
-            .key("title")
-            .role("heading")
-            .level(1)
-            .font(theme::TITLE)
-            .color(ink.ink)
-            .wrap()
-            .help("Double-click to rename")
-            .on_double_press(|s: &mut App| {
-                if let Some(m) = s.selected_meeting() {
-                    let mut e = rune::TextEdit::new(m.title.clone());
-                    e.focused = true;
-                    s.title_edit = Some(e);
-                }
-            }),
+        None => {
+            text(m.title.clone()).key("title").role("heading").level(1).font(theme::TITLE).color(ink.ink).wrap().help("Double-click to rename").on_double_press(
+                |s: &mut App| {
+                    if let Some(m) = s.selected_meeting() {
+                        let mut e = rune::TextEdit::new(m.title.clone());
+                        e.focused = true;
+                        s.title_edit = Some(e);
+                    }
+                },
+            )
+        }
     };
     let tabs = SegmentedControl::new(&["Notes", "Transcript", "Details"], Some(s.tab as usize))
         .label("View")
@@ -71,7 +67,15 @@ fn header(s: &App, m: &Meeting, ink: &Ink, k: &Kit) -> El {
     col()
         .w_full()
         .gap(8.0)
-        .child(section_label(&format!("{} · {}{}", local.format("%A %-d %B %Y, %H:%M"), fmt_duration(s.recording.as_ref().filter(|r| r.meeting_id == m.id).map(|r| r.elapsed_ms).unwrap_or(m.duration_ms)), source), ink))
+        .child(section_label(
+            &format!(
+                "{} · {}{}",
+                local.format("%A %-d %B %Y, %H:%M"),
+                fmt_duration(s.recording.as_ref().filter(|r| r.meeting_id == m.id).map(|r| r.elapsed_ms).unwrap_or(m.duration_ms)),
+                source
+            ),
+            ink,
+        ))
         .child(title)
         .child(text(format!("{who} · {}", template.name)).font(theme::SMALL).color(ink.ink3))
         .child(row().w_full().justify_between().center_y().mt(6.0).child(tabs).child(actions_row(s, m, ink)))
@@ -82,7 +86,9 @@ fn actions_row(s: &App, m: &Meeting, ink: &Ink) -> El {
     let busy = s.jobs.contains_key(&m.id) || s.recording.as_ref().is_some_and(|r| r.meeting_id == m.id);
     let mut r = row().gap(6.0);
     if has_text && !busy {
-        r = r.child(quiet_button("export", "Export", Some(&EXPORT), ink, |s, _| s.export_menu = !s.export_menu).expanded(s.export_menu).has_popup(rune::HasPopup::Menu));
+        r = r.child(
+            quiet_button("export", "Export", Some(&EXPORT), ink, |s, _| s.export_menu = !s.export_menu).expanded(s.export_menu).has_popup(rune::HasPopup::Menu),
+        );
     }
     if !busy {
         let id = m.id.clone();
@@ -145,9 +151,15 @@ fn export_menu(s: &App, ink: &Ink, k: &Kit, layer: &mut Vec<El>) {
         .modal(true, |s: &mut App| s.export_menu = false)
         .child(section_label("Save as", ink).px(12.0).py(4.0))
         .child(item("export-pdf", "PDF — notes", |s, tx| actions::export(s, ExportFormat::Pdf, Include { notes: true, transcript: false }, tx)))
-        .child(item("export-pdf-all", "PDF — notes and transcript", |s, tx| actions::export(s, ExportFormat::Pdf, Include { notes: true, transcript: true }, tx)))
-        .child(item("export-docx", "Word (.docx) — notes and transcript", |s, tx| actions::export(s, ExportFormat::Docx, Include { notes: true, transcript: true }, tx)))
-        .child(item("export-md", "Markdown — notes and transcript", |s, tx| actions::export(s, ExportFormat::Markdown, Include { notes: true, transcript: true }, tx)))
+        .child(item("export-pdf-all", "PDF — notes and transcript", |s, tx| {
+            actions::export(s, ExportFormat::Pdf, Include { notes: true, transcript: true }, tx)
+        }))
+        .child(item("export-docx", "Word (.docx) — notes and transcript", |s, tx| {
+            actions::export(s, ExportFormat::Docx, Include { notes: true, transcript: true }, tx)
+        }))
+        .child(item("export-md", "Markdown — notes and transcript", |s, tx| {
+            actions::export(s, ExportFormat::Markdown, Include { notes: true, transcript: true }, tx)
+        }))
         .child(section_label("Copy", ink).px(12.0).py(4.0))
         .child(item("copy-notes", "Copy notes", |s, tx| actions::copy(s, Include { notes: true, transcript: false }, tx)))
         .child(item("copy-transcript", "Copy transcript", |s, tx| actions::copy(s, Include { notes: false, transcript: true }, tx)));
@@ -170,7 +182,16 @@ fn job_status(s: &App, m: &Meeting, ink: &Ink) -> Option<El> {
         Some(f) => progress("job-progress", f, &label, 120.0, ink),
         None => rune_kit::Spinner::new().build(&theme::kit(ink)),
     };
-    Some(row().key("job").gap(10.0).center_y().py(6.0).child(bar).child(text(label).font(theme::UI_MEDIUM).color(ink.ink2)).live_region(rune::LiveRegion::Polite))
+    Some(
+        row()
+            .key("job")
+            .gap(10.0)
+            .center_y()
+            .py(6.0)
+            .child(bar)
+            .child(text(label).font(theme::UI_MEDIUM).color(ink.ink2))
+            .live_region(rune::LiveRegion::Polite),
+    )
 }
 
 fn notes_tab(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
@@ -181,12 +202,13 @@ fn notes_tab(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
             .gap(10.0)
             .child(muted("Markdown. Your edits replace the generated notes for this meeting.", ink))
             .child(TextArea::new(edit).label("Notes").width(None).on_edit(|s: &mut App| s.notes_edit.as_mut().expect("editing")).build(k).min_h(360.0))
-            .child(
-                row()
-                    .gap(8.0)
-                    .child(wax_button("notes-save", "Save notes", None, ink, true, |s, _| actions::save_notes_edit(s)))
-                    .child(quiet_button("notes-cancel", "Cancel", None, ink, |s, _| s.notes_edit = None)),
-            );
+            .child(row().gap(8.0).child(wax_button("notes-save", "Save notes", None, ink, true, |s, _| actions::save_notes_edit(s))).child(quiet_button(
+                "notes-cancel",
+                "Cancel",
+                None,
+                ink,
+                |s, _| s.notes_edit = None,
+            )));
     }
     let mut c = col().key("notes").w_full().gap(14.0);
     if let Some(j) = job_status(s, m, ink) {
@@ -198,18 +220,12 @@ fn notes_tab(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
             if !header.is_empty() {
                 c = c.child(text(header.to_uppercase()).font(theme::LABEL).color(ink.wax).key("header-note"));
             }
-            c = c.child(
-                Markdown::new(&md)
-                    .selectable(true)
-                    .tasks_read_only()
-                    .style(theme::markdown(k, ink))
-                    .build(k)
-                    .key("notes-body"),
-            );
-            if let Some(n) = &m.notes {
-                if !n.action_items.is_empty() && m.notes_markdown.is_none() {
-                    c = c.child(action_items(m, n, ink));
-                }
+            c = c.child(Markdown::new(&md).selectable(true).tasks_read_only().style(theme::markdown(k, ink)).build(k).key("notes-body"));
+            if let Some(n) = &m.notes
+                && !n.action_items.is_empty()
+                && m.notes_markdown.is_none()
+            {
+                c = c.child(action_items(m, n, ink));
             }
             let model = m.notes.as_ref().and_then(|n| n.model.clone()).map(|x| format!("Written on this computer by {x}. ")).unwrap_or_default();
             c = c.child(
@@ -231,7 +247,14 @@ fn notes_tab(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
                 card(ink)
                     .key("no-notes")
                     .child(text("No notes yet").font(theme::SUBHEAD).color(ink.ink))
-                    .child(body(if ready { "Write structured notes from the transcript with the local model. It takes a few seconds to a few minutes, depending on length." } else { "Download the notes model to write notes on this computer (Settings → Notes)." }, ink))
+                    .child(body(
+                        if ready {
+                            "Write structured notes from the transcript with the local model. It takes a few seconds to a few minutes, depending on length."
+                        } else {
+                            "Download the notes model to write notes on this computer (Settings → Notes)."
+                        },
+                        ink,
+                    ))
                     .child(
                         row()
                             .gap(8.0)
@@ -281,7 +304,14 @@ fn action_items(m: &Meeting, n: &waxseal_core::model::Notes, ink: &Ink) -> El {
 }
 
 fn empty_hint(title: &str, detail: &str, ink: &Ink) -> El {
-    col().key("hint").w_full().gap(6.0).py(30.0).center().child(text(title.to_owned()).font(theme::SUBHEAD).color(ink.ink2)).child(muted(detail.to_owned(), ink))
+    col()
+        .key("hint")
+        .w_full()
+        .gap(6.0)
+        .py(30.0)
+        .center()
+        .child(text(title.to_owned()).font(theme::SUBHEAD).color(ink.ink2))
+        .child(muted(detail.to_owned(), ink))
 }
 
 fn transcript_tab(s: &App, m: &Meeting, ink: &Ink) -> El {
@@ -316,10 +346,8 @@ fn transcript_tab(s: &App, m: &Meeting, ink: &Ink) -> El {
             .focusable(can_play)
             .cursor(if can_play { rune::Cursor::Pointer } else { rune::Cursor::Default })
             .on_press(move |s: &mut App| {
-                if can_play {
-                    if let Some(b) = &s.backend {
-                        b.send(Cmd::Seek(id.clone(), start));
-                    }
+                if can_play && let Some(b) = &s.backend {
+                    b.send(Cmd::Seek(id.clone(), start));
                 }
             });
         let name = text(label.clone())
@@ -353,10 +381,22 @@ fn transcript_tab(s: &App, m: &Meeting, ink: &Ink) -> El {
 }
 
 fn details_tab(s: &App, m: &Meeting, ink: &Ink) -> El {
-    let line = |label: &str, value: String| row().w_full().py(7.0).gap(14.0).child(text(label.to_owned()).font(theme::SMALL_MEDIUM).color(ink.ink3).w(160.0)).child(text(value).font(theme::UI).color(ink.ink).wrap().grow(1.0));
+    let line = |label: &str, value: String| {
+        row()
+            .w_full()
+            .py(7.0)
+            .gap(14.0)
+            .child(text(label.to_owned()).font(theme::SMALL_MEDIUM).color(ink.ink3).w(160.0))
+            .child(text(value).font(theme::UI).color(ink.ink).wrap().grow(1.0))
+    };
     let local = m.created_at.with_timezone(&chrono::Local);
     let audio = match &m.audio {
-        AudioState::Stored { duration_ms, channels, .. } => format!("{} encrypted, {} ({})", fmt_duration(*duration_ms), if *channels == 2 { "two channels: you and them" } else { "one channel" }, waxseal_core::engines::human_bytes(s.backend.as_ref().map(|_| 0).unwrap_or(0) + duration_ms * 32 * *channels as u64)),
+        AudioState::Stored { duration_ms, channels, .. } => format!(
+            "{} encrypted, {} ({})",
+            fmt_duration(*duration_ms),
+            if *channels == 2 { "two channels: you and them" } else { "one channel" },
+            waxseal_core::engines::human_bytes(s.backend.as_ref().map(|_| 0).unwrap_or(0) + duration_ms * 32 * *channels as u64)
+        ),
         AudioState::Deleted { at } => format!("Deleted {}", at.with_timezone(&chrono::Local).format("%-d %b %Y")),
         AudioState::None => "Not kept".into(),
     };
@@ -367,7 +407,10 @@ fn details_tab(s: &App, m: &Meeting, ink: &Ink) -> El {
         .child(line("Started", local.format("%A %-d %B %Y at %H:%M").to_string()))
         .child(line("Length", fmt_duration(m.duration_ms)))
         .child(line("Speakers", m.speakers.iter().map(|s| s.label.clone()).collect::<Vec<_>>().join(", ")))
-        .child(line("Language", m.language.as_deref().and_then(|l| waxseal_core::summarize::language_name(Some(l))).unwrap_or("Detected automatically").to_owned()))
+        .child(line(
+            "Language",
+            m.language.as_deref().and_then(|l| waxseal_core::summarize::language_name(Some(l))).unwrap_or("Detected automatically").to_owned(),
+        ))
         .child(line("Words", m.word_count().to_string()))
         .child(line("Template", s.template(&m.template_id).name))
         .child(line("Notes written by", m.notes.as_ref().and_then(|n| n.model.clone()).unwrap_or_else(|| "—".into())))
@@ -378,7 +421,9 @@ fn details_tab(s: &App, m: &Meeting, ink: &Ink) -> El {
     }
     if m.has_audio() {
         let id = m.id.clone();
-        c = c.child(row().gap(8.0).mt(14.0).child(quiet_button("delete-audio", "Delete audio, keep transcript", Some(&TRASH), ink, move |s, _| s.confirm = Some(Confirm::DeleteAudio(id.clone())))));
+        c = c.child(row().gap(8.0).mt(14.0).child(quiet_button("delete-audio", "Delete audio, keep transcript", Some(&TRASH), ink, move |s, _| {
+            s.confirm = Some(Confirm::DeleteAudio(id.clone()))
+        })));
     }
     c
 }
@@ -438,7 +483,7 @@ fn player(s: &App, m: &Meeting, ink: &Ink) -> Option<El> {
     )
 }
 
-fn recording_view(s: &App, m: &Meeting, r: &Recording, ink: &Ink) -> El {
+fn recording_view(_s: &App, m: &Meeting, r: &Recording, ink: &Ink) -> El {
     let source_line = |label: &str, st: &SourceUi| -> String {
         match st {
             SourceUi::Off => format!("{label}: off"),
@@ -450,11 +495,21 @@ fn recording_view(s: &App, m: &Meeting, r: &Recording, ink: &Ink) -> El {
     let me_label = m.speaker_for_channel(Channel::Me).or_else(|| m.speaker_for_channel(Channel::Room)).map(|s| s.label.clone()).unwrap_or_else(|| "Me".into());
     let meters = col()
         .gap(10.0)
-        .child(col().gap(4.0).child(text(source_line(&format!("{me_label} (microphone)"), &r.mic)).font(theme::SMALL).color(ink.ink2).truncate()).child(meter("meter-mic", &r.mic_level, ink.wax, ink)))
+        .child(col().gap(4.0).child(text(source_line(&format!("{me_label} (microphone)"), &r.mic)).font(theme::SMALL).color(ink.ink2).truncate()).child(meter(
+            "meter-mic",
+            &r.mic_level,
+            ink.wax,
+            ink,
+        )))
         .child(if r.system == SourceUi::Off {
             muted("In-person mode: microphone only.", ink)
         } else {
-            col().gap(4.0).child(text(source_line("Them (system audio)", &r.system)).font(theme::SMALL).color(ink.ink2).truncate()).child(meter("meter-system", &r.system_level, ink.them, ink))
+            col().gap(4.0).child(text(source_line("Them (system audio)", &r.system)).font(theme::SMALL).color(ink.ink2).truncate()).child(meter(
+                "meter-system",
+                &r.system_level,
+                ink.them,
+                ink,
+            ))
         });
     let status = if r.stopping {
         format!("Finishing… {} part{} to transcribe", r.pending_chunks, if r.pending_chunks == 1 { "" } else { "s" })
@@ -474,8 +529,16 @@ fn recording_view(s: &App, m: &Meeting, r: &Recording, ink: &Ink) -> El {
         .child(
             col()
                 .gap(6.0)
-                .child(row().gap(8.0).center_y().child(el().size(9.0, 9.0).radius(4.5).fill(ink.wax).cycle(rune_motion_pulse())).child(section_label("Recording", ink)))
-                .child(text(fmt_ts(r.elapsed_ms)).key("timer").font(theme::TIMER).color(ink.ink).role("timer").label(format!("Elapsed {}", fmt_ts(r.elapsed_ms))))
+                .child(
+                    row()
+                        .gap(8.0)
+                        .center_y()
+                        .child(el().size(9.0, 9.0).radius(4.5).fill(ink.wax).cycle(rune_motion_pulse()))
+                        .child(section_label("Recording", ink)),
+                )
+                .child(
+                    text(fmt_ts(r.elapsed_ms)).key("timer").font(theme::TIMER).color(ink.ink).role("timer").label(format!("Elapsed {}", fmt_ts(r.elapsed_ms))),
+                )
                 .child(muted(status, ink).max_w(260.0)),
         )
         .child(meters.grow(1.0))
@@ -483,7 +546,10 @@ fn recording_view(s: &App, m: &Meeting, r: &Recording, ink: &Ink) -> El {
             col()
                 .gap(8.0)
                 .items_end()
-                .child(wax_button("stop", if r.stopping { "Stopping…" } else { "Stop" }, Some(&STOP), ink, !r.stopping, |s, _| actions::stop_recording(s)).shortcut_hint("⌘R"))
+                .child(
+                    wax_button("stop", if r.stopping { "Stopping…" } else { "Stop" }, Some(&STOP), ink, !r.stopping, |s, _| actions::stop_recording(s))
+                        .shortcut_hint("⌘R"),
+                )
                 .child(quiet_button("bookmark", "Mark moment", Some(&BOOKMARK), ink, |s, _| actions::bookmark(s))),
         )
 }
@@ -506,12 +572,10 @@ pub fn view(s: &App, m: &Meeting, _cx: &mut Cx<App>, k: &Kit, ink: &Ink, layer: 
         Tab::Details => details_tab(s, m, ink),
     });
     let scroll_spec = ScrollSpec::default();
-    let mut c = col()
-        .key("meeting")
-        .w_full()
-        .h_full()
-        .min_h(0.0)
-        .child(col().key("live-transcript").w_full().grow(1.0).min_h(0.0).scroll(scroll_spec).child(col().w_full().items_center().child(page)).scroll_bar(k));
+    let mut c =
+        col().key("meeting").w_full().h_full().min_h(0.0).child(
+            col().key("live-transcript").w_full().grow(1.0).min_h(0.0).scroll(scroll_spec).child(col().w_full().items_center().child(page)).scroll_bar(k),
+        );
     if let Some(p) = player(s, m, ink) {
         c = c.child(p);
     }
