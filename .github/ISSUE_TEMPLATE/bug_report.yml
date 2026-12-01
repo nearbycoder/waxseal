@@ -1,0 +1,68 @@
+name: Bug report
+description: Report a problem with Waxseal
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please check [docs/TROUBLESHOOTING.md](https://github.com/nearbycoder/waxseal/blob/main/docs/TROUBLESHOOTING.md) first, and never attach real confidential transcripts, recordings, or passcodes.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Windows 11 (x64)
+        - Windows 10 (x64)
+        - Linux (AppImage)
+        - Linux (.deb)
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version & desktop environment
+      description: e.g., macOS 15.2, Windows 11 24H2, Ubuntu 24.04 GNOME Wayland with PipeWire
+      placeholder: "macOS 15.2"
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Waxseal version
+      description: Shown in Settings → About
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Waxseal
+        2. Click '...'
+        3. See error
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Terminal output / engine logs
+      description: |
+        Waxseal does not write log files to disk. To capture output, run Waxseal from a terminal (with `WAXSEAL_ENGINE_LOG=1` for speech/notes issues) and paste the relevant lines here — redact any private text first.
+      render: shell
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag and drop screenshots here if applicable (please hide any confidential meeting titles or notes).

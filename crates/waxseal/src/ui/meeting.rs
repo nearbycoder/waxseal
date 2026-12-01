@@ -561,7 +561,7 @@ fn recording_view(_s: &App, m: &Meeting, r: &Recording, ink: &Ink) -> El {
                 .child(
                     row().gap(8.0).center_y().child(quiet_button("bookmark", "Mark moment", Some(&BOOKMARK), ink, |s, _| actions::bookmark(s))).child(
                         wax_button("stop", if r.stopping { "Stopping…" } else { "Stop" }, Some(&STOP), ink, !r.stopping, |s, _| actions::stop_recording(s))
-                            .shortcut_hint("⌘R"),
+                            .shortcut_hint(if cfg!(target_os = "macos") { "⌘R" } else { "Ctrl+R" }),
                     ),
                 ),
         )

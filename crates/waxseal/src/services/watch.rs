@@ -55,14 +55,14 @@ fn mic_in_use() -> Option<bool> {
     let root = windows_registry::CURRENT_USER.open(base).ok()?;
     let in_use = |key: &windows_registry::Key| key.get_u64("LastUsedTimeStop").map(|v| v == 0).unwrap_or(false);
     let mut any = false;
-    if let Ok(np) = root.open("NonPackaged") {
-        if let Ok(keys) = np.keys() {
-            for k in keys {
-                if !k.to_lowercase().contains("waxseal") {
-                    if let Ok(sub) = np.open(&k) {
-                        any |= in_use(&sub);
-                    }
-                }
+    if let Ok(np) = root.open("NonPackaged")
+        && let Ok(keys) = np.keys()
+    {
+        for k in keys {
+            if !k.to_lowercase().contains("waxseal")
+                && let Ok(sub) = np.open(&k)
+            {
+                any |= in_use(&sub);
             }
         }
     }

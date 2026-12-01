@@ -66,7 +66,13 @@ fn sidebar(s: &App, k: &Kit, ink: &Ink) -> El {
         None => wax_button("record", "Record", Some(&RECORD), ink, true, |s, _| actions::request_record(s, None)),
     }
     .w_full()
-    .help(if recording.is_some() { "Stop recording (⌘R)" } else { "Start recording (⌘R)" });
+    .help(if cfg!(target_os = "macos") {
+        if recording.is_some() { "Stop recording (⌘R)" } else { "Start recording (⌘R)" }
+    } else if recording.is_some() {
+        "Stop recording (Ctrl+R)"
+    } else {
+        "Start recording (Ctrl+R)"
+    });
 
     let search = TextInput::new(&s.search)
         .label("Search meetings")
@@ -184,7 +190,7 @@ fn sidebar(s: &App, k: &Kit, ink: &Ink) -> El {
             SidebarRow::new("Settings")
                 .icon(&SLIDERS)
                 .height(30.0)
-                .detail("⌘,")
+                .detail(if cfg!(target_os = "macos") { "⌘," } else { "Ctrl+," })
                 .selected(s.screen == Screen::Settings)
                 .on_select(|s: &mut App, _tx: &mut Tx| s.screen = Screen::Settings)
                 .build(k)
@@ -284,7 +290,11 @@ fn empty_state(s: &App, ink: &Ink) -> El {
         .child(
             muted(
                 if s.stt_model == ModelState::Ready {
-                    "Tip: ⌘R starts and stops recording from anywhere in the app.".to_owned()
+                    if cfg!(target_os = "macos") {
+                        "Tip: ⌘R starts and stops recording from anywhere in the app.".to_owned()
+                    } else {
+                        "Tip: Ctrl+R starts and stops recording from anywhere in the app.".to_owned()
+                    }
                 } else {
                     "The speech model is still downloading; recordings made now are transcribed when it's ready.".to_owned()
                 },

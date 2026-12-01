@@ -1,35 +1,37 @@
 # Changelog
 
-All notable changes to Waxseal. Versions follow [Semantic Versioning](https://semver.org);
-every 1.x release is included with a Waxseal 1 license.
+All notable changes to Waxseal. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.0.0 — 2026-12-01
 
-- GPU engines (Vulkan) for Windows and Linux: built and packaged by the release workflow, not yet
-  released while they wait for testing on real GPUs. Waxseal tries them first and falls back to
-  the CPU engines by itself when the graphics driver can't start them, or when they stall or fail;
-  *Settings → Use the GPU* turns them off.
-- The notes engine reports the GPU it actually found (or the CPU) in Settings.
+First stable release — **100% free and open source under the MIT License**.
+
+### Changed & removed
+- **Open-sourced under MIT:** removed the 14-day trial, offline license activation, `waxseal://` license URL scheme, checkout service, and all paywalls. Every feature is unlocked for everyone with no account.
+- **Seamless upgrade from `1.0.0-beta.1`:** launching `1.0.0` automatically cleans up legacy `trial` and `license_key` fields from `preferences.json`, deletes any leftover `license.key` file, and removes the old `io.github.nearbycoder.waxseal.trial` keychain item.
+- **Unified About & Updates section** in Settings showing version, MIT license badge, source repository link, consent guide, privacy policy, third-party notices, and update checks.
+- **Free cross-platform releases on GitHub:** macOS universal `.dmg`, Windows x64 installer and portable `.zip`, and Linux x86-64 `.AppImage` and `.deb` with stable asset filenames and `SHA256SUMS`.
+
+### Added & polished
+- **Appearance switcher in Settings:** choose *System*, *Light (Paper)*, or *Dark (Lamplight)* live inside Settings.
+- **UI polish pass:**
+  - Redesigned the live recording panel into a crisp two-row layout that stays balanced from `860×580` to `1600×1000`.
+  - Separated the warm parchment/lamplight sidebar from the reading pane with a full-height hairline divider and removed the duplicate meeting title from the toolbar.
+  - Upgraded dark-mode wax red contrast (`#B53B30` fills with warm ivory text and `#E57265` accent ink), light-mode switch thumbs, and disabled primary button contrast.
+  - Fixed the consent dialog's template picker to use a bordered full-width field and widened the export menu with a section divider.
+  - Fixed default window dimensions (`980×680`, min `860×580`) to fit comfortably inside `1024×768` displays and fixed dialog initial focus (Cancel on destructive confirmations, main action elsewhere).
+- **Complete public documentation:** comprehensive `README.md`, `docs/BUILDING.md`, `docs/USER-GUIDE.md`, `docs/TROUBLESHOOTING.md`, Mermaid architecture diagram, community files, and `cargo xtask screenshots` pipeline.
+
+> **Known release notes:** macOS builds run Metal GPU acceleration on both Apple silicon and Intel Macs. Official Windows and Linux `1.0.0` packages currently run the speech and notes engines on the CPU (x86-64 with AVX2); Vulkan GPU engines can be built from source. Builds are currently unsigned; see [Getting started](README.md#getting-started).
 
 ## 1.0.0-beta.1 — 2026-12-01 (pre-release)
 
-The first public build. Unsigned pre-release for macOS, Windows and Linux.
+The first public test build (unsigned pre-release for macOS, Windows, and Linux).
 
-- Record both sides of any call — microphone as **Me**, system audio as **Them** — or a
-  meeting in the room.
-- Near-live, on-device transcription with whisper.cpp; automatic language detection and custom
-  vocabulary.
-- Structured notes from a local model (llama.cpp): summary, decisions, action items,
-  follow-ups, in profession templates — legal memo, SOAP and DAP progress notes, consulting
-  recap, sales call, interview, lecture — or your own.
-- Full-text search across every meeting; export to Markdown, PDF and Word, or copy.
-- Encryption at rest with the key in your OS keychain or behind a passcode; optional deletion
-  of audio after transcription.
-- Consent reminder before every recording, with a guide to recording-consent laws.
-- Meeting detection for Zoom, Teams, Webex, FaceTime and browser calls (optional).
-- 14-day trial with every feature; offline license activation.
-
-In this pre-release the Windows and Linux builds run the speech and notes engines on the CPU
-(an x86-64 processor with AVX2); GPU engines for Windows and Linux come in a later build. The Mac
-build uses the GPU (Metal). The builds are not code-signed yet: the download section explains how
-to open them.
+- Record both sides of any call — microphone as **Me**, system audio as **Them** — or a meeting in the room.
+- Near-live, on-device transcription with `whisper.cpp`; automatic language detection and custom vocabulary.
+- Structured notes from a local model (`llama.cpp`): summary, decisions, action items, follow-ups, across 9 built-in profession templates — general meeting, legal memo, SOAP and DAP progress notes, consulting recap, sales call, interview, client review, and lecture — or your own templates.
+- Full-text search across every meeting; export to Markdown, PDF, and Word (`.docx`), or copy as rich text.
+- Encryption at rest (`XChaCha20-Poly1305`) with OS keychain or Argon2id passcode protection and optional deletion of audio after transcription.
+- Mandatory consent reminder before every recording with a built-in recording-consent guide.
+- Optional meeting detection for Zoom, Teams, Webex, FaceTime, and browser calls.

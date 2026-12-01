@@ -1,211 +1,111 @@
-# Waxseal app privacy statement
+# Waxseal Privacy Statement
 
-> **Draft for the owner's review. This is not legal advice.** It describes what the Waxseal
-> desktop app does with information, as of version 1.0.0-beta.1, and was written from the app's
-> source code. The website, purchases and license delivery are covered by the website's privacy
-> policy ([`site/src/legal/privacy.md`](site/src/legal/privacy.md)); keep the two consistent.
-> Bracketed text such as `[Seller's legal name]` is for the owner to fill in.
+> **Plain-language notice — pending owner review, not legal advice.** This statement describes what the Waxseal desktop application does with information as of version **1.0.0**, written directly from the open-source code in [`nearbycoder/waxseal`](https://github.com/nearbycoder/waxseal). The static project website is covered by [`site/src/legal/privacy.md`](site/src/legal/privacy.md).
 
 ## In short
 
-- **Your meetings stay on your computer.** Waxseal records, transcribes and writes notes on your
-  own computer. Audio, transcripts and notes are never sent to us or to anyone else.
-- **They are encrypted on disk**, with a key kept in your system's keychain or protected by a
-  passcode of your own.
+- **Your meetings stay on your computer.** Waxseal records, transcribes, searches, summarizes, and exports entirely on your device. Audio, transcripts, and notes are never sent to us or to anyone else.
+- **Encrypted at rest.** Your library is encrypted on disk with XChaCha20-Poly1305 using a 256-bit key stored in your operating system's keychain or wrapped with a passcode of your own.
 - **No account, no telemetry, no analytics, no crash reporting, no advertising.**
-- **The app connects to the internet for two things only:** downloading its speech and language
-  models from Hugging Face, and checking for updates, which you can turn off. Some buttons, such
-  as *Buy Waxseal*, open a page in your web browser.
-- **You decide who gets recorded.** Waxseal reminds you to get everyone's consent before every
-  recording.
+- **Only two possible network requests:** downloading open-weights speech and notes models from pinned Hugging Face commits (only when you choose to download them), and an optional update check against a signed static file on GitHub Pages (which you can turn off).
+- **You decide who gets recorded.** Waxseal displays a mandatory consent reminder before every recording.
 
-## Who we are
+## Project maintainer
 
-"We" and "us" mean [Seller's legal name], [postal address]. You can reach us at [contact email].
-We make Waxseal, but we never receive what you record or create with it.
+Waxseal is a free, open-source (MIT) project maintained by **nearbycoder** at [`https://github.com/nearbycoder/waxseal`](https://github.com/nearbycoder/waxseal). We do not operate servers that receive your data, and we never receive anything you record or write in Waxseal.
 
-## What the app records and keeps
+## What the app records and keeps locally
 
 ### Your meetings
 
 When you record, Waxseal captures:
 
-- your **microphone**, shown in transcripts as *Me* (or the name you set);
-- for calls, your computer's **audio output**, shown as *Them*. This is everything your computer
-  plays through its default output device while you record — the call, but also any other sound
-  that plays, such as another app's audio or a notification. Recordings of meetings *in person*
-  use the microphone only.
+- Your **microphone**, labelled *Me* (or the custom name you set in Settings).
+- For calls, your computer's **audio output**, labelled *Them*. This captures audio played through your default output device while recording — the call, as well as other system sounds if any play. *In person* mode records your microphone only.
 
-From the recording, Waxseal makes a transcript and, with your notes model, written notes. It also
-keeps what you add: titles, speaker names, bookmarks, edits, your templates, your custom
-vocabulary and the name used for you in transcripts. When meeting detection offered the
-recording, the meeting also notes which app the call was in (for example "Zoom"). When you
-import an audio file, Waxseal keeps an encrypted copy of its audio along with the transcript.
+From the recording, Waxseal produces a local transcript and structured notes, plus metadata you edit (titles, speaker names, bookmarks, edited notes, custom templates, custom vocabulary, your transcript name, and — when meeting detection offered the recording — the name of the call app such as "Zoom"). When you import an audio file, Waxseal stores an encrypted copy alongside its transcript.
 
-All of this is stored in your **library**, a folder on your computer:
+Everything is stored locally inside your **Library** folder:
 
-| | Library | Preferences | Models |
+| Platform | Library (encrypted) | Preferences (plain JSON) | Models cache (public weights) |
 | --- | --- | --- | --- |
-| macOS | `~/Library/Application Support/Waxseal/Library/` | `~/Library/Application Support/Waxseal/preferences.json` | `~/Library/Caches/Waxseal/Models/` |
-| Windows | `%APPDATA%\Waxseal\Library\` | `%APPDATA%\Waxseal\preferences.json` | `%LOCALAPPDATA%\Waxseal\Cache\Models\` |
-| Linux | `~/.local/share/waxseal/Library/` | `~/.config/waxseal/preferences.json` | `~/.cache/waxseal/Models/` |
+| **macOS** | `~/Library/Application Support/Waxseal/Library/` | `~/Library/Application Support/Waxseal/preferences.json` | `~/Library/Caches/Waxseal/Models/` |
+| **Windows** | `%APPDATA%\Waxseal\Library\` | `%APPDATA%\Waxseal\preferences.json` | `%LOCALAPPDATA%\Waxseal\Cache\Models\` |
+| **Linux** | `~/.local/share/waxseal/Library/` | `~/.config/waxseal/preferences.json` | `~/.cache/waxseal/Models/` |
 
-*Settings → Privacy & security → Show in folder* opens the library folder.
+*Settings → Privacy & security → Show in folder* opens your Library folder directly.
 
 ### Encryption at rest
 
-Everything Waxseal keeps in the library — meetings, audio, templates, vocabulary — is encrypted
-with XChaCha20-Poly1305 using a random 256-bit key made for your library. Audio is encrypted
-second by second as it is recorded, so unencrypted audio is never written to the disk. Encrypted
-files can't be read without the key, and they can't be altered or swapped without Waxseal
-noticing. The library folder also holds `vault.json`, which records how the key is protected and
-contains nothing from your meetings.
+Every meeting record (`meetings/<id>.wxs`), library metadata file (`library.wxs`), and audio file (`audio/<id>.wxa`) is encrypted with **XChaCha20-Poly1305** using a random 256-bit key generated on your machine:
 
-The key is kept in one of three ways:
+- Audio is sealed one second at a time using the `STREAM` construction as it is recorded; unencrypted audio is never written to disk.
+- Authenticated associated data binds each file to its record type and ID so files cannot be swapped or tampered with silently.
+- `vault.json` records only the protection mode, Argon2id parameters (when using a passcode), wrapped key, and verifier — never meeting content.
 
-- **In your system's keychain** (the default): the macOS Keychain, Windows Credential Manager, or
-  the Secret Service on Linux (GNOME Keyring, KWallet). Waxseal opens without a prompt while
-  you're logged in to your computer.
-- **Behind a passcode**, if you set one: the key is then stored only in encrypted form, locked
-  with a key derived from your passcode by Argon2id. Nothing stored on the computer can open the
-  library without the passcode. Waxseal locks after a time you choose (15 minutes idle by
-  default), never while recording. **We can't recover a forgotten passcode, and neither can
-  anyone else; a library whose passcode is lost can't be opened.**
-- **In a key file**, only if no keychain is available (for example on a Linux system without a
-  Secret Service): the key is in a file in the library folder that only your user account can
-  read. This still protects copies of the library, such as backups, but not against someone who
-  can read your files. Waxseal tells you when it uses this mode and suggests a passcode.
+Your 256-bit data key is protected in one of three ways:
 
-While Waxseal is open and unlocked, your meetings are decrypted in the computer's memory so you
-can read, search and play them. The search index exists only in memory; playback decrypts audio
-into memory, not onto the disk.
+1. **System keychain (default):** macOS Keychain, Windows Credential Manager, or Linux Secret Service (GNOME Keyring / KWallet). Opens without a prompt while you are signed in to your OS account.
+2. **Passcode (optional):** The data key is removed from the keychain and wrapped with a key derived from your passcode using **Argon2id** (64 MiB memory, 3 iterations, 1 lane, random 16-byte salt). Waxseal locks automatically after your chosen idle period (15 minutes by default, never during recording). **A forgotten passcode cannot be recovered by anyone.**
+3. **Local key file (fallback):** Used only when no OS keychain is available (e.g. a minimal Linux session without Secret Service). Stored in `Library/vault.key` readable only by your OS user account; Settings displays a clear notice and recommends adding a passcode.
 
-**Not encrypted:**
+While Waxseal is open and unlocked, meetings are decrypted in RAM for reading, searching (the search index exists only in RAM), and playback (audio decrypts into RAM, never onto disk).
 
-- the **preferences file** (see below);
-- the **model files**, which are public downloads;
-- **exports** — the Markdown, PDF and Word files you save — wherever you save them, and anything
-  you **copy** to the clipboard. Once exported or copied, they are outside Waxseal's protection.
+**What is not encrypted:**
 
-The names of the library's files are random identifiers, but their number, sizes and dates are
-visible to anyone who can see the folder.
+- `preferences.json` (contains UI/audio/model preferences only — never meeting content).
+- Public model weights in the Models folder.
+- **Exports** (PDF, Word `.docx`, Markdown files you save) and anything you **copy** to the clipboard; once exported or copied, those files are under your control outside Waxseal's vault.
 
 ### The preferences file
 
-Settings that Waxseal needs before the library is unlocked are kept in a plain JSON file,
-`preferences.json` (locations above): appearance, whether setup is finished, the recording,
-transcription, model, GPU, notes, audio-deletion, lock, shortcut, update-check and
-meeting-detection settings (including the chosen microphone's name and the transcription
-language), a version you chose to skip, the trial dates and, once you activate Waxseal, your
-**license key**. A license key contains the email address and name it was issued to, in an
-encoded but not encrypted form. The file contains nothing from your meetings.
+`preferences.json` stores only settings needed before unlocking the library: appearance theme, onboarding completion, microphone choice, call-audio toggle, call detection, global shortcut, chosen model IDs, transcription language, GPU toggle, auto-notes toggle, delete-audio-after-transcription toggle, idle-lock duration, update-check preference, and any skipped update version. It contains nothing from your meetings.
 
-On Windows, `%APPDATA%` is the *roaming* part of your user profile. On networks that use roaming
-profiles, Windows may copy it to a server. The library stays encrypted when it is copied; the
-preferences file does not.
+*(Upgrading from `1.0.0-beta.1` automatically removes legacy trial/license fields from `preferences.json`, deletes any leftover `license.key` file, and deletes the legacy `io.github.nearbycoder.waxseal.trial` keychain entry.)*
 
-### What goes in the system keychain
+### System keychain items
 
-| Item (service name) | Account | What it holds | When |
+| Service name | Account | Purpose | When stored |
 | --- | --- | --- | --- |
-| `io.github.nearbycoder.waxseal.vault` | your library's random id | your library's encryption key | when the key is kept in the keychain (the default); removed when you set a passcode |
-| `io.github.nearbycoder.waxseal.trial` | `trial` | when your trial started and the latest time Waxseal has seen | whenever a keychain is available, so that deleting the preferences doesn't restart the trial |
+| `io.github.nearbycoder.waxseal.vault` | Random vault ID | Your library's 256-bit encryption key | Default keychain mode; removed if you set a passcode |
 
-On macOS these are generic password items in your keychain; Waxseal doesn't mark them to sync
-with iCloud Keychain. On Windows they are generic credentials in Credential Manager; on Linux,
-items in your Secret Service keyring.
-
-### The models
-
-The speech and notes models are stored, unencrypted, in the models folder (locations above).
-They are public files and contain nothing about you.
+On macOS, Waxseal stores a local generic password item (not marked for iCloud Keychain sync). On Windows it uses Credential Manager; on Linux it uses the Secret Service keyring.
 
 ## Deleting your data
 
-- **A meeting:** delete it in the library. Its meeting file and its audio file are deleted.
-- **Only the audio:** *Delete audio* on a meeting keeps the transcript and notes and deletes the
-  recording. *Settings → Privacy & security → Delete audio after transcription* does this for
-  every new recording, and for the copy of the audio kept when you import a file, as soon as its
-  transcript is complete.
-- **Everything:** quit Waxseal, then delete the library folder, the preferences file and the
-  models folder (locations above), and the two keychain items (in Keychain Access on macOS,
-  Credential Manager on Windows, or your keyring manager on Linux). Removing the app on its own
-  may leave all of these in place.
+- **One meeting:** Click the trash icon on a meeting to delete its encrypted meeting file and audio file.
+- **Audio only:** Open a meeting's **Details** tab → **Delete audio, keep transcript**, or enable **Settings → Privacy & security → Delete audio after transcription** to delete audio automatically after transcription completes.
+- **Everything:** Quit Waxseal, delete the Library, `preferences.json`, and Models paths listed above, and remove `io.github.nearbycoder.waxseal.vault` from your OS keychain.
 
-Deleted files are removed from the file system, not overwritten. What may remain on the disk, or
-in backups such as Time Machine, is encrypted, and can't be read without your library's key.
+Deleted files are unlinked from the filesystem rather than overwritten; anything remaining on disk or in OS backups (such as Time Machine) remains encrypted ciphertext unreadable without your key.
 
 ## Network requests
 
-The app makes these requests, and no others:
+Waxseal makes **at most two** kinds of outbound network requests:
 
-| Request | When | To | What it sends | How to stop it |
+| Request | When | URL | What is sent | How to stop it |
 | --- | --- | --- | --- | --- |
-| **Model download** | When you click *Continue* on the model step of setup, or *Download* or *Retry* for a model in setup or Settings. Each model is downloaded once; an interrupted download resumes. | Fixed addresses on `huggingface.co`, pinned to exact file versions. Hugging Face may redirect the download to its own download servers. | An ordinary web request: your IP address, a user agent naming the app and its version (`Waxseal/1.0.0-beta.1`), and, when resuming, how much has already been downloaded. Nothing about you or your meetings. | Don't download models. Waxseal can't transcribe or write notes without them. |
-| **Update check** | Soon after the app starts and then once a day while it keeps running, if *Check for updates once a day* is on (it is by default), and when you click *Check now*. | `https://nearbycoder.github.io/waxseal-site/updates/latest.json`, a static file on the Waxseal website, hosted by GitHub Pages. | An ordinary web request: your IP address and the same user agent, which includes your Waxseal version. | Turn off *Check for updates once a day* in setup or in *Settings → Updates*. |
+| **Model downloads** | Only when you start or retry a download during onboarding or in *Settings*. | Pinned commits on `https://huggingface.co/ggerganov/whisper.cpp/...` and `https://huggingface.co/unsloth/Qwen3-...-GGUF/...` (and Hugging Face CDN redirects). | Standard HTTPS GET: IP address, `User-Agent: Waxseal/<version>`, and `Range` header when resuming. Zero user/meeting data. | Pre-copy models into the Models folder for offline use, or don't initiate downloads. |
+| **Update check** | At startup (if enabled) and when clicking *Check now* in *Settings → About*. | `https://nearbycoder.github.io/waxseal-site/updates/latest.json` | Standard HTTPS GET: IP address and `User-Agent: Waxseal/<version>`. Zero user/meeting data. | Turn off **Check for updates once a day** during setup or in *Settings → About*. |
 
-Each downloaded model is checked against a SHA-256 checksum before use, and the update file must
-carry Waxseal's digital signature, or it is ignored. When an update is available, Waxseal shows
-it; *Download* opens the release page in your browser. The app never downloads or installs an
-update by itself.
+Every downloaded model is verified against its hardcoded SHA-256 checksum before use. Every update manifest is verified against Waxseal's embedded Ed25519 public key before being displayed; Waxseal never downloads or runs installers automatically.
 
-Hugging Face and GitHub receive these requests as any web server would, and their own privacy
-policies apply to them.
+Hugging Face and GitHub Pages receive standard HTTP connection metadata (such as your IP address) under their own privacy policies when you use those optional features.
 
-**Pages opened in your browser.** Some buttons open a web page in your default browser instead of
-making a request themselves: *Buy Waxseal*, the license-recovery page, the website, the privacy
-policy, the third-party notices, and an update's release page. Waxseal hands the address to your
-browser and sends nothing with it. Those pages are covered by the website's privacy policy; the
-checkout page loads Stripe's script to take payment.
+**Links opened in your browser:** Clicking *View source on GitHub*, *Website*, *Privacy policy*, *Third-party notices*, or *Download* (on an update banner) simply opens that URL in your default web browser.
 
-**What the app never does.** It has no telemetry, analytics, crash reporting, advertising
-identifiers or account sign-in, and apart from the update check it sends nothing to us. License
-activation is offline: a license key is checked on your computer against a public key built
-into the app, including when it arrives through a `waxseal://` link from the purchase page.
+**What Waxseal never does:** No accounts, no sign-in, no telemetry, no analytics, no crash reporting, no background cloud sync, no advertising SDKs, and no log files written to disk.
 
-## What stays on your computer
+## Local-only features
 
-These features read information on your computer and keep it there:
-
-- **Meeting detection** (*Offer to record when a call starts* in Settings, on by default). While
-  the library is open, Waxseal checks every few seconds which apps are running and, where the
-  system can tell, whether another app is using the microphone. On Linux it asks the sound server
-  by running `pactl`. When a call seems to be in progress, it shows a notification and offers to
-  record. It never starts recording by itself, and it doesn't store or send what it checks.
-- **Setup checks.** The microphone check opens your microphone for about a second, and the
-  system-audio test plays a quiet tone and listens for it. Neither keeps the audio.
-- **The engines.** Speech recognition and notes run in two helper programs that come with
-  Waxseal, on your computer. Audio and text pass to them through in-memory pipes.
-- **The system-wide shortcut** (off by default) only starts and stops a recording.
-- **Logs.** Waxseal writes no log files and has no crash reporter of its own.
-
-## Permissions
-
-Waxseal asks your operating system for:
-
-- the **microphone**, to record your side;
-- on macOS 14.2 and later, **Screen & System Audio Recording**, to record the other side of
-  calls (on earlier macOS versions Waxseal records the microphone only);
-- **notifications**, to tell you when a call starts, if meeting detection is on;
-- access to your **keychain**, which some systems confirm with a prompt.
+- **Meeting detection** (*Settings → Recording → Offer to record when a call starts*): polls local running process names and microphone-active state every 5 seconds (Core Audio on macOS, Windows microphone ConsentStore registry on Windows, `pactl` on Linux). Never records automatically and stores nothing.
+- **Setup audio checks:** briefly tests your microphone (1.2 s) and system audio (quiet 660 Hz tone). Nothing is saved.
+- **Local AI engines:** `waxseal-stt` and `waxseal-llm` run strictly as local child processes communicating over in-memory stdin/stdout pipes with zero network access.
 
 ## Recording other people
 
-Waxseal records conversations you take part in, on your computer. Because we never receive those
-recordings, you alone hold and control them, including any information they contain about other
-people. Recording laws differ from place to place, and many require the consent of everyone being
-recorded. **You are responsible for getting any consent the law requires.**
+You control all recordings locally. Recording laws differ widely across jurisdictions, and many places and professional ethics codes require every participant's consent. **You are responsible for obtaining any consent required by law or professional rules.** Waxseal's mandatory consent reminder, sample script, and built-in [recording-consent guide](docs/legal/consent-guide.md) are general information, not legal advice.
 
-Before every recording, Waxseal shows a reminder to tell everyone you're recording and get their
-agreement, and you confirm it before recording starts. The reminder offers a consent script you
-can read aloud, and the app includes a recording-consent guide. They are general information, not
-legal advice.
+## Questions or security reports
 
-## Changes to this statement
-
-If we change how the app handles information, we will update this statement. If a new version of
-the app changes what it sends over the network, its release notes will say so.
-
-## Contact
-
-[Seller's legal name] · [contact email] · [postal address]
+Open an issue at [`https://github.com/nearbycoder/waxseal/issues`](https://github.com/nearbycoder/waxseal/issues) or report a security concern privately via [GitHub Security Advisories](https://github.com/nearbycoder/waxseal/security/advisories/new).

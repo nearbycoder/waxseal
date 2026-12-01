@@ -25,7 +25,11 @@ BUILD=${GITHUB_RUN_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
 BINS="waxseal waxseal-stt waxseal-llm"
 FEATURES="waxseal-stt/metal,waxseal-llm/metal${EXTRA_FEATURES:+,$EXTRA_FEATURES}"
 HOST_ARCH=$(uname -m)
-HOST_TARGET="${HOST_ARCH}-apple-darwin"
+if [ "$HOST_ARCH" = "arm64" ]; then
+  HOST_TARGET="aarch64-apple-darwin"
+else
+  HOST_TARGET="x86_64-apple-darwin"
+fi
 
 . packaging/engine-cpu.sh
 build_target() {
