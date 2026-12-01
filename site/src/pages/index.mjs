@@ -245,7 +245,7 @@ function faq(ctx) {
     ],
     [
       'Is it built with Electron?',
-      `<p>No. Waxseal is a native application written in Rust, with Rune, a GPU-rendered interface framework. The download is about 30&nbsp;MB, plus the models.</p>`,
+      `<p>No. Waxseal is a native application written in Rust, with Rune, a GPU-rendered interface framework. The download is well under 100&nbsp;MB, plus the speech and notes models it fetches once, at setup.</p>`,
     ],
     [
       'What happens when the trial ends?',
