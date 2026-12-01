@@ -17,8 +17,6 @@ default = []
 metal = ["whisper-rs/metal"]
 vulkan = ["whisper-rs/vulkan"]
 cuda = ["whisper-rs/cuda"]
-# OpenMP threads instead of ggml's own pool (Windows and Linux).
-openmp = ["whisper-rs/openmp"]
 
 [dependencies]
 waxseal-core = { workspace = true }
@@ -26,6 +24,12 @@ anyhow = { workspace = true }
 serde_json = { workspace = true }
 whisper-rs = "0.16"
 hound = { workspace = true }
+
+# OpenMP threads on Windows and Linux: ggml's own thread pool stalls on Windows with more than
+# one thread (a CI runner took over 300 s for 5 s of audio, against 31 s with OpenMP). Apple's
+# compiler has no OpenMP, so macOS keeps the pool.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+whisper-rs = { version = "0.16", features = ["openmp"] }
 
 [lints]
 workspace = true

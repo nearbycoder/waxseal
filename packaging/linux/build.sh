@@ -82,9 +82,14 @@ stage_share "$APPDIR/usr"
 cp packaging/linux/$APP_ID.desktop "$APPDIR/$APP_ID.desktop"
 cp packaging/icons/icon-256.png "$APPDIR/$APP_ID.png"
 cp packaging/icons/icon-256.png "$APPDIR/.DirIcon"
+# The engines use OpenMP; bring its runtime along rather than rely on the system's.
+mkdir -p "$APPDIR/usr/lib"
+GOMP=$(gcc -print-file-name=libgomp.so.1)
+[ -f "$GOMP" ] && cp -L "$GOMP" "$APPDIR/usr/lib/libgomp.so.1"
 cat > "$APPDIR/AppRun" <<'RUN'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
+export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec "$HERE/usr/bin/waxseal" "$@"
 RUN
 chmod 0755 "$APPDIR/AppRun"

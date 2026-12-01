@@ -24,5 +24,11 @@ anyhow = { workspace = true }
 serde_json = { workspace = true }
 llama-cpp-2 = { version = "0.1.161", default-features = false }
 
+# OpenMP threads on Windows and Linux: ggml's own thread pool stalls on Windows with more than
+# one thread (a CI runner took over 300 s for 5 s of audio, against 31 s with OpenMP). Apple's
+# compiler has no OpenMP, so macOS keeps the pool.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+llama-cpp-2 = { version = "0.1.161", default-features = false, features = ["openmp"] }
+
 [lints]
 workspace = true
