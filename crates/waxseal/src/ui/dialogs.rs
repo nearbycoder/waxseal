@@ -179,15 +179,18 @@ fn license_dialog(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
     } else {
         "Paste the license key from your purchase email or the purchase page."
     };
+    // The verdict changes as the key is pasted or typed; a screen reader hears it.
     let status = match &d.result {
         Some(Ok(l)) => row()
             .key("license-ok")
+            .live_region(rune::LiveRegion::Polite)
             .gap(8.0)
             .center_y()
             .child(icon(&CHECK, 14.0).color(ink.sage))
             .child(text(format!("Valid license for {}", l.holder())).font(theme::UI_MEDIUM).color(ink.sage).wrap()),
         Some(Err(e)) => row()
             .key("license-error")
+            .live_region(rune::LiveRegion::Polite)
             .gap(8.0)
             .center_y()
             .child(icon(&WARNING, 14.0).color(ink.wax))
@@ -355,6 +358,10 @@ fn regenerate(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
 }
 
 fn passcode(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
+    // Onboarding asks for its passcode inline (there's no library to change yet), on the same form.
+    if matches!(s.phase, Phase::Onboarding(_)) {
+        return;
+    }
     let Some(f) = &s.passcode_form else { return };
     let body = col()
         .w_full()
@@ -365,7 +372,7 @@ fn passcode(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
         .child(TextInput::new(&f.first).label("New passcode").placeholder("At least 8 characters").secure().width(None).on_edit(|s: &mut App| &mut s.passcode_form.as_mut().expect("form").first).build(k).key("pass-1"))
         .child(TextInput::new(&f.second).label("Repeat passcode").placeholder("Repeat passcode").secure().width(None).on_edit(|s: &mut App| &mut s.passcode_form.as_mut().expect("form").second).build(k).key("pass-2"))
         .child(match &f.error {
-            Some(e) => text(e.clone()).font(theme::UI).color(ink.wax).key("pass-error"),
+            Some(e) => text(e.clone()).font(theme::UI).color(ink.wax).key("pass-error").role("alert"),
             None => el(),
         })
         .child(
@@ -378,6 +385,7 @@ fn passcode(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
                     } else if a != b {
                         f.error = Some("The passcodes don't match.".into());
                     } else {
+                        f.error = None;
                         f.busy = true;
                         if let Some(b) = &s.backend {
                             b.send(crate::services::Cmd::SetPasscode(a));

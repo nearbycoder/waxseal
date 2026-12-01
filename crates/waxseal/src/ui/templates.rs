@@ -10,7 +10,7 @@ use super::widgets::*;
 use crate::state::*;
 use crate::theme::{self, Ink};
 
-fn list(s: &App, ink: &Ink) -> El {
+fn list(s: &App, k: &Kit, ink: &Ink) -> El {
     let editing = s.template_edit.as_ref().map(|e| e.template.id.clone());
     let mut c = col()
         .key("template-list")
@@ -78,6 +78,10 @@ fn list(s: &App, ink: &Ink) -> El {
         };
         s.template_edit = Some(TemplateEditor::new(&t));
     })))
+    // The list scrolls once it's taller than the window: the built-ins, then your own.
+    .min_h(0.0)
+    .scroll(ScrollSpec::default())
+    .scroll_bar(k)
 }
 
 fn field(label: &str, input: El, ink: &Ink) -> El {
@@ -283,7 +287,7 @@ fn save(s: &mut App) {
 }
 
 pub fn view(s: &App, cx: &mut Cx<App>, k: &Kit, ink: &Ink) -> El {
-    let content = row().key("templates").w_full().h_full().min_h(0.0).fill(ink.paper).child(list(s, ink)).child(editor(s, k, ink));
+    let content = row().key("templates").w_full().h_full().min_h(0.0).fill(ink.paper).child(list(s, k, ink)).child(editor(s, k, ink));
     let back = quiet_button("templates-back", "Library", Some(&BACK), ink, |s, _| s.screen = Screen::Library);
     Page::new(content).title("Templates").leading(back).titlebar_inset(cx.titlebar_inset()).flat_main(true).build(k)
 }

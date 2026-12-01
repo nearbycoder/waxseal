@@ -583,11 +583,12 @@ pub fn copy(s: &mut App, include: Include, tx: &mut Tx) {
 // Licensing
 
 pub fn verify_license_input(s: &mut App) {
+    let public_key = s.license_public_key;
     let Some(d) = s.license_dialog.as_mut() else {
         return;
     };
     let text = d.key.text.trim();
-    d.result = if text.is_empty() { None } else { Some(license::verify(text, &license::embedded_public_key()).map_err(|e| e.to_string())) };
+    d.result = if text.is_empty() { None } else { Some(license::verify(text, &public_key).map_err(|e| e.to_string())) };
 }
 
 pub fn activate_license(s: &mut App) {
@@ -616,7 +617,7 @@ pub fn deactivate_license(s: &mut App) {
 pub fn open_url(s: &mut App, url: &str) {
     if let Some(key) = license::key_from_link(url) {
         let mut d = LicenseDialog { key: TextEdit::new(key), result: None, from_link: true };
-        d.result = Some(license::verify(&d.key.text, &license::embedded_public_key()).map_err(|e| e.to_string()));
+        d.result = Some(license::verify(&d.key.text, &s.license_public_key).map_err(|e| e.to_string()));
         s.license_dialog = Some(d);
         s.screen = if s.phase == Phase::Ready { s.screen } else { Screen::Library };
     }
