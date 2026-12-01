@@ -68,6 +68,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: build-linux
+          cache-on-failure: true
       - name: Format and lints
         run: |
           cargo fmt --all -- --check
@@ -145,6 +146,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: build-windows
+          cache-on-failure: true
       - name: Test
         run: cargo test --release --locked --workspace --exclude waxseal-stt --exclude waxseal-llm
       - name: Signing certificate
@@ -239,6 +241,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: build-macos
+          cache-on-failure: true
       - name: Test
         run: cargo test --release --locked --workspace --exclude waxseal-stt --exclude waxseal-llm
       - name: Signing certificate
