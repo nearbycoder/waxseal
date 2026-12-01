@@ -5445,6 +5445,7 @@ dependencies = [
  "serde_json",
  "waxseal-audio",
  "waxseal-core",
+ "windows-registry",
 ]
 
 [[package]]

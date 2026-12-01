@@ -5,7 +5,7 @@
 
 use serde::Serialize;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub enum ModelKind {
     /// Speech-to-text (whisper.cpp, GGML).
     Speech,
