@@ -92,11 +92,9 @@ jobs:
             --exclude-path '(^|/)site/dist/'
             --exclude-path '(^|/)site/src/legal/'
             --exclude-path '(^|/)target/'
-            --exclude '^https://github\.com/nearbycoder/waxseal/releases/latest/download/'
             --exclude '^https://github\.com/nearbycoder/waxseal/actions/'
             --exclude '^https://img\.shields\.io/'
             --exclude '^https://huggingface\.co/'
-            --exclude '^https://nearbycoder\.github\.io/waxseal-site/'
             '**/*.md'
           fail: true
 

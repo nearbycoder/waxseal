@@ -17,7 +17,7 @@
           "ext": ".dmg",
           "file": "Waxseal-macos-universal.dmg",
           "primary": true,
-          "size": 52968302
+          "size": 53207396
         }
       ]
     },
@@ -32,7 +32,7 @@
           "ext": ".exe",
           "file": "Waxseal-windows-x64-setup.exe",
           "primary": true,
-          "size": 14160458
+          "size": 14141376
         },
         {
           "id": "portable",
@@ -40,7 +40,7 @@
           "detail": "No installer; unzip and run",
           "ext": ".zip",
           "file": "Waxseal-windows-x64-portable.zip",
-          "size": 22633858
+          "size": 22604242
         }
       ]
     },
@@ -55,7 +55,7 @@
           "ext": ".AppImage",
           "file": "Waxseal-linux-x86_64.AppImage",
           "primary": true,
-          "size": 26438136
+          "size": 26425848
         },
         {
           "id": "deb",
@@ -63,7 +63,7 @@
           "detail": "Debian, Ubuntu & derivatives, x86-64",
           "ext": ".deb",
           "file": "waxseal-linux-amd64.deb",
-          "size": 18312188
+          "size": 18306500
         }
       ]
     }
