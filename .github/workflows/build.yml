@@ -117,7 +117,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gpu-bin"
           cp "$RUNNER_TEMP/squashfs-root/usr/bin/waxseal-stt-gpu" "$RUNNER_TEMP/gpu-bin/waxseal-stt"
           cp "$RUNNER_TEMP/squashfs-root/usr/bin/waxseal-llm-gpu" "$RUNNER_TEMP/gpu-bin/waxseal-llm"
-          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
+          # ggml skips CPU-type Vulkan devices such as lavapipe unless they're named.
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) GGML_VK_VISIBLE_DEVICES=0
           cargo xtask demo-notes --wav "$RUNNER_TEMP/smoke.wav" --bin-dir "$RUNNER_TEMP/gpu-bin" \
             --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --expect "$SMOKE_EXPECT" 2> "$RUNNER_TEMP/gpu-smoke.log" > /dev/null
           cat "$RUNNER_TEMP/gpu-smoke.log"

@@ -1,0 +1,63 @@
+# Manual check of a build's Vulkan engines on Mesa's software Vulkan driver (lavapipe): the
+# exact Linux package from a Build run, its -gpu engines told to use the software device (ggml
+# skips CPU-type Vulkan devices unless GGML_VK_VISIBLE_DEVICES names them).
+name: GPU smoke test (software Vulkan)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The Build run whose Linux package to test
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  SMOKE_TEXT: Please review the contract before Thursday and check who pays for the roof repairs.
+  SMOKE_EXPECT: review,thursday,roof,repairs
+
+jobs:
+  lavapipe:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends mesa-vulkan-drivers libvulkan1 vulkan-tools espeak-ng libgomp1 \
+            libasound2-dev libfontconfig1-dev libwayland-dev libxkbcommon-dev
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-linux
+          save-if: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: waxseal-linux
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: pkg
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: smoke-models-v1
+      - name: Run the Vulkan engines on lavapipe
+        run: |
+          vulkaninfo --summary 2>/dev/null | grep -E "deviceName|deviceType|driverName" || true
+          chmod +x pkg/*.AppImage
+          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/pkg/*.AppImage --appimage-extract >/dev/null)
+          mkdir -p "$RUNNER_TEMP/gpu-bin"
+          cp "$RUNNER_TEMP/squashfs-root/usr/bin/waxseal-stt-gpu" "$RUNNER_TEMP/gpu-bin/waxseal-stt"
+          cp "$RUNNER_TEMP/squashfs-root/usr/bin/waxseal-llm-gpu" "$RUNNER_TEMP/gpu-bin/waxseal-llm"
+          cargo xtask fetch-model whisper-base-q5_1 qwen3-1.7b-q4_k_m
+          espeak-ng -s 140 -w "$RUNNER_TEMP/smoke.wav" "$SMOKE_TEXT"
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) GGML_VK_VISIBLE_DEVICES=0
+          cargo xtask demo-notes --wav "$RUNNER_TEMP/smoke.wav" --bin-dir "$RUNNER_TEMP/gpu-bin" \
+            --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --expect "$SMOKE_EXPECT" 2> "$RUNNER_TEMP/gpu.log" > /dev/null || { cat "$RUNNER_TEMP/gpu.log"; exit 1; }
+          cat "$RUNNER_TEMP/gpu.log"
+          grep -q "notes engine ready: .* on Vulkan" "$RUNNER_TEMP/gpu.log"
