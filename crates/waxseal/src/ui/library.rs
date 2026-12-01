@@ -123,7 +123,15 @@ fn sidebar(s: &App, k: &Kit, ink: &Ink) -> El {
                         // Open the match where it is: the line in the transcript, or the notes.
                         if let Some(at) = at {
                             s.tab = Tab::Transcript;
-                            tx.scroll_into_view(format!("seg-{at}"));
+                            // Rows are speaker turns, keyed by where the turn starts; a match can
+                            // be any line in one.
+                            let row = s
+                                .meeting(&id)
+                                .and_then(|m| {
+                                    waxseal_core::transcript::blocks(m).into_iter().find(|b| b.segments.iter().any(|&i| m.segments[i].start_ms == at))
+                                })
+                                .map_or(at, |b| b.start_ms);
+                            tx.scroll_into_view(format!("seg-{row}"));
                         } else if in_notes {
                             s.tab = Tab::Notes;
                             tx.scroll_into_view("tabs");

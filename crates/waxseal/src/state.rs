@@ -347,6 +347,9 @@ pub struct App {
     pub trial: TrialClock,
     pub license: Option<License>,
     pub license_dialog: Option<LicenseDialog>,
+    /// The public key license keys are verified against: this build's embedded key (the UI
+    /// tests trust the public test key instead).
+    pub license_public_key: [u8; 32],
 
     pub toast: Option<Toast>,
     pub confirm: Option<Confirm>,

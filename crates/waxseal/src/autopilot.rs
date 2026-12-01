@@ -81,7 +81,9 @@ fn run(h: AppHandle<App>, plan: String) {
         let lines = ask(&h, |s| {
             s.meetings
                 .iter()
-                .map(|m| format!("{} '{}' status={:?} audio={:?} segments={} duration_ms={}", m.id, m.title, m.status, m.audio, m.segments.len(), m.duration_ms))
+                .map(|m| {
+                    format!("{} '{}' status={:?} audio={:?} segments={} duration_ms={}", m.id, m.title, m.status, m.audio, m.segments.len(), m.duration_ms)
+                })
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();

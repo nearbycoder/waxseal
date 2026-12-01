@@ -106,7 +106,7 @@ fn privacy(s: &App, k: &Kit, ink: &Ink) -> El {
                     .key("ob-pass-2"),
             );
         if let Some(e) = &f.error {
-            c = c.child(text(e.clone()).font(theme::UI).color(ink.wax).key("ob-pass-error"));
+            c = c.child(text(e.clone()).font(theme::UI).color(ink.wax).key("ob-pass-error").role("alert"));
         }
     }
     c.child(nav(ink, true, "Continue", true, |s, _| {

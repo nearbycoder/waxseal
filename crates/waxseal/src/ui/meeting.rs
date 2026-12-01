@@ -531,6 +531,8 @@ fn recording_view(_s: &App, m: &Meeting, r: &Recording, ink: &Ink) -> El {
         .w_full()
         .padding(18.0)
         .gap(24.0)
+        // In a narrow window the meters and buttons go under the timer rather than off the edge.
+        .flex_wrap()
         .radius(10.0)
         .fill(ink.wax_tint)
         .border(1.0, ink.wax.alpha(0.35))

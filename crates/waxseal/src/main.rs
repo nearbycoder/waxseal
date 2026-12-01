@@ -12,6 +12,8 @@ mod state;
 mod theme;
 mod tray;
 mod ui;
+#[cfg(test)]
+mod ui_tests;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -67,6 +69,7 @@ impl App {
             trial: TrialClock::start(now),
             license: None,
             license_dialog: None,
+            license_public_key: license::embedded_public_key(),
             toast: None,
             confirm: None,
             update: None,
@@ -105,7 +108,7 @@ impl App {
         trial.observe(now);
         self.trial = trial;
         self.prefs.trial = Some(trial);
-        self.license = self.prefs.license_key.as_deref().and_then(|k| license::verify(k, &license::embedded_public_key()).ok());
+        self.license = self.prefs.license_key.as_deref().and_then(|k| license::verify(k, &self.license_public_key).ok());
         self.refresh_entitlement();
     }
 }
@@ -232,6 +235,26 @@ fn init_default() -> App {
     s
 }
 
+/// The window's size, and the smallest it can be.
+const SIZE: (f32, f32) = (1180.0, 780.0);
+const MIN_SIZE: (f32, f32) = (880.0, 600.0);
+
+const CHROME: Chrome = Chrome { full_size_content: true, traffic_lights: Some((18.0, 18.0)), drag_regions: true };
+
+/// The window's spec: what `main` runs, and what the UI tests drive headless.
+fn spec() -> AppSpec<App> {
+    AppSpec::<App> {
+        scenes: scenes::SCENES,
+        fonts: theme::FONTS,
+        families: theme::FAMILIES,
+        min_size: Some(MIN_SIZE),
+        setup: Some(setup),
+        poll: Some(poll),
+        on_key: Some(on_key),
+        ..AppSpec::new("Waxseal", SIZE, init_default, ui::view)
+    }
+}
+
 fn main() {
     rune::url_schemes(["waxseal"]);
     let headless = headless_args();
@@ -239,17 +262,7 @@ fn main() {
         return;
     }
     rune::prewarm_gpu();
-    let spec = AppSpec::<App> {
-        scenes: scenes::SCENES,
-        fonts: theme::FONTS,
-        families: theme::FAMILIES,
-        min_size: Some((880.0, 600.0)),
-        setup: Some(setup),
-        poll: Some(poll),
-        on_key: Some(on_key),
-        ..AppSpec::new("Waxseal", (1180.0, 780.0), init_default, ui::view)
-    };
-    let mut app = rune::App::new(spec).on_open_url(on_url).chrome(Chrome { full_size_content: true, traffic_lights: Some((18.0, 18.0)), drag_regions: true });
+    let mut app = rune::App::new(spec()).on_open_url(on_url).chrome(CHROME);
     if headless {
         app.run();
         return;
