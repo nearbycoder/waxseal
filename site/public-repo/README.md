@@ -1,19 +1,20 @@
-# Waxseal
+# Waxseal — Website & Update Feed
 
-**Meeting notes, sealed.** Waxseal is a private meeting recorder and note-taker for macOS,
-Windows and Linux. It records, transcribes and summarizes your calls on your own computer;
-nothing ever leaves it. Pay once.
+**Meeting notes, sealed.** Waxseal is a free, open-source (MIT) private meeting recorder and
+note-taker for macOS, Windows and Linux. It records, transcribes and summarizes your calls on
+your own computer — nothing ever leaves it.
 
 - **Website:** https://nearbycoder.github.io/waxseal-site/
-- **Downloads:** [Releases](https://github.com/nearbycoder/waxseal-site/releases). Early builds
-  are unsigned pre-releases; the website's download section explains how to open them.
-- **A purchase question or a refund:** reply to your email receipt.
+- **Source code & issues:** https://github.com/nearbycoder/waxseal
+- **Downloads (v1.0.0+):** https://github.com/nearbycoder/waxseal/releases/latest
+- **Signed update feed:** https://nearbycoder.github.io/waxseal-site/updates/latest.json
 
 ## About this repository
 
-This repository publishes the Waxseal website and hosts the app's downloads. It contains the
-built site only. The files are generated elsewhere and deployed to GitHub Pages by
-`.github/workflows/pages.yml` on every push to `main`, so changes made here directly would be
-overwritten.
+This repository publishes the built static website for GitHub Pages (`.github/workflows/pages.yml`)
+and serves the signed `updates/latest.json` manifest checked by Waxseal installations (including
+the earlier `v1.0.0-beta.1` pre-release).
 
-The Waxseal source code is private.
+All source code, documentation, issues and releases live in the main open-source repository:
+<https://github.com/nearbycoder/waxseal>. Changes made directly to this repository are overwritten
+on the next website deploy.

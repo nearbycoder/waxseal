@@ -86,9 +86,11 @@ jobs:
             --verbose
             --no-progress
             --include-fragments
+            --exclude-loopback
             --exclude-path 'THIRD_PARTY_NOTICES\.md$'
             --exclude-path '(^|/)node_modules/'
             --exclude-path '(^|/)site/dist/'
+            --exclude-path '(^|/)site/src/legal/'
             --exclude-path '(^|/)target/'
             --exclude '^https://github\.com/nearbycoder/waxseal/releases/latest/download/'
             --exclude '^https://github\.com/nearbycoder/waxseal/actions/'

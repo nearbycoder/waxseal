@@ -12,32 +12,23 @@ const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FONTS = join(SITE, 'src/assets/fonts');
 const OUT = join(SITE, 'src/assets/og');
 const ICONS = join(SITE, 'src/assets/icons');
-const product = JSON.parse(await readFile(join(SITE, 'src/data/product.json'), 'utf8'));
 const release = JSON.parse(await readFile(join(SITE, 'src/data/release.json'), 'utf8'));
-
-const money = (c) => `US$${c % 100 ? (c / 100).toFixed(2) : c / 100}`;
-const price = money(product.launchPricing ? product.priceCents : product.regularPriceCents);
 
 const CARDS = {
   'home.png': {
-    kicker: 'Private meeting notes',
+    kicker: 'Free · Open source (MIT)',
     title: 'Meeting notes, <em>sealed.</em>',
-    sub: 'Records, transcribes and summarizes your calls on your own computer. Nothing ever leaves it. Pay once.',
+    sub: 'Records, transcribes and summarizes your calls on your own computer. Nothing ever leaves it. No account.',
   },
   'default.png': {
-    kicker: 'Private meeting notes',
+    kicker: 'Free · Open source (MIT)',
     title: 'Meeting notes, <em>sealed.</em>',
-    sub: 'A private meeting recorder and note-taker that runs entirely on your own computer.',
-  },
-  'buy.png': {
-    kicker: '§ Checkout',
-    title: 'One license. <em>Paid once.</em>',
-    sub: `${price} at launch${product.launchPricing ? `, regular ${money(product.regularPriceCents)}` : ''}. Every ${product.majorVersion}.x update, on up to three of your own computers.`,
+    sub: 'A free, open-source private meeting recorder and note-taker that runs entirely on your own computer.',
   },
   'changelog.png': {
     kicker: '§ Changelog',
     title: 'What changed, <em>release by release.</em>',
-    sub: `The release notes for Waxseal, from ${release.version} onward.`,
+    sub: `Release notes for Waxseal, from ${release.version} onward.`,
   },
   'consent.png': {
     kicker: '§ Guide',
@@ -45,24 +36,9 @@ const CARDS = {
     sub: 'One-party and all-party consent rules for recording conversations, explained.',
   },
   'privacy.png': {
-    kicker: '§ Legal',
+    kicker: '§ Trust & Legal',
     title: 'Privacy <em>policy.</em>',
-    sub: 'Your meetings stay on your computer. No account, no telemetry, no analytics.',
-  },
-  'terms.png': {
-    kicker: '§ Legal',
-    title: 'Terms of sale <em>and license.</em>',
-    sub: `A personal license for one person, on up to three of their own computers. ${product.refundDays}-day refunds.`,
-  },
-  'refund.png': {
-    kicker: '§ Legal',
-    title: 'Fourteen days, <em>no questions asked.</em>',
-    sub: 'Reply to your email receipt within 14 days for a full refund.',
-  },
-  'recover.png': {
-    kicker: '§ Recover',
-    title: 'Recover your <em>license.</em>',
-    sub: 'Enter the email you bought Waxseal with, and the key is sent again.',
+    sub: 'Your meetings stay on your computer. No account, no telemetry, no analytics — verifiable in the open-source code.',
   },
 };
 
@@ -100,7 +76,7 @@ p{font:400 25px/1.4 NR;color:#4A433B;margin-top:22px;max-width:30em}
 </style></head><body><div class="c">
 <div class="top"><div class="brand"><img src="${seal}" alt="">Waxseal</div><div class="meta">macOS · Windows · Linux</div></div>
 <div class="main"><div><p class="k">${kicker}</p><h1>${title}</h1><p>${sub}</p></div><img class="seal" src="${seal}" alt=""></div>
-<div class="foot"><span>Recorded, transcribed and summarized on your own computer</span><span>${price}, once</span></div>
+<div class="foot"><span>Recorded, transcribed and summarized on your own computer</span><span>Free · MIT License</span></div>
 </div></body></html>`;
 }
 

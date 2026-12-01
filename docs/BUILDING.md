@@ -59,7 +59,7 @@ Waxseal is a Rust workspace with two parts:
   ```powershell
   $env:LIBCLANG_PATH = "C:\Program Files\LLVM\bin"
   ```
-- **Optional — Vulkan GPU engines:** install the [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home#windows) (ensuring `VULKAN_SDK` is set and `glslc.exe` is on `PATH`).
+- **Optional — Vulkan GPU engines:** install the [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home) (ensuring `VULKAN_SDK` is set and `glslc.exe` is on `PATH`).
 
 ### Linux
 
@@ -88,7 +88,7 @@ Install CMake, Clang/libclang, `pkg-config`, ALSA, Fontconfig, Wayland/XKB, Mesa
     alsa-lib fontconfig wayland libxkbcommon libxkbcommon-x11 \
     vulkan-icd-loader vulkan-swrast vulkan-headers espeak-ng
   ```
-- **Optional — Vulkan GPU engines:** install `shaderc` (`glslc`) or the [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home#linux).
+- **Optional — Vulkan GPU engines:** install `shaderc` (`glslc`) or the [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home).
 - **Optional — Website (`site/`):** Node.js 22+.
 
 ---

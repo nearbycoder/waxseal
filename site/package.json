@@ -2,7 +2,7 @@
   "name": "waxseal-site",
   "version": "1.0.0",
   "private": true,
-  "description": "Marketing site for Waxseal, the private on-device meeting recorder.",
+  "description": "Marketing site for Waxseal, the free and open-source private on-device meeting recorder.",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -12,7 +12,6 @@
     "dev": "node build.mjs --dev",
     "preview": "node build.mjs --serve",
     "check": "node scripts/check.mjs",
-    "placeholders": "node scripts/placeholders.mjs",
     "og": "node scripts/og.mjs",
     "screenshots": "node scripts/screenshots.mjs",
     "lighthouse": "node scripts/lighthouse.mjs"

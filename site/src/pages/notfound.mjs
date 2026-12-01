@@ -1,6 +1,6 @@
 // 404 page (GitHub Pages serves /404.html for any missing path).
 
-import { kicker } from '../templates/ui.mjs';
+import { kicker, repoUrl } from '../templates/ui.mjs';
 
 export default function notFound(ctx) {
   const { url } = ctx;
@@ -9,7 +9,7 @@ export default function notFound(ctx) {
     output: '404.html',
     sitemap: false,
     title: 'Page not found',
-    description: 'This page isn’t here. Waxseal is a private meeting recorder and note-taker that runs on your own computer.',
+    description: 'This page isn’t here. Waxseal is a free, open-source private meeting recorder and note-taker that runs on your own computer.',
     ogImage: 'default.png',
     bodyClass: 'page-404',
     body: `<section class="notfound" aria-labelledby="nf-title">
@@ -20,8 +20,8 @@ export default function notFound(ctx) {
     <ul class="nf-links">
       <li><a href="${url('/')}">Home</a></li>
       <li><a href="${url('/#download')}">Download</a></li>
-      <li><a href="${url('/buy/')}">Buy a license</a></li>
-      <li><a href="${url('/recover/')}">Recover a license</a></li>
+      <li><a href="${repoUrl(ctx)}">Source on GitHub</a></li>
+      <li><a href="${url('/consent/')}">Recording-consent guide</a></li>
       <li><a href="${url('/changelog/')}">Changelog</a></li>
     </ul>
   </div>

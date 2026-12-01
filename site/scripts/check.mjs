@@ -3,7 +3,7 @@
 //  - every page: lang, one <h1>, title, description, canonical under siteUrl, CSP,
 //    Open Graph and Twitter tags, an og:image that exists, valid JSON-LD
 //  - every internal href/src/srcset resolves under the base path; #fragments exist
-//  - no third-party scripts, styles or fonts (Stripe.js is allowed, from buy.js only)
+//  - zero third-party scripts, styles or fonts anywhere
 //  - sitemap.xml lists only pages that exist
 //   node scripts/check.mjs             rules above
 //   node scripts/check.mjs --validate  also run html-validate (via npx)
@@ -84,14 +84,14 @@ for (const [file, src] of docs) {
     }
   }
 
-  // Third-party resources
+  // Zero third-party resources anywhere
   for (const m of src.matchAll(/<(script|link|img|source|video|iframe)\b[^>]*\s(?:src|href|srcset)="(https?:)?\/\/([^/"]+)/g)) {
     if (m[1] === 'link' && /rel="(canonical|alternate)"/.test(m[0])) continue;
     fail(file, `third-party ${m[1]} from ${m[3]}`);
   }
 
   // Internal links and fragments
-  const refs = [...src.matchAll(/\s(?:href|src|data-webm|data-mp4)="([^"]+)"/g)].map((m) => m[1]);
+  const refs = [...src.matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
   for (const m of src.matchAll(/\ssrcset="([^"]+)"/g)) refs.push(...m[1].split(',').map((s) => s.trim().split(/\s+/)[0]));
   for (const ref of refs) {
     if (!ref || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(ref)) continue;
@@ -107,11 +107,10 @@ for (const [file, src] of docs) {
   }
 }
 
-// Scripts: only buy.js may reach a third party, and only Stripe.
+// Scripts and styles must never reach any third-party host.
 for (const f of files.filter((f) => f.endsWith('.js'))) {
   const js = await readFile(f, 'utf8');
   for (const m of js.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
-    if (f.endsWith('buy.js') && /(^|\.)stripe\.com$/.test(m[1])) continue;
     fail(f, `script references ${m[0]}`);
   }
 }

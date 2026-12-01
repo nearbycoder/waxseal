@@ -54,7 +54,7 @@ Core Audio process taps (which capture the other side of calls without installin
 ### Keychain prompt or "The key for your library is missing"
 
 - **macOS Keychain Access:** Waxseal stores its library key as a generic password under service `io.github.nearbycoder.waxseal.vault`. If macOS asks whether Waxseal can access this item after an unsigned update, click **Always Allow**.
-- **If the keychain entry was deleted:** encrypted files cannot be decrypted without the key. If you have a Time Machine or manual backup of your library alongside a passcode-protected `vault.json`, restore both together. See [Security & Backups](USER-GUIDE.md#security-encryption-and-backups).
+- **If the keychain entry was deleted:** encrypted files cannot be decrypted without the key. If you have a Time Machine or manual backup of your library alongside a passcode-protected `vault.json`, restore both together. See [Security & Backups](USER-GUIDE.md#10-security-encryption-and-backups).
 
 ---
 

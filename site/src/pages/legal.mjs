@@ -1,32 +1,26 @@
-// Privacy policy, terms of sale & EULA, refund policy — drafts in src/legal/*.md.
+// Privacy policy rendered from src/legal/privacy.md, plus shared link resolver for repo docs.
 
 import { renderMarkdown } from '../../lib/markdown.mjs';
 import { docPage, draftBanner } from '../templates/doc.mjs';
-import { formatDate, money } from '../templates/ui.mjs';
+import { formatDate, repoUrl } from '../templates/ui.mjs';
 
-const DOCS = [
-  { slug: 'privacy', og: 'privacy.png' },
-  { slug: 'terms', og: 'terms.png' },
-  { slug: 'refund', og: 'refund.png' },
-];
-
-const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const DOCS = [{ slug: 'privacy', og: 'privacy.png' }];
 
 export function siteLinkResolver(ctx) {
-  return (href) => (href.startsWith('/') && !href.startsWith('//') ? ctx.url(href) : href);
+  return (href) => {
+    if (!href || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(href)) return href;
+    if (href.startsWith('/')) return ctx.url(href);
+    // Relative links inside repo-root Markdown files (CHANGELOG.md, docs/legal/consent-guide.md)
+    // point to files in the GitHub repository so they work both on GitHub and on the website.
+    return repoUrl(ctx, `blob/main/${href.replace(/^\.\//, '')}`);
+  };
 }
 
 export default async function legal(ctx) {
-  const { product } = ctx;
   const vars = {
-    price: money(product.priceCents, product.currency),
-    regularPrice: money(product.regularPriceCents, product.currency),
-    refundDays: String(product.refundDays),
-    trialDays: String(product.trialDays),
-    computers: String(product.computers),
-    computersWord: WORDS[product.computers] ?? String(product.computers),
-    majorVersion: String(product.majorVersion),
+    majorVersion: String(ctx.product.majorVersion),
     siteUrl: ctx.config.siteUrl,
+    repoUrl: repoUrl(ctx),
   };
   const pages = [];
   for (const d of DOCS) {
@@ -38,8 +32,6 @@ export default async function legal(ctx) {
     const src = raw.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => vars[k] ?? m);
     const rendered = renderMarkdown(src, { resolveLink: siteLinkResolver(ctx) });
     const { headings, meta } = rendered;
-    // Bracketed text left in a draft is a placeholder for the owner: make it stand out.
-    const html = rendered.html.replace(/\[([^\]<>]{2,200})\]/g, '<mark class="todo">[$1]</mark>');
     const updated = meta.updated ? `<time datetime="${meta.updated}">${formatDate(meta.updated)}</time>` : 'not yet published';
     pages.push({
       path: `/${d.slug}/`,
@@ -49,13 +41,13 @@ export default async function legal(ctx) {
       lastmod: meta.updated,
       bodyClass: 'page-doc',
       body: docPage({
-        sect: 'Legal',
+        sect: 'Trust &amp; Legal',
         title: meta.title,
         lede: meta.lede,
-        meta: `Draft of ${updated}`,
-        banner: draftBanner('Draft', 'Pending review by the owner. This text is not final and is not yet in force.'),
+        meta: `Updated ${updated}`,
+        banner: draftBanner('Open source', 'Every claim below can be verified directly in the public source code on GitHub.'),
         toc: headings.filter((h) => h.level === 2),
-        body: html,
+        body: rendered.html,
       }),
     });
   }

@@ -2,10 +2,10 @@
 // Waxseal marketing site builder. No dependencies; Node 22 or later.
 //
 //   node build.mjs           build src/ → dist/ for production
-//   node build.mjs --dev     build with the dev API base, serve on :4200, rebuild and reload on change
+//   node build.mjs --dev     build, serve on :4200, rebuild and reload on change
 //   node build.mjs --serve   serve the existing dist/ the way GitHub Pages does (gzip, 404.html)
 //
-// Environment overrides (any mode): WAXSEAL_API_BASE, WAXSEAL_SITE_URL, WAXSEAL_BASE_PATH, PORT.
+// Environment overrides (any mode): WAXSEAL_SITE_URL, WAXSEAL_BASE_PATH, PORT.
 
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -24,6 +24,24 @@ const REPO = resolve(SITE, '..');
 const PORT = Number(process.env.PORT || 4200);
 const argv = new Set(process.argv.slice(2));
 
+// Shared with the repository README and docs — regenerated via `cargo xtask screenshots`.
+const SITE_SCREENSHOTS = [
+  'library-light.png',
+  'library-dark.png',
+  'recording-light.png',
+  'recording-dark.png',
+  'transcript-light.png',
+  'transcript-dark.png',
+  'consulting-light.png',
+  'consulting-dark.png',
+  'search-light.png',
+  'search-dark.png',
+  'export-menu-light.png',
+  'export-menu-dark.png',
+  'templates-light.png',
+  'templates-dark.png',
+];
+
 const log = (...a) => console.log('\x1b[2m[site]\x1b[0m', ...a);
 const hash = (s) => createHash('sha256').update(s).digest('hex').slice(0, 10);
 const sri = (s) => `sha384-${createHash('sha384').update(s).digest('base64')}`;
@@ -39,14 +57,12 @@ async function loadConfig({ dev }) {
   const raw = JSON.parse(await readFile(join(SRC, 'data/config.json'), 'utf8'));
   const env = process.env;
   const config = { ...raw };
-  if (env.WAXSEAL_API_BASE !== undefined) config.apiBase = env.WAXSEAL_API_BASE;
-  else if (dev) config.apiBase = raw.devApiBase ?? 'http://localhost:4201';
   if (env.WAXSEAL_SITE_URL !== undefined) config.siteUrl = env.WAXSEAL_SITE_URL;
   if (env.WAXSEAL_BASE_PATH !== undefined) config.basePath = env.WAXSEAL_BASE_PATH;
-  config.apiBase = trimSlash(config.apiBase);
   config.siteUrl = trimSlash(config.siteUrl);
   config.basePath = trimSlash(config.basePath);
   if (config.basePath && !config.basePath.startsWith('/')) config.basePath = '/' + config.basePath;
+  config.repoUrl = trimSlash(config.repoUrl || `https://github.com/${config.releasesRepo}`);
   config.dev = !!dev;
   return config;
 }
@@ -122,10 +138,11 @@ async function build({ dev = false } = {}) {
   }
 
   const media = await processDemoMedia({
-    srcDir: join(SRC, 'assets/demo'),
-    outDir: join(out, 'assets/demo'),
+    srcDir: join(REPO, 'docs/images'),
+    outDir: join(out, 'assets/screens'),
     cacheDir: join(SITE, '.cache/media'),
-    urlFor: (name) => url('/assets/demo/' + name),
+    urlFor: (name) => url('/assets/screens/' + name),
+    only: SITE_SCREENSHOTS,
     log: warn,
   });
 
@@ -185,10 +202,7 @@ ${inSitemap
   await rm(DIST, { recursive: true, force: true });
   await rename(out, DIST);
   for (const w of warnings) log('\x1b[33mwarning\x1b[0m', w);
-  log(
-    `built ${pages.length} pages in ${Math.round(performance.now() - t0)} ms` +
-      ` (base ${config.basePath || '/'}, api ${config.apiBase || 'not configured'})`,
-  );
+  log(`built ${pages.length} pages in ${Math.round(performance.now() - t0)} ms (base ${config.basePath || '/'})`);
   return { pages, warnings: [...warnings] };
 }
 
@@ -256,8 +270,6 @@ const TYPES = {
   '.avif': 'image/avif',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm',
 };
 const COMPRESSIBLE = new Set(['.html', '.css', '.js', '.mjs', '.json', '.xml', '.txt', '.svg']);
 
@@ -344,21 +356,7 @@ async function sendFile(req, res, file, st, status, dev, gzCache) {
     }
     return sendBody(req, res, status, headers, body, true);
   }
-  // Binary, with single-range support (Safari requires it for video).
   headers['accept-ranges'] = 'bytes';
-  const range = req.headers?.range?.match(/^bytes=(\d*)-(\d*)$/);
-  if (range && status === 200) {
-    let start = range[1] === '' ? st.size - Number(range[2]) : Number(range[1]);
-    let end = range[1] !== '' && range[2] !== '' ? Number(range[2]) : st.size - 1;
-    if (start >= st.size || start > end) {
-      res.writeHead(416, { 'content-range': `bytes */${st.size}` });
-      return res.end();
-    }
-    end = Math.min(end, st.size - 1);
-    res.writeHead(206, { ...headers, 'content-range': `bytes ${start}-${end}/${st.size}`, 'content-length': end - start + 1 });
-    if (req.method === 'HEAD') return res.end();
-    return createReadStream(file, { start, end }).pipe(res);
-  }
   res.writeHead(status, { ...headers, 'content-length': st.size });
   if (req.method === 'HEAD') return res.end();
   createReadStream(file).pipe(res);

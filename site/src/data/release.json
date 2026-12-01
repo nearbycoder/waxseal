@@ -1,9 +1,10 @@
 {
-  "version": "1.0.0-beta.1",
-  "prerelease": true,
+  "version": "1.0.0",
+  "prerelease": false,
   "date": "2026-12-01",
-  "downloadBase": "https://github.com/{repo}/releases/download/v{version}/",
+  "downloadBase": "https://github.com/{repo}/releases/latest/download/",
   "releasePage": "https://github.com/{repo}/releases/tag/v{version}",
+  "checksumsFile": "SHA256SUMS",
   "platforms": [
     {
       "id": "macos",
@@ -12,9 +13,9 @@
         {
           "id": "dmg",
           "label": "Universal disk image",
-          "detail": "Apple silicon and Intel",
+          "detail": "macOS 14.2+, Apple silicon & Intel",
           "ext": ".dmg",
-          "file": "Waxseal-{version}-macos-universal.dmg",
+          "file": "Waxseal-macos-universal.dmg",
           "primary": true,
           "size": 52968302
         }
@@ -27,9 +28,9 @@
         {
           "id": "setup",
           "label": "Installer",
-          "detail": "Windows 10 and 11, x64",
+          "detail": "Windows 10 & 11, x64",
           "ext": ".exe",
-          "file": "Waxseal-{version}-windows-x64-setup.exe",
+          "file": "Waxseal-windows-x64-setup.exe",
           "primary": true,
           "size": 14160458
         },
@@ -38,7 +39,7 @@
           "label": "Portable",
           "detail": "No installer; unzip and run",
           "ext": ".zip",
-          "file": "Waxseal-{version}-windows-x64-portable.zip",
+          "file": "Waxseal-windows-x64-portable.zip",
           "size": 22633858
         }
       ]
@@ -52,16 +53,16 @@
           "label": "AppImage",
           "detail": "Most distributions, x86-64",
           "ext": ".AppImage",
-          "file": "Waxseal-{version}-linux-x86_64.AppImage",
+          "file": "Waxseal-linux-x86_64.AppImage",
           "primary": true,
           "size": 26438136
         },
         {
           "id": "deb",
           "label": "Debian package",
-          "detail": "Debian, Ubuntu and derivatives, x86-64",
+          "detail": "Debian, Ubuntu & derivatives, x86-64",
           "ext": ".deb",
-          "file": "waxseal_{version}_amd64.deb",
+          "file": "waxseal-linux-amd64.deb",
           "size": 18312188
         }
       ]

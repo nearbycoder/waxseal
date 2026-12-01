@@ -190,11 +190,19 @@ Once opened, Waxseal launches directly into the native desktop onboarding window
 </picture>
 
 <details>
-<summary>Cross-platform UI verification (Linux CI render)</summary>
+<summary>Cross-platform UI verification (Windows &amp; Linux CI renders)</summary>
+<p><strong>Windows 11 / Server 2022 CI render (<code>Ctrl+,</code> shortcuts &amp; bundled typography):</strong></p>
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/windows-library-dark.png">
+    <img src="docs/images/windows-library-light.png" alt="Waxseal main library rendered on Windows CI runner showing Ctrl+, shortcut labels and crisp bundled typography">
+  </picture>
+</p>
+<p><strong>Linux (Ubuntu 22.04 CI render):</strong></p>
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/linux-library-dark.png">
-    <img src="docs/images/linux-library-light.png" alt="Waxseal main library rendered on Linux (Ubuntu 22.04 CI runner) showing Ctrl+, shortcut labels and crisp bundled typography">
+    <img src="docs/images/linux-library-light.png" alt="Waxseal main library rendered on Linux CI runner showing Ctrl+, shortcut labels and crisp bundled typography">
   </picture>
 </p>
 </details>

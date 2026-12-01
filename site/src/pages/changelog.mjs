@@ -28,7 +28,7 @@ export default async function changelog(ctx) {
   if (src) {
     const parsed = parse(src);
     intro = parsed.intro ? renderMarkdown(parsed.intro, { resolveLink }).html : '';
-    entries = parsed.entries.map((e) => ({ ...e, html: renderMarkdown(e.body, { resolveLink, headingOffset: 1, idPrefix: `v${slugify(e.version)}-` }).html }));
+    entries = parsed.entries.map((e) => ({ ...e, html: renderMarkdown(e.body, { resolveLink, headingOffset: 0, idPrefix: `v${slugify(e.version)}-` }).html }));
   } else {
     ctx.warn('CHANGELOG.md not found at the repository root; rendering a placeholder entry');
     entries = [

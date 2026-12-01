@@ -1,9 +1,8 @@
-// Demo media pipeline: src/assets/demo/*.png → responsive WebP variants in dist.
+// Screenshot media pipeline: ../docs/images/*.png → responsive WebP variants in dist.
 //
 // Derivatives are cached in site/.cache/media keyed by the source file's hash, so
 // a rebuild only encodes new or changed images. Encoding uses `cwebp` when it is
-// installed, then `ffmpeg`; if neither exists the original PNG is published as-is
-// (the build never fails because of a missing tool or a missing file).
+// installed, then `ffmpeg`; if neither exists the original PNG is published as-is.
 
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -13,8 +12,8 @@ import { basename, extname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
-const WIDTHS = [480, 640, 800, 960, 1280, 1600, 2000, 2560];
-const QUALITY = 82;
+const WIDTHS = [480, 640, 800, 960, 1280, 1600, 1960];
+const QUALITY = 84;
 
 async function which(cmd) {
   try {
@@ -67,50 +66,27 @@ async function encodeWebp(encoder, input, output, width) {
 /**
  * @returns {Promise<Record<string, any>>} manifest keyed by source file name
  */
-export async function processDemoMedia({ srcDir, outDir, cacheDir, urlFor, log = () => {} }) {
+export async function processDemoMedia({ srcDir, outDir, cacheDir, urlFor, only = null, log = () => {} }) {
   const manifest = {};
   if (!existsSync(srcDir)) return manifest;
   await mkdir(outDir, { recursive: true });
   await mkdir(cacheDir, { recursive: true });
   const encoder = await detectEncoder();
   let warned = false;
-  // Files rendered by scripts/placeholders.mjs are listed with their hashes; flag any still in use.
-  let placeholders = {};
-  try {
-    placeholders = JSON.parse(await readFile(join(srcDir, '.placeholders.json'), 'utf8'));
-  } catch {
-    /* no ledger */
-  }
-  const stillPlaceholder = [];
+  const allow = only ? new Set(only) : null;
 
   for (const name of (await readdir(srcDir)).sort()) {
+    if (allow && !allow.has(name)) continue;
     const ext = extname(name).toLowerCase();
     const stem = basename(name, extname(name));
     const file = join(srcDir, name);
 
-    if (placeholders[name]) {
-      const digest = createHash('sha256').update(await readFile(file)).digest('hex');
-      if (digest === placeholders[name]) stillPlaceholder.push(name);
-    }
-
-    if (ext === '.mp4' || ext === '.webm') {
-      const buf = await readFile(file);
-      const hash = createHash('sha1').update(buf).digest('hex').slice(0, 10);
-      await copyFile(file, join(outDir, name));
-      manifest[name] = {
-        kind: 'video',
-        src: `${urlFor(name)}?v=${hash}`,
-        type: ext === '.mp4' ? 'video/mp4' : 'video/webm',
-        bytes: buf.length,
-      };
-      continue;
-    }
     if (!['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) continue;
 
     const buf = await readFile(file);
     const size = pngSize(buf) ?? jpegSize(buf);
     const hash = createHash('sha1').update(buf).digest('hex').slice(0, 12);
-    const entry = { kind: 'image', width: size?.width ?? 2560, height: size?.height ?? 1600, variants: [] };
+    const entry = { kind: 'image', width: size?.width ?? 1960, height: size?.height ?? 1360, variants: [] };
 
     if (encoder && size && ext !== '.webp') {
       const widths = WIDTHS.filter((w) => w < size.width);
@@ -144,6 +120,5 @@ export async function processDemoMedia({ srcDir, outDir, cacheDir, urlFor, log =
     }
     manifest[name] = entry;
   }
-  if (stillPlaceholder.length) log(`demo: ${stillPlaceholder.length} placeholder asset(s) still in use (${stillPlaceholder.join(', ')})`);
   return manifest;
 }

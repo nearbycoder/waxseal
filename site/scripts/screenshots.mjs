@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Full-page review screenshots of the built site (light and dark, desktop and phone).
-// Serves dist/ itself on :4200 unless a server is already listening there.
+// Review screenshots of the built site (light & dark, desktop, tablet, phone, plus
+// 320 px horizontal-overflow check). Serves dist/ on :4200 unless already listening.
 //
-//   node scripts/screenshots.mjs                 home page, 4 shots → review/
-//   node scripts/screenshots.mjs / /buy/ /terms/ more pages
+//   node scripts/screenshots.mjs                   home page → review/
+//   node scripts/screenshots.mjs / /privacy/       specific pages
 
 import { execFile, spawn } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { dirname, join } from 'node:path';
@@ -16,15 +16,17 @@ import { launch } from './lib/chrome.mjs';
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(SITE, 'review');
 const PORT = Number(process.env.PORT || 4200);
-const config = JSON.parse(await (await import('node:fs/promises')).readFile(join(SITE, 'src/data/config.json'), 'utf8'));
+const config = JSON.parse(await readFile(join(SITE, 'src/data/config.json'), 'utf8'));
 const basePath = process.env.WAXSEAL_BASE_PATH ?? config.basePath;
 const ORIGIN = `http://localhost:${PORT}`;
 const pages = process.argv.slice(2).filter((a) => a.startsWith('/'));
 if (!pages.length) pages.push('/');
 
 const VIEWPORTS = [
-  { name: 'desktop', width: 1440, height: 900, deviceScaleFactor: 1, mobile: false },
-  { name: 'mobile', width: 375, height: 812, deviceScaleFactor: 2, mobile: true },
+  { name: 'desktop', width: 1440, height: 900, deviceScaleFactor: 1, mobile: false, full: true },
+  { name: 'tablet', width: 768, height: 1024, deviceScaleFactor: 1, mobile: true, full: false },
+  { name: 'mobile', width: 375, height: 812, deviceScaleFactor: 2, mobile: true, full: true },
+  { name: 'narrow320', width: 320, height: 640, deviceScaleFactor: 1, mobile: true, full: false },
 ];
 const THEMES = ['light', 'dark'];
 
@@ -37,8 +39,6 @@ async function up() {
   }
 }
 
-// Chrome cannot capture more than ~16k device pixels in one go, so long pages are
-// captured in segments and stitched with ffmpeg (or kept as numbered parts without it).
 async function fullPageShot(page, file, dpr) {
   const { width, height } = await page.evaluate(
     '({ width: document.documentElement.clientWidth, height: document.documentElement.scrollHeight })',
@@ -62,7 +62,6 @@ async function fullPageShot(page, file, dpr) {
   } catch {
     const { copyFile } = await import('node:fs/promises');
     for (const [i, p] of parts.entries()) await copyFile(p, file.replace(/\.png$/, `-part${i + 1}.png`));
-    console.log('screenshot: ffmpeg not available; saved the page in numbered parts');
   }
   await rm(dir, { recursive: true, force: true });
 }
@@ -75,6 +74,7 @@ if (!(await up())) {
 
 await mkdir(OUT, { recursive: true });
 const browser = await launch();
+let failed = false;
 try {
   for (const path of pages) {
     for (const vp of VIEWPORTS) {
@@ -82,26 +82,32 @@ try {
         const page = await browser.newPage(vp);
         await page.emulateMedia({ 'prefers-color-scheme': theme, 'prefers-reduced-motion': 'reduce' });
         await page.goto(`${ORIGIN}${basePath}${path}`);
-        // Walk the page so lazy images load, then return to the top.
         await page.evaluate(`(async () => {
           const step = innerHeight * 0.8;
           for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
             scrollTo(0, y);
-            await new Promise((r) => setTimeout(r, 60));
+            await new Promise((r) => setTimeout(r, 50));
           }
           await Promise.all([...document.images].map((i) => i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; })));
           scrollTo(0, 0);
-          await new Promise((r) => setTimeout(r, 200));
+          await new Promise((r) => setTimeout(r, 150));
           return true;
         })()`);
         const overflow = await page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
+        const brokenImgs = await page.evaluate('[...document.images].filter(i => !i.complete || i.naturalWidth === 0).map(i => i.src)');
         const slug = path === '/' ? 'home' : path.replace(/^\/|\/$/g, '').replace(/\//g, '-');
-        const file = join(OUT, `${slug}-${theme}-${vp.name}.png`);
-        await fullPageShot(page, file, vp.deviceScaleFactor);
+        const heroFile = join(OUT, `${slug}-hero-${theme}-${vp.name}.png`);
+        await writeFile(heroFile, await page.screenshot({ fullPage: false }));
+        if (vp.full) {
+          const fullFile = join(OUT, `${slug}-${theme}-${vp.name}.png`);
+          await fullPageShot(page, fullFile, vp.deviceScaleFactor);
+        }
         const errors = page.console.filter((m) => m.type === 'error' || m.type === 'exception');
+        if (overflow > 0 || errors.length || brokenImgs.length) failed = true;
         console.log(
-          `screenshot: review/${slug}-${theme}-${vp.name}.png` +
-            (overflow > 0 ? `  \x1b[33mhorizontal overflow ${overflow}px\x1b[0m` : '') +
+          `screenshot: review/${slug}-hero-${theme}-${vp.name}.png${vp.full ? ' (+ full)' : ''}` +
+            (overflow > 0 ? `  \x1b[33mhorizontal overflow ${overflow}px\x1b[0m` : '  overflow=0px') +
+            (brokenImgs.length ? `  \x1b[31m${brokenImgs.length} broken img(s)\x1b[0m` : '') +
             (errors.length ? `  \x1b[31m${errors.length} console error(s): ${errors.map((e) => e.text).join(' | ')}\x1b[0m` : ''),
         );
         await page.close();
@@ -112,3 +118,4 @@ try {
   await browser.close();
   if (server) server.kill();
 }
+if (failed) process.exit(1);

@@ -1,5 +1,5 @@
-// Waxseal site behaviour: theme toggle, mobile menu, template tabs, the hero demo
-// video and gentle reveal-on-scroll. No dependencies, no tracking.
+// Waxseal site behaviour: theme toggle, mobile menu, template tabs, subtle reading
+// progress hairline and gentle reveal-on-scroll. Zero dependencies, zero tracking.
 (() => {
   const d = document.documentElement;
   const THEME_KEY = 'waxseal-theme';
@@ -93,107 +93,25 @@
     select(tabs.find((t) => t.getAttribute('aria-selected') === 'true') || tabs[0], false);
   }
 
-  // Hero demo video ----------------------------------------------------------
-  // Muted, looping, starts after the page has loaded; never autoplays when the
-  // visitor prefers reduced motion or has asked to save data. Pause control always shown.
-  const media = document.querySelector('[data-hero-video]');
-  const video = media && media.querySelector('video');
-  const videoToggle = media && media.querySelector('.video-toggle');
-  if (video && videoToggle) {
-    const saveData = !!(navigator.connection && navigator.connection.saveData);
-    const autoplay = !reduceMotion.matches && !saveData;
-    let started = false;
-    let userPaused = false;
-    let currentDark = null;
-
-    // <source> children (WebM, then MP4) let the browser fall back if one won't decode.
-    const setSources = () => {
-      const dark = isDark();
-      const webm = (dark && video.dataset.webmDark) || video.dataset.webm;
-      const mp4 = (dark && video.dataset.mp4Dark) || video.dataset.mp4;
-      currentDark = dark && !!(video.dataset.webmDark || video.dataset.mp4Dark);
-      video.textContent = '';
-      for (const [src, type] of [[webm, 'video/webm'], [mp4, 'video/mp4']]) {
-        if (!src) continue;
-        const source = document.createElement('source');
-        source.src = src;
-        source.type = type;
-        video.append(source);
-      }
-      video.load();
-      return !!(webm || mp4);
+  // Reading progress hairline (passive, skipped when reduced motion is on) ---
+  const progress = document.querySelector('.read-progress');
+  if (progress && !reduceMotion.matches) {
+    let raf = 0;
+    const syncProgress = () => {
+      raf = 0;
+      const max = d.scrollHeight - innerHeight;
+      const pct = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
+      progress.style.transform = `scaleX(${pct.toFixed(4)})`;
     };
-    const setState = (playing) => {
-      videoToggle.dataset.state = playing ? 'playing' : 'paused';
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(syncProgress);
     };
-    const play = () => {
-      if (!started) {
-        if (!setSources()) return;
-        started = true;
-      }
-      const p = video.play();
-      if (p && p.then) p.then(() => setState(true)).catch(() => setState(false));
-    };
-
-    video.addEventListener('playing', () => {
-      media.classList.add('has-frame');
-      setState(true);
-    });
-    video.addEventListener('pause', () => setState(false));
-    videoToggle.hidden = false;
-    setState(false);
-    videoToggle.addEventListener('click', () => {
-      if (video.paused) {
-        userPaused = false;
-        play();
-      } else {
-        userPaused = true;
-        video.pause();
-      }
-    });
-
-    // Autoplay only once the page has loaded, and only while the demo is on screen:
-    // the video is not even downloaded until it scrolls into view.
-    let loaded = document.readyState === 'complete';
-    let visible = !('IntersectionObserver' in window);
-    const update = () => {
-      if (!autoplay || userPaused || !loaded) return;
-      if (visible) play();
-      else if (started && !video.paused) video.pause();
-    };
-    if (!loaded) {
-      addEventListener(
-        'load',
-        () => {
-          loaded = true;
-          update();
-        },
-        { once: true },
-      );
-    }
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(
-        ([entry]) => {
-          visible = entry.isIntersecting && entry.intersectionRatio >= 0.1;
-          update();
-        },
-        { threshold: [0, 0.1, 0.25] },
-      ).observe(media);
-    }
-    update();
-
-    document.addEventListener('waxseal:theme', (e) => {
-      const hasDark = !!(video.dataset.webmDark || video.dataset.mp4Dark);
-      if (!started || !hasDark || currentDark === (e.detail.dark && hasDark)) return;
-      const t = video.currentTime;
-      const wasPlaying = !video.paused;
-      setSources();
-      video.addEventListener('loadedmetadata', () => { video.currentTime = t; }, { once: true });
-      if (wasPlaying) video.play().catch(() => {});
-    });
+    addEventListener('scroll', onScroll, { passive: true });
+    addEventListener('resize', onScroll, { passive: true });
+    syncProgress();
   }
 
-  // Reveal on scroll (opacity and a small rise; skipped for reduced motion) --
+  // Reveal on scroll (opacity and gentle rise; skipped for reduced motion) ---
   const reveal = document.querySelectorAll('.reveal');
   if (reveal.length && !reduceMotion.matches && 'IntersectionObserver' in window) {
     const vh = innerHeight;
