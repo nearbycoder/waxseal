@@ -1,7 +1,7 @@
 {
-  "version": "1.0.0-beta.1",
+  "version": "1.0.0-beta.2",
   "prerelease": true,
-  "date": "2026-12-01",
+  "date": null,
   "downloadBase": "https://github.com/{repo}/releases/download/v{version}/",
   "releasePage": "https://github.com/{repo}/releases/tag/v{version}",
   "platforms": [
@@ -16,7 +16,7 @@
           "ext": ".dmg",
           "file": "Waxseal-{version}-macos-universal.dmg",
           "primary": true,
-          "size": 52968302
+          "size": null
         }
       ]
     },
@@ -31,7 +31,7 @@
           "ext": ".exe",
           "file": "Waxseal-{version}-windows-x64-setup.exe",
           "primary": true,
-          "size": 14160458
+          "size": null
         },
         {
           "id": "portable",
@@ -39,7 +39,7 @@
           "detail": "No installer; unzip and run",
           "ext": ".zip",
           "file": "Waxseal-{version}-windows-x64-portable.zip",
-          "size": 22633858
+          "size": null
         }
       ]
     },
@@ -54,7 +54,7 @@
           "ext": ".AppImage",
           "file": "Waxseal-{version}-linux-x86_64.AppImage",
           "primary": true,
-          "size": 26438136
+          "size": null
         },
         {
           "id": "deb",
@@ -62,7 +62,7 @@
           "detail": "Debian, Ubuntu and derivatives, x86-64",
           "ext": ".deb",
           "file": "waxseal_{version}_amd64.deb",
-          "size": 18312188
+          "size": null
         }
       ]
     }

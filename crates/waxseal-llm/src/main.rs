@@ -50,18 +50,20 @@ fn parse_args() -> Result<Args> {
     Ok(args)
 }
 
+/// What the notes engine actually runs on: the GPU ggml found, as "Metal", "Vulkan (device)" and
+/// so on, or the CPU when the GPU is off or this build or computer has none.
 fn backend_name(gpu: bool) -> String {
+    use llama_cpp_2::LlamaBackendDeviceType as Kind;
     if !gpu {
         return "CPU".into();
     }
-    if cfg!(feature = "metal") {
-        "Metal".into()
-    } else if cfg!(feature = "vulkan") {
-        "Vulkan".into()
-    } else if cfg!(feature = "cuda") {
-        "CUDA".into()
-    } else {
-        "CPU".into()
+    let devices = llama_cpp_2::list_llama_ggml_backend_devices();
+    match devices.iter().find(|d| matches!(d.device_type, Kind::Gpu | Kind::IntegratedGpu)) {
+        // ggml calls Metal "MTL"; there's only ever the one Mac GPU, so the name is enough.
+        Some(d) if d.backend == "MTL" || d.backend == "Metal" => "Metal".into(),
+        Some(d) if d.description.trim().is_empty() => d.backend.clone(),
+        Some(d) => format!("{} ({})", d.backend, d.description.trim()),
+        None => "CPU".into(),
     }
 }
 

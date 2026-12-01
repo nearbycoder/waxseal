@@ -107,6 +107,22 @@ jobs:
           espeak-ng -s 140 -w "$RUNNER_TEMP/smoke.wav" "$SMOKE_TEXT"
           cargo xtask demo-notes --wav "$RUNNER_TEMP/smoke.wav" --bin-dir "$RUNNER_TEMP/squashfs-root/usr/bin" \
             --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --no-gpu --expect "$SMOKE_EXPECT"
+      # The Vulkan engines on Mesa's software Vulkan driver: no GPU here, but it runs the same
+      # Vulkan code path. Informational: the release checklist looks at its outcome.
+      - name: Smoke test the GPU engines (software Vulkan)
+        if: hashFiles('target/gpu/release/waxseal-stt') != ''
+        continue-on-error: true
+        timeout-minutes: 40
+        run: |
+          mkdir -p "$RUNNER_TEMP/gpu-bin"
+          cp "$RUNNER_TEMP/squashfs-root/usr/bin/waxseal-stt-gpu" "$RUNNER_TEMP/gpu-bin/waxseal-stt"
+          cp "$RUNNER_TEMP/squashfs-root/usr/bin/waxseal-llm-gpu" "$RUNNER_TEMP/gpu-bin/waxseal-llm"
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
+          cargo xtask demo-notes --wav "$RUNNER_TEMP/smoke.wav" --bin-dir "$RUNNER_TEMP/gpu-bin" \
+            --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --expect "$SMOKE_EXPECT" 2> "$RUNNER_TEMP/gpu-smoke.log" > /dev/null
+          cat "$RUNNER_TEMP/gpu-smoke.log"
+          grep -q "speech engine ready: .* on Vulkan" "$RUNNER_TEMP/gpu-smoke.log"
+          grep -q "notes engine ready: .* on Vulkan" "$RUNNER_TEMP/gpu-smoke.log"
       - name: Launch the packaged app (Xvfb, software rendering)
         run: |
           sudo apt-get install -y -q --no-install-recommends xvfb imagemagick

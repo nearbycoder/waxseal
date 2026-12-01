@@ -3,7 +3,14 @@
 All notable changes to Waxseal. Versions follow [Semantic Versioning](https://semver.org);
 every 1.x release is included with a Waxseal 1 license.
 
-## 1.0.0-beta.1 — 2026-12 (pre-release)
+## 1.0.0-beta.2 — 2026-12-01 (pre-release)
+
+- GPU engines (Vulkan) for Windows and Linux. Waxseal tries them first and falls back to the CPU
+  engines by itself if the computer's graphics driver can't run them; *Settings → Use the GPU*
+  turns them off.
+- The notes engine reports the GPU it actually found (or the CPU) in Settings.
+
+## 1.0.0-beta.1 — 2026-12-01 (pre-release)
 
 The first public build. Unsigned pre-release for macOS, Windows and Linux.
 
