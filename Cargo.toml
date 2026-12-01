@@ -1,0 +1,101 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/waxseal",
+    "crates/waxseal-core",
+    "crates/waxseal-audio",
+    "crates/waxseal-stt",
+    "crates/waxseal-llm",
+    "xtask",
+]
+# `cargo build` / `cargo test` with no `-p` builds the app and its pure-Rust libraries. The two
+# engine workers compile whisper.cpp and llama.cpp (CMake + a C++ toolchain); build them with
+# `-p waxseal-stt` / `-p waxseal-llm` or `cargo xtask engines`.
+default-members = ["crates/waxseal", "crates/waxseal-core", "crates/waxseal-audio", "xtask"]
+
+[workspace.package]
+version = "1.0.0-beta.1"
+edition = "2024"
+rust-version = "1.99"
+license = "LicenseRef-Waxseal-EULA"
+authors = ["Waxseal"]
+repository = "https://github.com/nearbycoder/waxseal"
+homepage = "https://nearbycoder.github.io/waxseal-site/"
+publish = false
+
+[workspace.dependencies]
+# Rune — pinned to one `dev` revision; every Rune line uses the same URL and rev.
+rune = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+rune-mac = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+
+waxseal-core = { path = "crates/waxseal-core" }
+waxseal-audio = { path = "crates/waxseal-audio" }
+
+anyhow = "1"
+argon2 = "0.6"
+base64 = "0.22"
+chacha20poly1305 = "0.11"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+ed25519-dalek = { version = "3", features = ["rand_core"] }
+getrandom = "0.3"
+hex = "0.4"
+hound = "3"
+libloading = "0.9"
+pulldown-cmark = { version = "0.13", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+thiserror = "2"
+unicode-normalization = "0.1"
+ureq = "3"
+zeroize = { version = "1", features = ["derive"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+
+# Cargo does not inherit [patch.crates-io] from dependencies; these are Rune's list at the same
+# URL and rev as `rune` above (README "Depending on Rune"). `rune check` verifies them.
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"
+panic = "unwind"
+
+# Image decoding and font rasterizing stay fast in debug builds.
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+[profile.dev.package.chacha20poly1305]
+opt-level = 3
+[profile.dev.package.chacha20]
+opt-level = 3
+[profile.dev.package.rubato]
+opt-level = 3
+
+[profile.rune-hot]
+inherits = "dev"
+debug = 0
+incremental = true

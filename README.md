@@ -1,5 +1,8 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/brand/waxseal-mark.svg" width="72" height="72" alt="">
 
-# Meeting Recorder (#2)
+# Waxseal
 
-Created in [T3 Code](https://t3.codes).
+Private, on-device meeting recorder and note-taker. Records both sides of any call, transcribes
+on your computer, and writes structured notes with a local model. Nothing leaves the machine.
+
+Work in progress — see `ARCHITECTURE.md` (coming) and `docs/spec/`.

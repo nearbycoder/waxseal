@@ -1,0 +1,14 @@
+/target
+/dist
+/.dev-keys
+/.secrets
+*.pem
+*.key
+.DS_Store
+node_modules/
+/site/dist
+/service/.wrangler
+/service/dist
+.env
+.env.*
+!.env.example

@@ -1,0 +1,17 @@
+{
+  "description": "Cross-language test vector for the v1 license format. The seed is a throwaway test value (bytes 0x01..0x20), never a real key.",
+  "seed_b64url": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+  "public_key_b64url": "ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ",
+  "payload": {
+    "v": 1,
+    "lid": "lic_7Q2M9X4K1B8D3F6H",
+    "prd": "waxseal",
+    "maj": 1,
+    "em": "jane@example.com",
+    "nm": "Jane Doe",
+    "iat": 1764460800,
+    "ed": "standard"
+  },
+  "payload_json": "{\"v\":1,\"lid\":\"lic_7Q2M9X4K1B8D3F6H\",\"prd\":\"waxseal\",\"maj\":1,\"em\":\"jane@example.com\",\"nm\":\"Jane Doe\",\"iat\":1764460800,\"ed\":\"standard\"}",
+  "license_key": "WAX1-eyJ2IjoxLCJsaWQiOiJsaWNfN1EyTTlYNEsxQjhEM0Y2SCIsInByZCI6IndheHNlYWwiLCJtYWoiOjEsImVtIjoiamFuZUBleGFtcGxlLmNvbSIsIm5tIjoiSmFuZSBEb2UiLCJpYXQiOjE3NjQ0NjA4MDAsImVkIjoic3RhbmRhcmQifWJwNwSFMTNkuhDkhSOTygjmZByRNLYDKIcbgLvEcYgc5mjA4lkPwzfNHM3SsRzbMsiSsZaseoKE79BsJoOxogM"
+}
