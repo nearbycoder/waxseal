@@ -134,8 +134,7 @@ pub(crate) fn clean_text(text: &str) -> std::borrow::Cow<'_, str> {
 pub(crate) fn safe_url(url: &str) -> bool {
     let url = url.trim();
     let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
-    ["http://", "https://", "mailto:", "tel:"].iter().any(|p| lower.starts_with(p))
-        && !url.chars().any(|c| c.is_control() || c == ' ')
+    ["http://", "https://", "mailto:", "tel:"].iter().any(|p| lower.starts_with(p)) && !url.chars().any(|c| c.is_control() || c == ' ')
 }
 
 /// Whether the first strongly directional character of `text` is right-to-left.
@@ -223,6 +222,7 @@ struct Builder {
     emphasis: u32,
     strike: u32,
     code_depth: u32,
+    html_comment: bool,
 }
 
 impl Default for Builder {
@@ -236,6 +236,7 @@ impl Default for Builder {
             emphasis: 0,
             strike: 0,
             code_depth: 0,
+            html_comment: false,
         }
     }
 }
@@ -267,13 +268,19 @@ impl Builder {
     }
 
     fn close_inline(&mut self) {
-        let Some(mut ctx) = self.inline.take() else { return };
+        let Some(mut ctx) = self.inline.take() else {
+            return;
+        };
         if let Some((url, content)) = ctx.link.take() {
             push_inline(&mut ctx.items, Inline::Link { url, content });
         }
         trim_inlines(&mut ctx.items);
         match ctx.target {
-            InlineTarget::Heading(level) => self.push_block(Block::Heading(level, ctx.items)),
+            InlineTarget::Heading(level) => {
+                if !ctx.items.is_empty() {
+                    self.push_block(Block::Heading(level, ctx.items));
+                }
+            }
             InlineTarget::Cell => {
                 if let Some(table) = &mut self.table {
                     table.row.push(ctx.items);
@@ -323,15 +330,12 @@ impl Builder {
         let frame = self.frames.pop().expect("frame");
         let parent = self.frames.last_mut().expect("root frame");
         if frame.flattened {
-            match frame.kind {
-                FrameKind::List { items, .. } => {
-                    for item in items {
-                        parent.blocks.extend(item.blocks);
-                    }
+            if let FrameKind::List { items, .. } = frame.kind {
+                for item in items {
+                    parent.blocks.extend(item.blocks);
                 }
-                _ => parent.blocks.extend(frame.blocks),
             }
-            parent.blocks.extend(Vec::new());
+            parent.blocks.extend(frame.blocks);
             return;
         }
         match frame.kind {
@@ -375,13 +379,16 @@ impl Builder {
             Event::InlineMath(text) | Event::DisplayMath(text) => self.text(&text),
             Event::Html(html) => {
                 // Raw block HTML is shown as text, line by line (comments are dropped).
-                let html = html.trim_end_matches('\n');
-                if !(html.trim_start().starts_with("<!--") && html.trim_end().ends_with("-->")) {
-                    if self.inline.as_ref().is_some_and(|c| !c.items.is_empty()) {
-                        self.inline(Inline::Break);
-                    }
-                    self.text(html);
+                let line = html.trim_end_matches('\n');
+                let trimmed = line.trim();
+                if self.html_comment || trimmed.starts_with("<!--") {
+                    self.html_comment = !trimmed.contains("-->");
+                    return;
                 }
+                if self.inline.as_ref().is_some_and(|c| !c.items.is_empty()) {
+                    self.inline(Inline::Break);
+                }
+                self.text(line);
             }
             Event::InlineHtml(html) => {
                 let tag: String = html.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_lowercase();
@@ -399,9 +406,7 @@ impl Builder {
                 self.push_block(Block::Rule);
             }
             Event::TaskListMarker(checked) => {
-                if let Some(FrameKind::Item { task }) =
-                    self.frames.iter_mut().rev().map(|f| &mut f.kind).find(|k| matches!(k, FrameKind::Item { .. }))
-                {
+                if let Some(FrameKind::Item { task }) = self.frames.iter_mut().rev().map(|f| &mut f.kind).find(|k| matches!(k, FrameKind::Item { .. })) {
                     *task = Some(checked);
                 }
             }
@@ -464,11 +469,9 @@ impl Builder {
             }
             // Images: their alt text arrives as text events and is kept as text.
             Tag::Image { .. } => {}
-            Tag::FootnoteDefinition(_)
-            | Tag::DefinitionList
-            | Tag::DefinitionListTitle
-            | Tag::DefinitionListDefinition
-            | Tag::MetadataBlock(_) => self.open_inline(InlineTarget::Paragraph),
+            Tag::FootnoteDefinition(_) | Tag::DefinitionList | Tag::DefinitionListTitle | Tag::DefinitionListDefinition | Tag::MetadataBlock(_) => {
+                self.open_inline(InlineTarget::Paragraph)
+            }
             Tag::Superscript | Tag::Subscript => {}
         }
     }
