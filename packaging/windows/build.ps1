@@ -22,10 +22,28 @@ function Invoke-Checked([string]$exe, [string[]]$arguments) {
   if ($LASTEXITCODE -ne 0) { throw "$exe $($arguments -join ' ') failed with exit code $LASTEXITCODE" }
 }
 
+# Portable CPU code for the engines (see packaging/engine-cpu.sh): an AVX2 baseline instead of
+# the build machine's own instruction set. The engines' build scripts don't rebuild when these
+# change, so a stamp file per target directory triggers a clean when they differ.
+function Set-EngineCpu([string]$dir) {
+  $env:GGML_NATIVE = 'OFF'; $env:GGML_AVX = 'ON'; $env:GGML_AVX2 = 'ON'; $env:GGML_FMA = 'ON'; $env:GGML_F16C = 'ON'; $env:GGML_BMI2 = 'ON'
+  $flags = 'native=OFF avx=ON avx2=ON fma=ON f16c=ON bmi2=ON'
+  $stamp = Join-Path $dir 'engine-cpu-host.txt'
+  if (-not (Test-Path $stamp) -or (Get-Content $stamp -Raw).Trim() -ne $flags) {
+    $env:CARGO_TARGET_DIR = $dir
+    & cargo clean --release -p whisper-rs-sys -p llama-cpp-sys-2 2>$null
+    Remove-Item Env:\CARGO_TARGET_DIR
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    Set-Content $stamp $flags
+  }
+}
+
 if (-not $SkipBuild) {
   Invoke-Checked cargo @('build', '--release', '--locked', '-p', 'waxseal')
+  Set-EngineCpu 'target'
   Invoke-Checked cargo @('build', '--release', '--locked', '-p', 'waxseal-stt', '-p', 'waxseal-llm')
   if ($Gpu) {
+    Set-EngineCpu 'target\gpu'
     $env:CARGO_TARGET_DIR = 'target\gpu'
     Invoke-Checked cargo @('build', '--release', '--locked', '-p', 'waxseal-stt', '-p', 'waxseal-llm', '--features', 'waxseal-stt/vulkan,waxseal-llm/vulkan')
     Remove-Item Env:\CARGO_TARGET_DIR

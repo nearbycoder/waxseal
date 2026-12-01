@@ -91,6 +91,14 @@ impl Engines {
             return Ok(());
         }
         let spec = slot.model.ok_or("no model chosen")?;
+        // The engines are built for an AVX2 baseline on x86-64 (packaging/engine-cpu.sh); say so
+        // rather than let an older processor crash them.
+        #[cfg(target_arch = "x86_64")]
+        if !(std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma")) {
+            return Err("This computer's processor is too old for Waxseal's speech and notes engines, which need AVX2 \
+                        (Intel processors from 2013 and AMD from 2015 onward)."
+                .into());
+        }
         let path = waxseal_core::download::model_path(&self.models_dir, spec);
         if !path.is_file() {
             return Err(format!("{} isn't downloaded yet", spec.name));

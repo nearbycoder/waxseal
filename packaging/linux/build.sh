@@ -42,10 +42,13 @@ fetch() { # url sha256 out
   fi
 }
 
+. packaging/engine-cpu.sh
 if [ "$SKIP_BUILD" = 0 ]; then
   cargo build --release --locked -p waxseal
+  engine_cpu_env x86_64 "" target
   cargo build --release --locked -p waxseal-stt -p waxseal-llm
   if [ "$GPU" = 1 ]; then
+    engine_cpu_env x86_64 "" target/gpu
     CARGO_TARGET_DIR=target/gpu cargo build --release --locked -p waxseal-stt -p waxseal-llm \
       --features waxseal-stt/vulkan,waxseal-llm/vulkan
   fi

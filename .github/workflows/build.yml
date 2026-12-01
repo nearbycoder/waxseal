@@ -48,8 +48,9 @@ env:
   CARGO_INCREMENTAL: 0
   WAXSEAL_LICENSE_PUBKEY: ${{ vars.WAXSEAL_LICENSE_PUBKEY }}
   WAXSEAL_UPDATE_PUBKEY: ${{ vars.WAXSEAL_UPDATE_PUBKEY }}
-  SMOKE_TEXT: Please review the Henderson lease before Thursday and check who pays for the roof repairs.
-  SMOKE_EXPECT: henderson,lease,roof
+  # Synthesized voices are rough; these words come through every engine and voice tried.
+  SMOKE_TEXT: Please review the contract before Thursday and check who pays for the roof repairs.
+  SMOKE_EXPECT: review,thursday,roof,repairs
 
 jobs:
   linux:
@@ -88,10 +89,7 @@ jobs:
       - name: GPU engines (Vulkan), packaged again
         if: steps.vulkan.outcome == 'success'
         continue-on-error: true
-        run: |
-          CARGO_TARGET_DIR=target/gpu cargo build --release --locked -p waxseal-stt -p waxseal-llm \
-            --features waxseal-stt/vulkan,waxseal-llm/vulkan
-          packaging/linux/build.sh --skip-build
+        run: packaging/linux/build.sh --gpu
       - name: Check the packages
         run: |
           dpkg-deb --info dist/*.deb
@@ -172,12 +170,7 @@ jobs:
         if: steps.vulkan.outcome == 'success'
         continue-on-error: true
         shell: pwsh
-        run: |
-          $env:CARGO_TARGET_DIR = 'target\gpu'
-          cargo build --release --locked -p waxseal-stt -p waxseal-llm --features waxseal-stt/vulkan,waxseal-llm/vulkan
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          Remove-Item Env:\CARGO_TARGET_DIR
-          packaging/windows/build.ps1 -SkipBuild
+        run: packaging/windows/build.ps1 -Gpu
       - uses: actions/cache@v4
         with:
           path: .models
@@ -190,12 +183,17 @@ jobs:
           Add-Type -AssemblyName System.Speech
           $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
           $wav = Join-Path $env:RUNNER_TEMP 'smoke.wav'
-          $s.SetOutputToWaveFile($wav)
+          $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)
+          $s.SetOutputToWaveFile($wav, $format)
           $s.Rate = -1
           $s.Speak($env:SMOKE_TEXT)
           $s.Dispose()
           $portable = Join-Path $env:RUNNER_TEMP 'portable'
           Expand-Archive (Get-ChildItem dist\*-portable.zip).FullName -DestinationPath $portable
+          (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          # The speech engine alone first, timed, for the log.
+          $t = Measure-Command { & (Join-Path $portable 'waxseal-stt.exe') --model .models\ggml-base-q5_1.bin --file $wav --no-gpu --threads 4 | Out-Host }
+          "speech engine, one-shot: $([math]::Round($t.TotalSeconds, 1)) s"
           cargo xtask demo-notes --wav $wav --bin-dir $portable --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --no-gpu --expect $env:SMOKE_EXPECT
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Launch the packaged app

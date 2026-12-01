@@ -25,8 +25,10 @@ BUILD=${GITHUB_RUN_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
 BINS="waxseal waxseal-stt waxseal-llm"
 FEATURES="waxseal-stt/metal,waxseal-llm/metal${EXTRA_FEATURES:+,$EXTRA_FEATURES}"
 
+. packaging/engine-cpu.sh
 build_target() {
   local target=$1
+  engine_cpu_env "${target%%-*}" "$target" target
   MACOSX_DEPLOYMENT_TARGET=13.0 cargo build --release --locked --target "$target" -p waxseal -p waxseal-stt -p waxseal-llm --features "$FEATURES"
 }
 
