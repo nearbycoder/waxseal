@@ -240,6 +240,8 @@ pub enum Event {
     UnlockFailed(String),
     LibraryFailed(String),
     ProtectionChanged(Protection),
+    /// Setting or removing the passcode failed; the library stays as it was.
+    PasscodeFailed(String),
     RecordingStarted {
         meeting_id: String,
         mic: SourceUi,

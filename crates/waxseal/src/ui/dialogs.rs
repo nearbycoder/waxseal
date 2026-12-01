@@ -264,7 +264,9 @@ fn confirm(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
     };
     let c2 = c.clone();
     let body = col().w_full().px(20.0).pb(20.0).gap(16.0).child(text(detail).font(theme::UI).color(ink.ink2).wrap()).child(
-        row().w_full().justify_end().gap(8.0).child(quiet_button("confirm-cancel", "Cancel", None, ink, |s, _| s.confirm = None)).child(
+        // Return presses Cancel: every one of these is destructive, and on Windows and Linux
+        // people expect Return to press the focused button, so the safe one is the default.
+        row().w_full().justify_end().gap(8.0).child(quiet_button("confirm-cancel", "Cancel", None, ink, |s, _| s.confirm = None).default_button()).child(
             wax_button("confirm-ok", action, None, ink, true, move |s, tx| match &c2 {
                 Confirm::DeleteMeeting(id) => actions::delete_meeting(s, id),
                 Confirm::DeleteAudio(id) => actions::delete_audio_now(s, id),
@@ -279,8 +281,7 @@ fn confirm(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
                     s.confirm = None;
                     tx.quit();
                 }
-            })
-            .default_button(),
+            }),
         ),
     );
     Dialog::new("confirm", title).open(true).fit().width(440.0).child(body).on_close(|s: &mut App| s.confirm = None).build(k, layer);

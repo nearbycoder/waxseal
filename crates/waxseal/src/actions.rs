@@ -216,6 +216,14 @@ pub fn apply(s: &mut App, ev: Event, tx: &mut Tx) {
             }
         }
         Event::Toast { text, error } => s.toast(text, error),
+        Event::PasscodeFailed(message) => {
+            // The form stays open with the reason, ready to try again.
+            if let Some(f) = s.passcode_form.as_mut() {
+                f.busy = false;
+                f.error = Some(message.clone());
+            }
+            s.toast(message, true);
+        }
         Event::Playback { meeting_id, playing, position_ms, duration_ms } => {
             s.playback = Some((meeting_id, playing, position_ms, duration_ms));
         }

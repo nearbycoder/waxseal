@@ -930,6 +930,38 @@ fn deactivating_asks_for_confirmation_first() {
     assert_eq!(texts_in(&rt, "license-card").first().map(String::as_str), Some("Trial · 11 days left"));
 }
 
+#[test]
+fn return_never_confirms_a_destructive_dialog() {
+    // Return presses the focused button on Windows and Linux, and the default button everywhere:
+    // in a destructive confirmation that must be Cancel, wherever focus is.
+    let mut rt = open_light("confirm-delete");
+    assert_eq!(rt.state.confirm, Some(Confirm::DeleteMeeting("m_DEMO000000000001".into())));
+    key(&mut rt, Key::Enter);
+    assert!(rt.state.confirm.is_none(), "Return cancels");
+    assert!(rt.state.meetings.iter().any(|m| m.id == "m_DEMO000000000001"), "nothing was deleted");
+
+    let mut rt = open_light("licensed");
+    click(&mut rt, "license-deactivate");
+    key(&mut rt, Key::Tab);
+    key(&mut rt, Key::Enter);
+    assert!(rt.state.confirm.is_none() && rt.state.entitlement.is_licensed(), "still licensed");
+}
+
+#[test]
+fn a_failed_passcode_change_leaves_the_form_ready_to_retry() {
+    let mut rt = open_light("settings");
+    rt.update(|s, _| {
+        s.passcode_form = Some(PasscodeForm::new());
+        if let Some(f) = s.passcode_form.as_mut() {
+            f.busy = true;
+        }
+    });
+    rt.update(|s, tx| s.apply(Event::PasscodeFailed("The passcode wasn't set: the keychain refused".into()), tx));
+    let f = rt.state.passcode_form.as_ref().expect("the form stays open");
+    assert!(!f.busy, "it can be submitted again");
+    assert_eq!(f.error.as_deref(), Some("The passcode wasn't set: the keychain refused"));
+}
+
 // ---------------------------------------------------------------------------------------------
 // 6. When things go wrong: a message, and a way forward
 

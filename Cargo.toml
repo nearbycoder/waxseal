@@ -76,7 +76,7 @@ accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "12223125fd
 [profile.release]
 lto = "thin"
 codegen-units = 4
-strip = "debuginfo"
+strip = "symbols"
 panic = "unwind"
 
 # Image decoding and font rasterizing stay fast in debug builds.

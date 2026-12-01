@@ -214,16 +214,16 @@ impl Hub {
                 let result = self.vault.as_mut().map(|v| v.set_passcode(&p, KdfParams::DEFAULT, &SystemKeyStore).map(|()| v.protection().clone()));
                 match result {
                     Some(Ok(p)) => self.emit(Event::ProtectionChanged(p)),
-                    Some(Err(e)) => self.toast(e.to_string(), true),
-                    None => {}
+                    Some(Err(e)) => self.emit(Event::PasscodeFailed(format!("The passcode wasn't set: {e}"))),
+                    None => self.emit(Event::PasscodeFailed("The library isn't open.".into())),
                 }
             }
             Cmd::RemovePasscode => {
                 let result = self.vault.as_mut().map(|v| v.remove_passcode(&SystemKeyStore).map(|()| v.protection().clone()));
                 match result {
                     Some(Ok(p)) => self.emit(Event::ProtectionChanged(p)),
-                    Some(Err(e)) => self.toast(e.to_string(), true),
-                    None => {}
+                    Some(Err(e)) => self.emit(Event::PasscodeFailed(format!("The passcode wasn't removed: {e}"))),
+                    None => self.emit(Event::PasscodeFailed("The library isn't open.".into())),
                 }
             }
             Cmd::Lock => {

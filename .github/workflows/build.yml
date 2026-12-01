@@ -29,6 +29,10 @@ on:
         description: Also build macOS
         type: boolean
         default: false
+      gpu:
+        description: Also build the Vulkan engines (Windows, Linux)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -71,6 +75,23 @@ jobs:
         run: cargo test --release --locked --workspace --exclude waxseal-stt --exclude waxseal-llm
       - name: Package (AppImage, .deb)
         run: packaging/linux/build.sh
+      # Tags (and manual runs that ask) add the Vulkan engines and package again. If that fails,
+      # the CPU-only packages above stand; the app falls back to the CPU engines anyway.
+      - name: Vulkan SDK
+        id: vulkan
+        if: startsWith(github.ref, 'refs/tags/') || inputs.gpu
+        continue-on-error: true
+        uses: jakoch/install-vulkan-sdk-action@v1.8.1
+        with:
+          cache: true
+          stripdown: true
+      - name: GPU engines (Vulkan), packaged again
+        if: steps.vulkan.outcome == 'success'
+        continue-on-error: true
+        run: |
+          CARGO_TARGET_DIR=target/gpu cargo build --release --locked -p waxseal-stt -p waxseal-llm \
+            --features waxseal-stt/vulkan,waxseal-llm/vulkan
+          packaging/linux/build.sh --skip-build
       - name: Check the packages
         run: |
           dpkg-deb --info dist/*.deb
@@ -87,6 +108,27 @@ jobs:
           espeak-ng -s 140 -w "$RUNNER_TEMP/smoke.wav" "$SMOKE_TEXT"
           cargo xtask demo-notes --wav "$RUNNER_TEMP/smoke.wav" --bin-dir "$RUNNER_TEMP/squashfs-root/usr/bin" \
             --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --no-gpu --expect "$SMOKE_EXPECT"
+      - name: Launch the packaged app (Xvfb, software rendering)
+        run: |
+          sudo apt-get install -y -q --no-install-recommends xvfb imagemagick
+          export RUNE_DIRS_ROOT="$RUNNER_TEMP/launch" XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
+          mkdir -p "$RUNE_DIRS_ROOT" "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+          cat > "$RUNNER_TEMP/launch.sh" <<'SH'
+          "$RUNNER_TEMP/squashfs-root/AppRun" > "$RUNNER_TEMP/launch.log" 2>&1 &
+          APP=$!
+          sleep 20
+          import -window root "$RUNNER_TEMP/launch-linux.png" || true
+          if ! kill -0 $APP 2>/dev/null; then echo "the app exited:"; cat "$RUNNER_TEMP/launch.log"; exit 1; fi
+          kill $APP; wait $APP || true
+          echo "the app was still running after 20 s"; cat "$RUNNER_TEMP/launch.log"
+          SH
+          xvfb-run -a -s "-screen 0 1440x900x24" bash "$RUNNER_TEMP/launch.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launch-linux
+          path: ${{ runner.temp }}/launch-linux.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: waxseal-linux
@@ -118,6 +160,24 @@ jobs:
       - name: Package (installer, portable zip)
         shell: pwsh
         run: packaging/windows/build.ps1
+      - name: Vulkan SDK
+        id: vulkan
+        if: startsWith(github.ref, 'refs/tags/') || inputs.gpu
+        continue-on-error: true
+        uses: jakoch/install-vulkan-sdk-action@v1.8.1
+        with:
+          cache: true
+          stripdown: true
+      - name: GPU engines (Vulkan), packaged again
+        if: steps.vulkan.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $env:CARGO_TARGET_DIR = 'target\gpu'
+          cargo build --release --locked -p waxseal-stt -p waxseal-llm --features waxseal-stt/vulkan,waxseal-llm/vulkan
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Remove-Item Env:\CARGO_TARGET_DIR
+          packaging/windows/build.ps1 -SkipBuild
       - uses: actions/cache@v4
         with:
           path: .models
@@ -138,6 +198,30 @@ jobs:
           Expand-Archive (Get-ChildItem dist\*-portable.zip).FullName -DestinationPath $portable
           cargo xtask demo-notes --wav $wav --bin-dir $portable --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --no-gpu --expect $env:SMOKE_EXPECT
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Launch the packaged app
+        shell: pwsh
+        run: |
+          $env:RUNE_DIRS_ROOT = Join-Path $env:RUNNER_TEMP 'launch'
+          New-Item -ItemType Directory -Force $env:RUNE_DIRS_ROOT | Out-Null
+          $exe = Join-Path $env:RUNNER_TEMP 'portable\waxseal.exe'
+          $p = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 20
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save((Join-Path $env:RUNNER_TEMP 'launch-windows.png'))
+          } catch { Write-Warning "screenshot failed: $_" }
+          if ($p.HasExited) { throw "waxseal.exe exited with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+          Write-Host 'the app was still running after 20 s'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launch-windows
+          path: ${{ runner.temp }}/launch-windows.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: waxseal-windows
