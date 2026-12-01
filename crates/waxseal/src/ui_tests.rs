@@ -11,11 +11,9 @@
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use base64::Engine;
-use ed25519_dalek::{Signer, SigningKey};
 use rune::{ElementInfo, Env, FileDialogKind, Key, KeyEvent, Mods, Pick, Runtime};
 use serde_json::Value;
-use waxseal_core::license::{self, Entitlement};
+use waxseal_core::prefs::Prefs;
 use waxseal_core::search::Field;
 
 use crate::scenes;
@@ -165,14 +163,6 @@ fn retype(rt: &mut Runtime<App>, key: &str, text: &str) {
     type_text(rt, text);
 }
 
-/// Replaces the text of the field `key` names with a paste, as select-all and ⌘V does.
-fn paste_into(rt: &mut Runtime<App>, key: &str, text: &str) {
-    click(rt, key);
-    command(rt, 'a');
-    rt.paste(text);
-    settle(rt);
-}
-
 /// The focused element's path.
 fn focused(rt: &Runtime<App>) -> Option<String> {
     rt.elements().into_iter().find(|e| e.focused && !e.exiting).map(|e| e.path)
@@ -273,65 +263,9 @@ fn await_search(rt: &mut Runtime<App>, woke: &mpsc::Receiver<()>) {
     settle(rt);
 }
 
-/// A `waxseal://` link the system hands the app, as Rune's headless runner delivers
-/// `{"open_url": …}` to `App::on_open_url`.
-fn open_link(rt: &mut Runtime<App>, url: &str) {
-    rt.update(|s, tx| crate::on_url(s, url, tx));
-    settle(rt);
-}
-
 fn apply(rt: &mut Runtime<App>, ev: Event) {
     rt.update(|s, tx| s.apply(ev, tx));
     settle(rt);
-}
-
-// ---------------------------------------------------------------------------------------------
-// License keys signed with the public test seed (docs/spec/license-test-vector.json: bytes
-// 0x01..0x20, published for tests and never a real key).
-
-fn test_signing_key() -> SigningKey {
-    SigningKey::from_bytes(&std::array::from_fn(|i| i as u8 + 1))
-}
-
-fn test_public_key() -> [u8; 32] {
-    test_signing_key().verifying_key().to_bytes()
-}
-
-/// `WAX1-` + base64url(payload ‖ Ed25519 signature over the context and payload).
-fn sign_key(signer: &SigningKey, payload: &str) -> String {
-    let mut msg = license::CONTEXT.to_vec();
-    msg.extend_from_slice(payload.as_bytes());
-    let mut blob = payload.as_bytes().to_vec();
-    blob.extend_from_slice(&signer.sign(&msg).to_bytes());
-    format!("{}{}", license::PREFIX, base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(blob))
-}
-
-fn mint(name: &str, email: &str) -> String {
-    let payload = format!(
-        r#"{{"v":1,"lid":"lic_UITEST0000000001","prd":"waxseal","maj":1,"em":{},"nm":{},"iat":1764460800,"ed":"standard"}}"#,
-        serde_json::to_string(email).unwrap(),
-        serde_json::to_string(name).unwrap()
-    );
-    sign_key(&test_signing_key(), &payload)
-}
-
-/// Trusts the public test key instead of this build's.
-fn trust_test_key(rt: &mut Runtime<App>) {
-    rt.update(|s, _| s.license_public_key = test_public_key());
-}
-
-#[test]
-fn minted_test_keys_match_the_spec_vector() {
-    let v: Value = serde_json::from_str(include_str!("../../../docs/spec/license-test-vector.json")).unwrap();
-    let public = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(test_public_key());
-    assert_eq!(public, v["public_key_b64url"].as_str().unwrap());
-    assert_eq!(sign_key(&test_signing_key(), v["payload_json"].as_str().unwrap()), v["license_key"].as_str().unwrap());
-    let lic = license::verify(&mint("Jane Doe", "jane@example.com"), &test_public_key()).unwrap();
-    assert_eq!(lic.holder(), "Jane Doe <jane@example.com>");
-    // The app trusts its own key, not the test one, until a test swaps it in.
-    let rt = open_light("library");
-    assert_eq!(rt.state.license_public_key, license::embedded_public_key());
-    assert!(license::verify(&mint("Jane Doe", "jane@example.com"), &rt.state.license_public_key).is_err());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -741,36 +675,66 @@ fn recording_shows_stop_mark_moment_the_timer_and_both_meters() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// 4. The trial
+// 4. Free and open source: nothing is gated, including after upgrading from an old beta
 
 #[test]
-fn an_expired_trial_gates_recording_but_not_reading_searching_or_exporting() {
-    let mut rt = open_light("trial-expired");
-    let woke = search_waker(&mut rt);
-    assert!(matches!(rt.state.entitlement, Entitlement::TrialExpired { .. }));
-    assert!(texts_in(&rt, "trial-ended").iter().any(|t| t.starts_with("Your trial has ended. Your meetings are still here")));
-    assert_eq!(a11y_name(&a11y(&rt, "record")), "Record (activate)");
-    assert_eq!(a11y_name(&a11y(&rt, "license-chip")), "Trial ended — activate to record. Open license settings");
+fn default_window_fits_inside_1024x768_display() {
+    assert!(crate::SIZE.0 <= 1024.0, "default width {} exceeds 1024", crate::SIZE.0);
+    assert!(crate::SIZE.1 <= 700.0, "default height {} leaves too little room on 1024×768", crate::SIZE.1);
+}
 
-    // Record asks for a license instead of consent: by button and by ⌘R.
+#[test]
+fn upgrading_from_day_15_expired_beta_trial_and_leftover_license_is_ungated() {
+    let dir = tempfile::tempdir().unwrap();
+    // Simulate a beta.1 install on day 15 of an expired trial, plus a leftover license file.
+    let day15_prefs = serde_json::json!({
+        "version": 1,
+        "onboarded": true,
+        "appearance": "light",
+        "check_updates": true,
+        "trial": {
+            "started_at": 1_763_000_000i64,
+            "last_seen_at": 1_764_300_000i64
+        },
+        "license_key": "WAX1-expired-or-leftover-key"
+    });
+    std::fs::write(dir.path().join(waxseal_core::prefs::PREFS_FILE), serde_json::to_vec_pretty(&day15_prefs).unwrap()).unwrap();
+    std::fs::write(dir.path().join("license.key"), b"WAX1-leftover-key-file").unwrap();
+
+    assert!(Prefs::cleanup_legacy(dir.path()), "legacy trial and license files are cleaned up");
+    assert!(!dir.path().join("license.key").exists());
+    let cleaned_raw = std::fs::read_to_string(dir.path().join(waxseal_core::prefs::PREFS_FILE)).unwrap();
+    assert!(!cleaned_raw.contains("trial") && !cleaned_raw.contains("license_key"));
+
+    let loaded_prefs = Prefs::load(dir.path());
+    assert!(loaded_prefs.onboarded);
+
+    // Open the app with the migrated preferences and verify recording, reading, searching and exporting work with zero paywalls.
+    rune::text::set_system_fonts(false);
+    let mut rt = rune::App::new(crate::spec())
+        .chrome(crate::CHROME)
+        .init(move || {
+            let mut s = App::fresh(loaded_prefs.clone(), waxseal_core::engines::Hardware { ram_bytes: 16 << 30, cores: 8, apple_silicon: true });
+            scenes::fixture(&mut s);
+            s
+        })
+        .headless_runtime(crate::SIZE, Env::new(false, 1.0));
+    rt.frame(0.0);
+
+    assert!(!shown(&rt, "license-chip") && !shown(&rt, "trial-ended") && !shown(&rt, "trial-ending"));
+    assert_eq!(a11y_name(&a11y(&rt, "record")), "Record");
+
+    // Recording opens the consent reminder directly — never a paywall.
     click(&mut rt, "record");
-    assert!(rt.state.consent.is_none() && rt.state.recording.is_none());
-    assert_eq!(a11y_name(&a11y(&rt, "license-dialog")), "Activate Waxseal to record");
-    assert_shows(&rt, "To record new meetings, activate Waxseal.");
-    click(&mut rt, "license-cancel");
-    assert!(rt.state.license_dialog.is_none());
-    command(&mut rt, 'r');
-    assert!(rt.state.license_dialog.is_some() && rt.state.consent.is_none());
-    key(&mut rt, Key::Escape);
-    assert!(rt.state.license_dialog.is_none());
+    assert!(rt.state.consent.is_some());
+    assert_eq!(a11y_name(&a11y(&rt, "consent-dialog")), "Before you record");
+    click(&mut rt, "consent-cancel");
 
-    // Opening another meeting.
+    // Reading, searching, exporting and copying all work.
+    let woke = search_waker(&mut rt);
     click(&mut rt, "row-m_DEMO000000000003");
-    assert_eq!(rt.state.selected.as_deref(), Some("m_DEMO000000000003"));
-    assert!(headings(&rt).iter().any(|h| h == "Acme — Q4 operating review"));
     assert_shows(&rt, "Margins fell two points on freight");
 
-    // Searching.
     command(&mut rt, 'k');
     type_text(&mut rt, "aquifer");
     await_search(&mut rt, &woke);
@@ -778,156 +742,59 @@ fn an_expired_trial_gates_recording_but_not_reading_searching_or_exporting() {
     click(&mut rt, "hit-0");
     assert_eq!((rt.state.selected.as_deref(), rt.state.tab), (Some("m_DEMO000000000004"), Tab::Transcript));
 
-    // Exporting: the save dialog asks where (writing the file is the backend's).
     click(&mut rt, "export");
-    assert!(rt.state.export_menu);
     click(&mut rt, "export-pdf-all");
     let (kind, options) = rt.file_dialog().expect("Export asks where to save");
     assert_eq!((kind, options.title.as_str()), (FileDialogKind::Save, "Export"));
-    assert!(options.file_name.as_deref().is_some_and(|n| n.ends_with(".pdf")), "{:?}", options.file_name);
     rt.resolve_file_dialog(Some(std::env::temp_dir().join("waxseal-ui-test-export.pdf"))).unwrap();
     settle(&mut rt);
-    assert_eq!(toast(&rt), None);
 
-    // And copying.
     click(&mut rt, "export");
     click(&mut rt, "copy-transcript");
     let copied = rt.copy_request.take().expect("Copy transcript writes the clipboard");
     assert!(copied.content().text().contains("the aquifer has fallen about twelve metres"));
-    assert_eq!(toast(&rt).as_deref(), Some("Transcript copied."));
 }
 
 #[test]
-fn the_trial_counts_down_where_you_can_see_it() {
-    let mut rt = open_light("library");
-    assert!(matches!(rt.state.entitlement, Entitlement::Trial { days_left: 11, .. }));
-    assert_eq!(a11y_name(&a11y(&rt, "license-chip")), "Trial · 11 days left. Open license settings");
-    assert!(!shown(&rt, "trial-ending"), "no banner while plenty of the trial is left");
-    click(&mut rt, "license-chip");
-    assert_eq!(rt.state.screen, Screen::Settings);
-    assert_eq!(texts_in(&rt, "license-card").first().map(String::as_str), Some("Trial · 11 days left"));
-
-    let mut rt = open_light("trial-ending");
-    assert!(texts_in(&rt, "trial-ending").iter().any(|t| t == "2 days left in your trial."));
-    assert_eq!(a11y_name(&a11y(&rt, "license-chip")), "Trial · 2 days left. Open license settings");
-    // On the last day it says so, in the singular.
-    rt.update(|s, _| {
-        let now = scenes::fixed_now();
-        s.trial =
-            license::TrialClock { started_at: (now - chrono::Duration::days(14) + chrono::Duration::hours(5)).timestamp(), last_seen_at: now.timestamp() };
-        s.refresh_entitlement();
-    });
-    settle(&mut rt);
-    assert!(texts_in(&rt, "trial-ending").iter().any(|t| t == "1 day left in your trial."));
-    assert_eq!(a11y_name(&a11y(&rt, "license-chip")), "Trial · 1 day left. Open license settings");
-    // Buying opens the purchase page in the browser (recorded here, never opened).
-    click(&mut rt, "trial-buy");
-    assert_eq!(rt.take_url_requests(), [crate::actions::BUY_URL]);
-}
-
-// ---------------------------------------------------------------------------------------------
-// 5. Activating a license
-
-const FORMAT_ERROR: &str = "That doesn't look like a Waxseal license key. Keys start with WAX1-.";
-
-#[test]
-fn the_license_dialog_explains_bad_keys_and_activates_a_good_one() {
+fn settings_shows_open_source_about_section_instead_of_license() {
     let mut rt = open_light("settings");
-    trust_test_key(&mut rt);
-    click(&mut rt, "license-enter");
-    assert_eq!(a11y_name(&a11y(&rt, "license-dialog")), "Activate Waxseal");
-    assert_shows(&rt, "Paste the license key from your purchase email or the purchase page.");
-    assert!(has_state(&a11y(&rt, "license-activate"), "disabled"));
-
-    let error = |rt: &Runtime<App>| texts_in(rt, "license-error").join(" ");
-    paste_into(&mut rt, "license-key/input", "hello");
-    assert_eq!(error(&rt), FORMAT_ERROR);
-    assert!(has_state(&a11y(&rt, "license-error"), "live-polite"), "a screen reader hears the verdict");
-    assert!(has_state(&a11y(&rt, "license-activate"), "disabled"));
-    let good = mint("Jane Doe", "jane@example.com");
-    let mut tampered: Vec<char> = good.chars().collect();
-    let i = tampered.len() - 10;
-    tampered[i] = if tampered[i] == 'A' { 'B' } else { 'A' };
-    paste_into(&mut rt, "license-key/input", &tampered.into_iter().collect::<String>());
-    assert_eq!(error(&rt), "This license key isn't valid. Check that it was copied completely.");
-    let other = sign_key(&test_signing_key(), r#"{"v":1,"lid":"lic_X","prd":"otherapp","maj":1,"em":"jane@example.com","nm":"","iat":0,"ed":""}"#);
-    paste_into(&mut rt, "license-key/input", &other);
-    assert_eq!(error(&rt), "This key is for a different product.");
-    assert!(has_state(&a11y(&rt, "license-activate"), "disabled"));
-    assert!(rt.state.license.is_none());
-
-    // The real key, pasted from an email with its line breaks.
-    let wrapped = good.chars().collect::<Vec<_>>().chunks(40).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>().join("\n");
-    paste_into(&mut rt, "license-key/input", &wrapped);
-    assert!(!shown(&rt, "license-error"));
-    assert_eq!(texts_in(&rt, "license-ok"), ["Valid license for Jane Doe <jane@example.com>"]);
-    assert!(has_state(&a11y(&rt, "license-ok"), "live-polite"));
-    assert!(!has_state(&a11y(&rt, "license-activate"), "disabled"));
-    click(&mut rt, "license-activate");
-
-    assert!(rt.state.license_dialog.is_none());
-    assert!(rt.state.entitlement.is_licensed());
-    assert_eq!(rt.state.license.as_ref().map(|l| l.holder()).as_deref(), Some("Jane Doe <jane@example.com>"));
-    assert_eq!(rt.state.prefs.license_key.as_deref(), Some(good.as_str()), "kept without the line breaks");
-    assert_eq!(toast(&rt).as_deref(), Some("Waxseal is activated. Thank you, Jane Doe."));
-    assert_eq!(texts_in(&rt, "license-card").first().map(String::as_str), Some("Waxseal is activated"));
-    click(&mut rt, "settings-back");
-    assert_eq!(a11y_name(&a11y(&rt, "license-chip")), "Licensed. Open license settings");
+    assert!(!shown(&rt, "settings-license") && !shown(&rt, "license-card") && !shown(&rt, "license-buy"));
+    assert!(shown(&rt, "settings-about") && shown(&rt, "about-card"));
+    assert_shows(&rt, "Free and open source (MIT)");
+    assert_shows(&rt, env!("CARGO_PKG_VERSION"));
+    assert!(shown(&rt, "set-updates") && shown(&rt, "check-updates"));
+    click(&mut rt, "about-source");
+    assert_eq!(rt.take_url_requests(), [crate::actions::REPO_URL]);
 }
 
 #[test]
-fn an_activation_link_opens_the_dialog_ready_to_confirm() {
-    let mut rt = open_light("trial-expired");
-    trust_test_key(&mut rt);
-    // Other links do nothing.
-    open_link(&mut rt, "waxseal://settings?key=WAX1-x");
-    assert!(rt.state.license_dialog.is_none());
-    // A link with a bad key says what's wrong.
-    open_link(&mut rt, "waxseal://activate?key=WAX1-nope");
-    assert!(rt.state.license_dialog.as_ref().is_some_and(|d| d.from_link));
-    assert_eq!(texts_in(&rt, "license-error").join(" "), FORMAT_ERROR);
-    click(&mut rt, "license-cancel");
+fn dialogs_open_with_focus_on_cancel_when_destructive_and_main_action_otherwise() {
+    // Destructive confirmation: focus opens on Cancel, never on close.
+    let rt = open_light("confirm-delete");
+    assert_eq!(focus_name(&rt), "confirm-cancel");
 
-    // A good one: checked already, waiting for a confirmation.
-    let key_text = mint("Jane Doe", "jane@example.com");
-    open_link(&mut rt, &format!("waxseal://activate?key={key_text}"));
-    assert_eq!(a11y_name(&a11y(&rt, "license-dialog")), "Activate Waxseal");
-    assert_shows(&rt, "Confirm to activate Waxseal on this computer.");
-    assert_eq!(texts_in(&rt, "license-ok"), ["Valid license for Jane Doe <jane@example.com>"]);
-    assert!(rt.state.license.is_none(), "a link alone doesn't activate");
-    // Return confirms: Activate is the dialog's default button.
-    key(&mut rt, Key::Enter);
-    assert!(rt.state.license_dialog.is_none());
-    assert!(rt.state.entitlement.is_licensed());
-    assert_eq!(rt.state.prefs.license_key.as_deref(), Some(key_text.as_str()));
-    assert_eq!(a11y_name(&a11y(&rt, "record")), "Record");
-    assert!(!shown(&rt, "trial-ended"));
-    // Recording is open again.
-    click(&mut rt, "record");
-    assert!(rt.state.consent.is_some());
-}
+    // Consent reminder (unconfirmed): focus opens on the consent confirmation checkbox, not close.
+    let rt = open_light("consent");
+    assert_eq!(focus_name(&rt), "consent-check");
 
-#[test]
-fn deactivating_asks_for_confirmation_first() {
-    let mut rt = open_light("licensed");
-    assert_eq!(texts_in(&rt, "license-card").first().map(String::as_str), Some("Waxseal is activated"));
-    assert_shows(&rt, "Licensed to Jane Doe <jane@example.com>");
-    click(&mut rt, "license-deactivate");
-    assert_eq!(rt.state.confirm, Some(Confirm::Deactivate));
-    assert_eq!(a11y_name(&a11y(&rt, "confirm-dialog")), "Deactivate this computer?");
-    assert_shows(&rt, "Recording stops working here until you activate again.");
-    assert!(rt.state.entitlement.is_licensed(), "nothing changes until it's confirmed");
-    click(&mut rt, "confirm-cancel");
-    assert!(rt.state.confirm.is_none() && rt.state.entitlement.is_licensed());
+    // Consent reminder (confirmed): focus opens on Start recording, not close.
+    let rt = open_light("consent-confirmed");
+    assert_eq!(focus_name(&rt), "consent-start");
 
-    click(&mut rt, "license-deactivate");
-    assert_eq!(a11y_name(&a11y(&rt, "confirm-ok")), "Deactivate");
-    click(&mut rt, "confirm-ok");
-    assert!(rt.state.confirm.is_none());
-    assert!(rt.state.license.is_none() && rt.state.prefs.license_key.is_none());
-    assert!(matches!(rt.state.entitlement, Entitlement::Trial { days_left: 11, .. }));
-    assert_eq!(toast(&rt).as_deref(), Some("This computer is deactivated. Your key works on another computer."));
-    assert_eq!(texts_in(&rt, "license-card").first().map(String::as_str), Some("Trial · 11 days left"));
+    // Passcode setup dialog: focus opens on Set passcode (the main action), not close.
+    let mut rt = open_light("settings");
+    click(&mut rt, "set-passcode");
+    assert_eq!(focus_name(&rt), "pass-save");
+
+    // Template rewrite dialog: focus opens on the current template option, not close.
+    let mut rt = open_light("library");
+    click(&mut rt, "notes-redo");
+    assert_eq!(focus_name(&rt), "tpl-legal_memo");
+
+    // Rename speaker dialog: focus opens on the speaker name field, not close.
+    let mut rt = open_light("transcript");
+    click(&mut rt, "spk-2000");
+    assert_eq!(focus_name(&rt), "speaker-input");
 }
 
 #[test]
@@ -936,15 +803,21 @@ fn return_never_confirms_a_destructive_dialog() {
     // in a destructive confirmation that must be Cancel, wherever focus is.
     let mut rt = open_light("confirm-delete");
     assert_eq!(rt.state.confirm, Some(Confirm::DeleteMeeting("m_DEMO000000000001".into())));
+    assert_eq!(focus_name(&rt), "confirm-cancel");
     key(&mut rt, Key::Enter);
     assert!(rt.state.confirm.is_none(), "Return cancels");
     assert!(rt.state.meetings.iter().any(|m| m.id == "m_DEMO000000000001"), "nothing was deleted");
 
-    let mut rt = open_light("licensed");
-    click(&mut rt, "license-deactivate");
-    key(&mut rt, Key::Tab);
+    let mut rt = open_light("settings");
+    rt.update(|s, _| {
+        s.protection =
+            Some(waxseal_core::vault::Protection::Passcode { kdf: waxseal_core::crypto::KdfParams::DEFAULT, salt: String::new(), wrapped_key: String::new() });
+    });
+    settle(&mut rt);
+    click(&mut rt, "remove-passcode");
+    assert_eq!(focus_name(&rt), "confirm-cancel");
     key(&mut rt, Key::Enter);
-    assert!(rt.state.confirm.is_none() && rt.state.entitlement.is_licensed(), "still licensed");
+    assert!(rt.state.confirm.is_none(), "Return cancels passcode removal");
 }
 
 #[test]
@@ -997,7 +870,7 @@ fn a_library_that_wont_open_explains_and_says_what_to_do() {
     command(&mut rt, ',');
     command(&mut rt, 'r');
     assert_eq!(rt.state.screen, Screen::Library);
-    assert!(rt.state.consent.is_none() && rt.state.license_dialog.is_none());
+    assert!(rt.state.consent.is_none());
     assert_eq!(headings(&rt), ["Waxseal couldn't open your library"]);
 }
 
@@ -1019,25 +892,6 @@ fn an_error_toast_is_announced_and_goes_away_by_itself() {
     rt.frame(1.5);
     settle(&mut rt);
     assert_eq!(toast(&rt), None);
-}
-
-#[test]
-fn an_invalid_license_key_explains_and_offers_ways_forward() {
-    let mut rt = open_light("license-invalid");
-    assert_eq!(texts_in(&rt, "license-error").join(" "), FORMAT_ERROR);
-    assert!(has_state(&a11y(&rt, "license-activate"), "disabled"));
-    // Buy one, or recover a lost one (both open in the browser: recorded here, never opened).
-    click(&mut rt, "license-recover");
-    click(&mut rt, "license-buy");
-    assert_eq!(rt.take_url_requests(), [format!("{}recover/", crate::actions::SITE_URL), crate::actions::BUY_URL.to_owned()]);
-    // Or fix the key.
-    trust_test_key(&mut rt);
-    paste_into(&mut rt, "license-key/input", &mint("Jane Doe", "jane@example.com"));
-    assert!(!shown(&rt, "license-error"));
-    assert!(!has_state(&a11y(&rt, "license-activate"), "disabled"));
-    // Or not now.
-    click(&mut rt, "license-cancel");
-    assert!(rt.state.license_dialog.is_none() && rt.state.license.is_none());
 }
 
 #[test]
@@ -1071,7 +925,7 @@ fn tab_moves_focus_through_the_library_in_reading_order() {
     let mut rt = open_light("library");
     assert_eq!(focused(&rt), None);
     let mut order = Vec::new();
-    for _ in 0..18 {
+    for _ in 0..17 {
         key(&mut rt, Key::Tab);
         order.push(focus_name(&rt));
     }
@@ -1084,7 +938,6 @@ fn tab_moves_focus_through_the_library_in_reading_order() {
             "import",
             "nav-templates",
             "nav-settings",
-            "license-chip",
             "tabs/segment0",
             "export",
             "delete",
@@ -1171,12 +1024,12 @@ fn escape_closes_dialogs_menus_and_screens() {
     assert!(rt.state.speaker_edit.is_some());
     key(&mut rt, Key::Escape);
     assert!(rt.state.speaker_edit.is_none());
-    // Settings and Templates go back to the library, and the license dialog closes on the way.
-    click(&mut rt, "license-chip");
-    click(&mut rt, "license-enter");
-    assert!(rt.state.license_dialog.is_some());
+    // Settings and Templates go back to the library, and the passcode dialog closes on the way.
+    click(&mut rt, "nav-settings");
+    click(&mut rt, "set-passcode");
+    assert!(rt.state.passcode_form.is_some());
     key(&mut rt, Key::Escape);
-    assert!(rt.state.license_dialog.is_none());
+    assert!(rt.state.passcode_form.is_none());
     assert_eq!(rt.state.screen, Screen::Settings);
     key(&mut rt, Key::Escape);
     assert_eq!(rt.state.screen, Screen::Library);

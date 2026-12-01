@@ -15,11 +15,11 @@ members = [
 default-members = ["crates/waxseal", "crates/waxseal-core", "crates/waxseal-audio", "xtask"]
 
 [workspace.package]
-version = "1.0.0-beta.2"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.99"
-license = "LicenseRef-Waxseal-EULA"
-authors = ["Waxseal"]
+license = "MIT"
+authors = ["nearbycoder and contributors"]
 repository = "https://github.com/nearbycoder/waxseal"
 homepage = "https://nearbycoder.github.io/waxseal-site/"
 publish = false

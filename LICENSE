@@ -1,21 +1,21 @@
-Copyright (c) 2026 [Seller's legal name]. All rights reserved.
+MIT License
 
-Waxseal is proprietary software.
+Copyright (c) 2026 nearbycoder and contributors
 
-This repository and everything in it that is not identified as third-party material, including
-the source code of the Waxseal application, its engine programs, libraries and developer tools,
-the license service and the website, together with its documentation, artwork and other files,
-is confidential and is the property of [Seller's legal name].
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-No license or other right is granted to use, copy, modify, merge, publish, distribute,
-sublicense or sell any part of it, in source or in compiled form, except:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-  - with the prior written permission of [Seller's legal name]; or
-  - in the case of the compiled Waxseal application, as permitted by the Waxseal End User
-    License Agreement (EULA.md) that accompanies it.
-
-Third-party components included in or used by this repository remain under their own licenses.
-They are listed, with their license texts, in THIRD_PARTY_NOTICES.md. Nothing in this notice
-limits the rights those licenses give.
-
-Contact: [contact email]
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

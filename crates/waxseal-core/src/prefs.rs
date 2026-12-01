@@ -1,16 +1,17 @@
 //! Preferences that are not confidential and are needed before the library is unlocked:
-//! appearance, models, devices, update checks, the trial clock and the license key. Stored as
-//! plain JSON in the app's config folder. Anything sensitive (vocabulary, your name, templates)
-//! lives in the encrypted library instead (`store::Library`).
+//! appearance, models, devices and update checks. Stored as plain JSON in the app's config
+//! folder. Anything sensitive (vocabulary, your name, templates) lives in the encrypted library
+//! instead (`store::Library`).
 
 use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::license::TrialClock;
-
 pub const PREFS_FILE: &str = "preferences.json";
+
+/// Leftover files from earlier beta versions that stored trial or license data.
+const LEGACY_FILES: &[&str] = &["license.key", "license.json", "license.txt", "trial.json"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -54,9 +55,6 @@ pub struct Prefs {
     pub lock_after_minutes: Option<u32>,
     /// Register the system-wide start/stop shortcut.
     pub global_shortcut: bool,
-    pub trial: Option<TrialClock>,
-    /// The activated license key; re-verified on every launch.
-    pub license_key: Option<String>,
 }
 
 impl Default for Prefs {
@@ -79,8 +77,6 @@ impl Default for Prefs {
             auto_notes: true,
             lock_after_minutes: Some(15),
             global_shortcut: false,
-            trial: None,
-            license_key: None,
         }
     }
 }
@@ -96,6 +92,30 @@ impl Prefs {
         let tmp = path.with_extension("tmp");
         fs::write(&tmp, serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?)?;
         fs::rename(tmp, path)
+    }
+
+    /// Quietly strips legacy trial and license fields from an existing `preferences.json` and
+    /// removes any leftover legacy license or trial files in `dir`. Returns `true` if anything
+    /// was cleaned up.
+    pub fn cleanup_legacy(dir: &Path) -> bool {
+        let mut cleaned = false;
+        let path = dir.join(PREFS_FILE);
+        if let Ok(bytes) = fs::read(&path)
+            && let Ok(val) = serde_json::from_slice::<serde_json::Value>(&bytes)
+            && val.as_object().is_some_and(|o| o.contains_key("trial") || o.contains_key("license_key"))
+        {
+            let prefs = serde_json::from_value::<Prefs>(val).unwrap_or_default();
+            if prefs.save(dir).is_ok() {
+                cleaned = true;
+            }
+        }
+        for name in LEGACY_FILES {
+            let p = dir.join(name);
+            if p.is_file() && fs::remove_file(&p).is_ok() {
+                cleaned = true;
+            }
+        }
+        cleaned
     }
 }
 
@@ -122,5 +142,35 @@ mod tests {
         let p = Prefs::load(dir.path());
         assert!(p.onboarded);
         assert!(p.check_updates);
+    }
+
+    #[test]
+    fn legacy_beta_trial_and_license_data_is_cleaned_up_on_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        // Day 15+ of an expired beta.1 trial plus a leftover license key and license file.
+        let legacy = serde_json::json!({
+            "version": 1,
+            "onboarded": true,
+            "appearance": "dark",
+            "language": "fr",
+            "trial": { "started_at": 1_700_000_000i64, "last_seen_at": 1_701_300_000i64 },
+            "license_key": "WAX1-leftover-beta-key"
+        });
+        fs::write(dir.path().join(PREFS_FILE), serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
+        fs::write(dir.path().join("license.key"), b"WAX1-leftover-beta-key").unwrap();
+
+        assert!(Prefs::cleanup_legacy(dir.path()));
+        assert!(!dir.path().join("license.key").exists());
+
+        let raw: serde_json::Value = serde_json::from_slice(&fs::read(dir.path().join(PREFS_FILE)).unwrap()).unwrap();
+        assert!(raw.get("trial").is_none());
+        assert!(raw.get("license_key").is_none());
+
+        let loaded = Prefs::load(dir.path());
+        assert!(loaded.onboarded);
+        assert_eq!(loaded.appearance, Appearance::Dark);
+        assert_eq!(loaded.language, "fr");
+        // Second run is a no-op.
+        assert!(!Prefs::cleanup_legacy(dir.path()));
     }
 }

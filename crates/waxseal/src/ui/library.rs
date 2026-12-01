@@ -5,7 +5,6 @@ use chrono::{Datelike, Local};
 use rune::{Cx, El, Tx, col, el, icon, row, text};
 use rune_kit::shell::{Sidebar, SidebarRow, SidebarSection, SplitView, Toolbar};
 use rune_kit::{Kit, TextInput};
-use waxseal_core::license::Entitlement;
 use waxseal_core::model::{Meeting, MeetingStatus};
 use waxseal_core::search::Field;
 use waxseal_core::transcript::fmt_duration;
@@ -40,7 +39,7 @@ fn meeting_row(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
         .selected(s.selected.as_deref() == Some(m.id.as_str()) && s.screen == Screen::Library)
         .on_select(move |s: &mut App, _tx: &mut Tx| actions::select(s, &id));
     if recording {
-        r = r.trailing(el().size(8.0, 8.0).radius(4.0).fill(ink.wax).a11y_hidden());
+        r = r.trailing(el().size(8.0, 8.0).radius(4.0).fill(ink.wax_ink).a11y_hidden());
     }
     r.build(k).key(format!("row-{}", m.id))
 }
@@ -64,12 +63,7 @@ fn sidebar(s: &App, k: &Kit, ink: &Ink) -> El {
         Some(r) => wax_button("record", &format!("Recording · {}", waxseal_core::transcript::fmt_ts(r.elapsed_ms)), Some(&STOP), ink, true, |s, _| {
             actions::stop_recording(s)
         }),
-        None => {
-            let can = s.entitlement.can_record();
-            wax_button("record", if can { "Record" } else { "Record (activate)" }, Some(if can { &RECORD } else { &LOCK }), ink, true, |s, _| {
-                actions::request_record(s, None)
-            })
-        }
+        None => wax_button("record", "Record", Some(&RECORD), ink, true, |s, _| actions::request_record(s, None)),
     }
     .w_full()
     .help(if recording.is_some() { "Stop recording (⌘R)" } else { "Start recording (⌘R)" });
@@ -167,6 +161,8 @@ fn sidebar(s: &App, k: &Kit, ink: &Ink) -> El {
     let footer = col()
         .w_full()
         .gap(2.0)
+        .pt(8.0)
+        .border_sides([1.0, 0.0, 0.0, 0.0], ink.rule)
         .child(
             SidebarRow::new("Import a recording…")
                 .icon(&IMPORT)
@@ -193,37 +189,8 @@ fn sidebar(s: &App, k: &Kit, ink: &Ink) -> El {
                 .on_select(|s: &mut App, _tx: &mut Tx| s.screen = Screen::Settings)
                 .build(k)
                 .key("nav-settings"),
-        )
-        .child(license_chip(s, ink));
+        );
     sb.footer(footer).build(k)
-}
-
-fn license_chip(s: &App, ink: &Ink) -> El {
-    let (label, tone) = match &s.entitlement {
-        Entitlement::Trial { days_left, .. } => (format!("Trial · {days_left} day{} left", if *days_left == 1 { "" } else { "s" }), ink.gilt),
-        Entitlement::TrialExpired { .. } => ("Trial ended — activate to record".to_owned(), ink.wax),
-        Entitlement::Licensed(_) => ("Licensed".to_owned(), ink.sage),
-    };
-    row()
-        .key("license-chip")
-        .role("button")
-        .label(format!("{label}. Open license settings"))
-        .focusable(true)
-        .w_full()
-        .mt(6.0)
-        .px(10.0)
-        .h(30.0)
-        .gap(8.0)
-        .center_y()
-        .radius(6.0)
-        .hover_fill(ink.paper3)
-        .cursor(rune::Cursor::Pointer)
-        .on_press_tx(|s: &mut App, tx: &mut Tx| {
-            s.screen = Screen::Settings;
-            tx.scroll_into_view("settings-license");
-        })
-        .child(el().size(7.0, 7.0).radius(3.5).fill(tone).a11y_hidden())
-        .child(text(label).font(theme::SMALL_MEDIUM).color(ink.ink2).truncate())
 }
 
 fn banner(key: &str, ink: &Ink, tone: rune::Color, ic: &'static rune::Icon, message: El, actions: Vec<El>) -> El {
@@ -253,7 +220,7 @@ fn banners(s: &App, ink: &Ink) -> Vec<El> {
         out.push(banner(
             "detected",
             ink,
-            ink.wax,
+            ink.wax_ink,
             &RECORD,
             text(format!("{} looks like it's in a call. Record it?", if app.starts_with("a ") { "Your browser".to_owned() } else { app.clone() }))
                 .font(theme::UI_MEDIUM)
@@ -285,32 +252,6 @@ fn banners(s: &App, ink: &Ink) -> Vec<El> {
                 }),
             ],
         ));
-    }
-    match &s.entitlement {
-        Entitlement::TrialExpired { .. } => out.push(banner(
-            "trial-ended",
-            ink,
-            ink.gilt,
-            &LOCK,
-            text("Your trial has ended. Your meetings are still here — open, search and export them any time. Recording needs a license.")
-                .font(theme::UI)
-                .color(ink.ink)
-                .wrap(),
-            vec![wax_button("trial-buy", "Buy — $79", None, ink, true, |_, tx| {
-                let _ = tx.open_url(actions::BUY_URL);
-            })],
-        )),
-        Entitlement::Trial { days_left, .. } if *days_left <= 3 => out.push(banner(
-            "trial-ending",
-            ink,
-            ink.gilt,
-            &INFO,
-            text(format!("{days_left} day{} left in your trial.", if *days_left == 1 { "" } else { "s" })).font(theme::UI).color(ink.ink).wrap(),
-            vec![quiet_button("trial-buy", "Buy Waxseal", None, ink, |_, tx| {
-                let _ = tx.open_url(actions::BUY_URL);
-            })],
-        )),
-        _ => {}
     }
     out
 }
@@ -354,7 +295,7 @@ fn empty_state(s: &App, ink: &Ink) -> El {
 }
 
 pub fn view(s: &App, cx: &mut Cx<App>, k: &Kit, ink: &Ink, layer: &mut Vec<El>) -> El {
-    let mut main = col().key("main").w_full().h_full().min_h(0.0).fill(ink.paper);
+    let mut main = col().key("main").w_full().h_full().min_h(0.0);
     let bs = banners(s, ink);
     if !bs.is_empty() {
         let mut b = col().w_full().gap(8.0).px(24.0).pt(14.0);
@@ -363,15 +304,16 @@ pub fn view(s: &App, cx: &mut Cx<App>, k: &Kit, ink: &Ink, layer: &mut Vec<El>) 
         }
         main = main.child(b);
     }
-    let (title, content) = match s.selected_meeting() {
-        Some(m) if !s.meetings.is_empty() => (m.title.clone(), super::meeting::view(s, m, cx, k, ink, layer)),
-        _ => (String::new(), empty_state(s, ink)),
+    let content = match s.selected_meeting() {
+        Some(m) if !s.meetings.is_empty() => super::meeting::view(s, m, cx, k, ink, layer),
+        _ => empty_state(s, ink),
     };
     main = main.child(col().w_full().grow(1.0).min_h(0.0).child(content));
-    let toolbar = Toolbar::new().title(title);
+    let toolbar = Toolbar::new();
     SplitView::new(main)
         .sidebar(&s.sidebar_pane, |s: &mut App| &mut s.sidebar_pane, sidebar(s, k, ink))
         .toolbar(toolbar)
+        .toolbar_in_panel()
         .titlebar_inset(cx.titlebar_inset())
         .flat_main(true)
         .sidebar_padding(14.0, 10.0)

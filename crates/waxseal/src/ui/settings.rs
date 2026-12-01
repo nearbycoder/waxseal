@@ -1,10 +1,10 @@
-//! Settings: recording, transcription, notes, privacy & security, license, updates, about.
+//! Settings: recording, transcription, notes, privacy & security, about & updates.
 
 use rune::{Cx, El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::shell::Page;
 use rune_kit::{Kit, ScrollBar, Switch, TextArea, TextInput};
 use waxseal_core::engines::{self, ModelKind, ModelSpec};
-use waxseal_core::license::Entitlement;
+use waxseal_core::prefs::Appearance;
 use waxseal_core::vault::Protection;
 
 use super::widgets::*;
@@ -84,7 +84,7 @@ fn model_list(s: &App, kind: ModelKind, ink: &Ink) -> El {
                 .gap(12.0)
                 .center_y()
                 .radius(6.0)
-                .border(1.0, if selected { ink.wax.alpha(0.5) } else { ink.rule })
+                .border(1.0, if selected { ink.wax_ink.alpha(0.55) } else { ink.rule })
                 .fill(if selected { ink.wax_tint } else { ink.paper })
                 .hover_fill(if selected { ink.wax_tint } else { ink.paper2 })
                 .cursor(rune::Cursor::Pointer)
@@ -173,12 +173,12 @@ fn chips<T: Clone + PartialEq + 'static>(key: &str, label: &str, options: &[(T, 
                 .px(10.0)
                 .center()
                 .radius(14.0)
-                .border(1.0, if selected { ink.wax } else { ink.rule })
+                .border(1.0, if selected { ink.wax_ink } else { ink.rule })
                 .fill(if selected { ink.wax_tint } else { ink.paper })
                 .hover_fill(ink.paper2)
                 .cursor(rune::Cursor::Pointer)
                 .on_press(move |s: &mut App| f(s, v2.clone()))
-                .child(text((*name).to_owned()).font(theme::SMALL_MEDIUM).color(if selected { ink.wax } else { ink.ink2 })),
+                .child(text((*name).to_owned()).font(theme::SMALL_MEDIUM).color(if selected { ink.wax_ink } else { ink.ink2 })),
         );
     }
     r
@@ -416,59 +416,63 @@ fn security(s: &App, k: &Kit, ink: &Ink) -> El {
     .child(muted("Waxseal has no account, collects no telemetry and sends nothing about you or your meetings anywhere.", ink))
 }
 
-fn license(s: &App, ink: &Ink) -> El {
-    let mut c = section("settings-license", "License", ink);
-    match &s.entitlement {
-        Entitlement::Licensed(l) => {
-            c = c.child(
-                card(ink)
-                    .key("license-card")
-                    .child(
-                        row()
-                            .gap(10.0)
-                            .center_y()
-                            .child(icon(&CHECK, 15.0).color(ink.sage))
-                            .child(text("Waxseal is activated").font(theme::UI_MEDIUM).color(ink.ink)),
-                    )
-                    .child(muted(format!("Licensed to {} · issued {} · all 1.x updates included.", l.holder(), l.issued().format("%-d %B %Y")), ink))
-                    .child(
-                        row()
-                            .gap(8.0)
-                            .child(quiet_button("license-copy", "Copy key (to move to another computer)", Some(&COPY), ink, |s, tx| {
-                                if let Some(l) = &s.license {
-                                    tx.copy_secret(&l.key, std::time::Duration::from_secs(120));
-                                    s.toast("License key copied. Activate it on the other computer, then deactivate here.", false);
-                                }
-                            }))
-                            .child(quiet_button("license-deactivate", "Deactivate this computer", None, ink, |s, _| s.confirm = Some(Confirm::Deactivate))),
-                    ),
-            );
-        }
-        e => {
-            c = c.child(
-                card(ink)
-                    .key("license-card")
-                    .child(text(actions::license_summary(e)).font(theme::UI_MEDIUM).color(ink.ink))
-                    .child(muted("One-time purchase: US$79 at launch (regular US$99). Unlocks recording forever on up to three of your computers, with all 1.x updates. Your meetings are always readable and exportable, trial or not.", ink))
-                    .child(
-                        row()
-                            .gap(8.0)
-                            .child(wax_button("license-buy", "Buy Waxseal", None, ink, true, |_, tx| {
-                                let _ = tx.open_url(actions::BUY_URL);
-                            }))
-                            .child(quiet_button("license-enter", "Enter license key", Some(&KEY), ink, |s, _| s.license_dialog = Some(LicenseDialog { key: rune::TextEdit::new(""), result: None, from_link: false }))),
-                    ),
-            );
-        }
-    }
-    if waxseal_core::license::dev_keys() {
-        c = c.child(muted("Development build: accepts development license keys only.", ink));
-    }
-    c
+fn appearance_section(s: &App, ink: &Ink) -> El {
+    let opts = [(Appearance::System, "System"), (Appearance::Light, "Light (Paper)"), (Appearance::Dark, "Dark (Lamplight)")];
+    section("settings-appearance", "Appearance", ink)
+        .child(col().gap(6.0).child(text("Theme").font(theme::UI_MEDIUM).color(ink.ink)).child(chips(
+            "appearance",
+            "Theme",
+            &opts,
+            &s.prefs.appearance,
+            ink,
+            |s, v| {
+                s.prefs.appearance = v;
+                s.save_prefs();
+            },
+        )))
+        .child(muted("Follows your operating system by default, or locks to warm Paper or dark Lamplight.", ink))
 }
 
-fn updates(s: &App, k: &Kit, ink: &Ink) -> El {
-    section("settings-updates", "Updates", ink)
+fn about(s: &App, k: &Kit, ink: &Ink) -> El {
+    section("settings-about", "About", ink)
+        .child(
+            card(ink)
+                .key("about-card")
+                .child(
+                    row().gap(12.0).center_y().child(seal(32.0, ink)).child(
+                        col()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(
+                                row()
+                                    .gap(8.0)
+                                    .center_y()
+                                    .child(text(format!("Waxseal {}", env!("CARGO_PKG_VERSION"))).font(theme::UI_MEDIUM).color(ink.ink))
+                                    .child(pill("MIT", ink.sage, ink.sage.alpha(0.14))),
+                            )
+                            .child(muted("Free and open source (MIT). Everything stays on this computer.", ink)),
+                    ),
+                )
+                .child(
+                    row()
+                        .gap(14.0)
+                        .flex_wrap()
+                        .child(link("about-source", "View source on GitHub", ink, |_, tx| {
+                            let _ = tx.open_url(actions::REPO_URL);
+                        }))
+                        .child(link("about-site", "Website", ink, |_, tx| {
+                            let _ = tx.open_url(actions::SITE_URL);
+                        }))
+                        .child(link("about-guide", "Recording-consent guide", ink, |s, _| s.screen = Screen::ConsentGuide))
+                        .child(link("about-privacy", "Privacy policy", ink, |_, tx| {
+                            let _ = tx.open_url(&format!("{}privacy/", actions::SITE_URL));
+                        }))
+                        .child(link("about-notices", "Third-party notices", ink, |_, tx| {
+                            let _ = tx.open_url(&format!("{}notices/", actions::SITE_URL));
+                        })),
+                ),
+        )
         .child(setting(
             k,
             ink,
@@ -492,26 +496,10 @@ fn updates(s: &App, k: &Kit, ink: &Ink) -> El {
                 }))
                 .child(muted(format!("You have Waxseal {}.", env!("CARGO_PKG_VERSION")), ink)),
         )
-}
-
-fn about(ink: &Ink) -> El {
-    section("settings-about", "About", ink)
-        .child(muted(format!("Waxseal {} · speech recognition by whisper.cpp with OpenAI Whisper models (MIT) · notes by llama.cpp with Qwen3 models (Apache-2.0) · built with Rune.", env!("CARGO_PKG_VERSION")), ink))
-        .child(
-            row()
-                .gap(16.0)
-                .flex_wrap()
-                .child(link("about-guide", "Recording-consent guide", ink, |s, _| s.screen = Screen::ConsentGuide))
-                .child(link("about-site", "Website", ink, |_, tx| {
-                    let _ = tx.open_url(actions::SITE_URL);
-                }))
-                .child(link("about-privacy", "Privacy policy", ink, |_, tx| {
-                    let _ = tx.open_url(&format!("{}privacy/", actions::SITE_URL));
-                }))
-                .child(link("about-notices", "Third-party notices", ink, |_, tx| {
-                    let _ = tx.open_url(&format!("{}notices/", actions::SITE_URL));
-                })),
-        )
+        .child(muted(
+            "Speech recognition by whisper.cpp with OpenAI Whisper models (MIT) · notes by llama.cpp with Qwen3 models (Apache-2.0) · built with Rune.",
+            ink,
+        ))
 }
 
 pub fn view(s: &App, cx: &mut Cx<App>, k: &Kit, ink: &Ink) -> El {
@@ -533,9 +521,8 @@ pub fn view(s: &App, cx: &mut Cx<App>, k: &Kit, ink: &Ink) -> El {
                     .child(transcription(s, k, ink))
                     .child(notes_section(s, k, ink))
                     .child(security(s, k, ink))
-                    .child(license(s, ink))
-                    .child(updates(s, k, ink))
-                    .child(about(ink)),
+                    .child(appearance_section(s, ink))
+                    .child(about(s, k, ink)),
             ),
         )
         .scroll_bar(k);

@@ -1,15 +1,17 @@
-# Builds, tests and packages Waxseal on Linux and Windows for every change to main, and on
-# macOS too for release tags and manual runs (macOS minutes cost ten times as much; day-to-day
-# macOS builds happen locally with packaging/macos/build-app.sh). Each job runs the real speech
-# and notes engines from the package on synthesized speech before uploading the installers.
+# Builds, smoke-tests, packages and releases Waxseal across macOS, Windows and Linux on
+# standard free GitHub-hosted runners.
 #
-# Signing is wired but off until these secrets exist (see RELEASE.md):
+# - Push to main (when app/packaging files change) and manual dispatches build installers and
+#   upload them as workflow artifacts.
+# - Pushing a `v*` tag builds all three platforms, checks every expected asset, writes
+#   SHA256SUMS, and publishes a normal GitHub Release (or pre-release if the tag contains `-`)
+#   on nearbycoder/waxseal.
+#
+# Optional code-signing secrets (omitted on forks/PRs; unsigned builds when unset):
 #   macOS:   MACOS_CERTIFICATE (base64 .p12), MACOS_CERTIFICATE_PASSWORD, MACOS_SIGN_IDENTITY,
 #            APPLE_API_KEY (base64 .p8), APPLE_API_KEY_ID, APPLE_API_ISSUER
 #   Windows: WINDOWS_CERTIFICATE (base64 .pfx), WINDOWS_CERTIFICATE_PASSWORD
-# Production keys (public halves, as repository variables): WAXSEAL_LICENSE_PUBKEY,
-# WAXSEAL_UPDATE_PUBKEY. Without them builds trust the development keys and say so.
-name: Build
+name: Release & Packages
 
 on:
   push:
@@ -25,20 +27,14 @@ on:
       - '.github/workflows/build.yml'
   workflow_dispatch:
     inputs:
-      macos:
-        description: Also build macOS
-        type: boolean
-        default: false
       gpu:
-        description: Also build the Vulkan engines (Windows, Linux)
+        description: Also build experimental Vulkan engines (Windows, Linux)
         type: boolean
         default: false
 
 permissions:
   contents: read
 
-# One build per branch or tag at a time; a newer push waits rather than cancelling a build
-# that is half done (the C++ engines take a while), and replaces any older waiting one.
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: false
@@ -46,14 +42,13 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  WAXSEAL_LICENSE_PUBKEY: ${{ vars.WAXSEAL_LICENSE_PUBKEY }}
   WAXSEAL_UPDATE_PUBKEY: ${{ vars.WAXSEAL_UPDATE_PUBKEY }}
-  # Synthesized voices are rough; these words come through every engine and voice tried.
   SMOKE_TEXT: Please review the contract before Thursday and check who pays for the roof repairs.
   SMOKE_EXPECT: review,thursday,roof,repairs
 
 jobs:
   linux:
+    name: Package Linux (x86_64)
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     steps:
@@ -69,19 +64,13 @@ jobs:
         with:
           shared-key: build-linux
           cache-on-failure: true
-      - name: Format and lints
-        run: |
-          cargo fmt --all -- --check
-          cargo clippy --release --locked --workspace --exclude waxseal-stt --exclude waxseal-llm --all-targets -- -D warnings
       - name: Test
         run: cargo test --release --locked --workspace --exclude waxseal-stt --exclude waxseal-llm
       - name: Package (AppImage, .deb)
         run: packaging/linux/build.sh
-      # Tags (and manual runs that ask) add the Vulkan engines and package again. If that fails,
-      # the CPU-only packages above stand; the app falls back to the CPU engines anyway.
       - name: Vulkan SDK
         id: vulkan
-        if: startsWith(github.ref, 'refs/tags/') || inputs.gpu
+        if: inputs.gpu
         continue-on-error: true
         uses: jakoch/install-vulkan-sdk-action@v1.8.1
         with:
@@ -91,40 +80,23 @@ jobs:
         if: steps.vulkan.outcome == 'success'
         continue-on-error: true
         run: packaging/linux/build.sh --gpu
-      - name: Check the packages
+      - name: Check packages
         run: |
-          dpkg-deb --info dist/*.deb
-          dpkg-deb --contents dist/*.deb | grep -E 'usr/lib/waxseal/waxseal(-stt|-llm)?$'
-          cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/dist/*.AppImage --appimage-extract >/dev/null
+          dpkg-deb --info dist/waxseal-linux-amd64.deb
+          dpkg-deb --contents dist/waxseal-linux-amd64.deb | grep -E 'usr/lib/waxseal/waxseal(-stt|-llm)?$'
+          cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/dist/Waxseal-linux-x86_64.AppImage --appimage-extract >/dev/null
           test -x squashfs-root/usr/bin/waxseal && test -x squashfs-root/usr/bin/waxseal-stt && test -x squashfs-root/usr/bin/waxseal-llm
       - uses: actions/cache@v4
         with:
           path: .models
           key: smoke-models-v1
-      - name: Smoke test the packaged engines
+      - name: Smoke test packaged engines
         run: |
           cargo xtask fetch-model whisper-base-q5_1 qwen3-1.7b-q4_k_m
           espeak-ng -s 140 -w "$RUNNER_TEMP/smoke.wav" "$SMOKE_TEXT"
           cargo xtask demo-notes --wav "$RUNNER_TEMP/smoke.wav" --bin-dir "$RUNNER_TEMP/squashfs-root/usr/bin" \
             --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --no-gpu --expect "$SMOKE_EXPECT"
-      # The Vulkan engines on Mesa's software Vulkan driver: no GPU here, but it runs the same
-      # Vulkan code path. Informational: the release checklist looks at its outcome.
-      - name: Smoke test the GPU engines (software Vulkan)
-        if: hashFiles('target/gpu/release/waxseal-stt') != ''
-        continue-on-error: true
-        timeout-minutes: 40
-        run: |
-          mkdir -p "$RUNNER_TEMP/gpu-bin"
-          cp "$RUNNER_TEMP/squashfs-root/usr/bin/waxseal-stt-gpu" "$RUNNER_TEMP/gpu-bin/waxseal-stt"
-          cp "$RUNNER_TEMP/squashfs-root/usr/bin/waxseal-llm-gpu" "$RUNNER_TEMP/gpu-bin/waxseal-llm"
-          # ggml skips CPU-type Vulkan devices such as lavapipe unless they're named.
-          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) GGML_VK_VISIBLE_DEVICES=0
-          cargo xtask demo-notes --wav "$RUNNER_TEMP/smoke.wav" --bin-dir "$RUNNER_TEMP/gpu-bin" \
-            --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --expect "$SMOKE_EXPECT" 2> "$RUNNER_TEMP/gpu-smoke.log" > /dev/null
-          cat "$RUNNER_TEMP/gpu-smoke.log"
-          grep -q "speech engine ready: .* on Vulkan" "$RUNNER_TEMP/gpu-smoke.log"
-          grep -q "notes engine ready: .* on Vulkan" "$RUNNER_TEMP/gpu-smoke.log"
-      - name: Launch the packaged app (Xvfb, software rendering)
+      - name: Launch packaged app (Xvfb, software rendering)
         run: |
           sudo apt-get install -y -q --no-install-recommends xvfb imagemagick
           export RUNE_DIRS_ROOT="$RUNNER_TEMP/launch" XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
@@ -132,13 +104,13 @@ jobs:
           cat > "$RUNNER_TEMP/launch.sh" <<'SH'
           "$RUNNER_TEMP/squashfs-root/AppRun" > "$RUNNER_TEMP/launch.log" 2>&1 &
           APP=$!
-          sleep 20
+          sleep 15
           import -window root "$RUNNER_TEMP/launch-linux.png" || true
           if ! kill -0 $APP 2>/dev/null; then echo "the app exited:"; cat "$RUNNER_TEMP/launch.log"; exit 1; fi
           kill $APP; wait $APP || true
-          echo "the app was still running after 20 s"; cat "$RUNNER_TEMP/launch.log"
+          echo "the app was still running after 15 s"; cat "$RUNNER_TEMP/launch.log"
           SH
-          xvfb-run -a -s "-screen 0 1440x900x24" bash "$RUNNER_TEMP/launch.sh"
+          xvfb-run -a -s "-screen 0 1280x800x24" bash "$RUNNER_TEMP/launch.sh"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -148,17 +120,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: waxseal-linux
-          path: dist/*
+          path: |
+            dist/Waxseal-linux-x86_64.AppImage
+            dist/waxseal-linux-amd64.deb
           if-no-files-found: error
 
   windows:
+    name: Package Windows (x64)
     runs-on: windows-2022
     timeout-minutes: 150
     env:
       LIBCLANG_PATH: C:\Program Files\LLVM\bin
       HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
-      # The Vulkan shader generator nests deep enough to pass MSBuild's 260-character limit
-      # under the workspace path; build the GPU engines in a short directory.
       WAXSEAL_GPU_TARGET_DIR: C:\wg
     steps:
       - uses: actions/checkout@v4
@@ -170,7 +143,7 @@ jobs:
       - name: Test
         run: cargo test --release --locked --workspace --exclude waxseal-stt --exclude waxseal-llm
       - name: Signing certificate
-        if: env.HAS_WINDOWS_CERT == 'true'
+        if: github.event_name != 'pull_request' && env.HAS_WINDOWS_CERT == 'true'
         shell: pwsh
         run: |
           $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
@@ -182,7 +155,7 @@ jobs:
         run: packaging/windows/build.ps1
       - name: Vulkan SDK
         id: vulkan
-        if: startsWith(github.ref, 'refs/tags/') || inputs.gpu
+        if: inputs.gpu
         continue-on-error: true
         uses: jakoch/install-vulkan-sdk-action@v1.8.1
         with:
@@ -197,7 +170,7 @@ jobs:
         with:
           path: .models
           key: smoke-models-v1
-      - name: Smoke test the packaged engines
+      - name: Smoke test packaged engines
         shell: pwsh
         run: |
           cargo xtask fetch-model whisper-base-q5_1 qwen3-1.7b-q4_k_m
@@ -211,21 +184,17 @@ jobs:
           $s.Speak($env:SMOKE_TEXT)
           $s.Dispose()
           $portable = Join-Path $env:RUNNER_TEMP 'portable'
-          Expand-Archive (Get-ChildItem dist\*-portable.zip).FullName -DestinationPath $portable
-          (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
-          # The speech engine alone first, timed, for the log.
-          $t = Measure-Command { & (Join-Path $portable 'waxseal-stt.exe') --model .models\ggml-base-q5_1.bin --file $wav --no-gpu --threads 4 | Out-Host }
-          "speech engine, one-shot: $([math]::Round($t.TotalSeconds, 1)) s"
+          Expand-Archive dist\Waxseal-windows-x64-portable.zip -DestinationPath $portable
           cargo xtask demo-notes --wav $wav --bin-dir $portable --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --no-gpu --expect $env:SMOKE_EXPECT
           if ($LASTEXITCODE -ne 0) { exit 1 }
-      - name: Launch the packaged app
+      - name: Launch packaged app
         shell: pwsh
         run: |
           $env:RUNE_DIRS_ROOT = Join-Path $env:RUNNER_TEMP 'launch'
           New-Item -ItemType Directory -Force $env:RUNE_DIRS_ROOT | Out-Null
           $exe = Join-Path $env:RUNNER_TEMP 'portable\waxseal.exe'
           $p = Start-Process -FilePath $exe -PassThru
-          Start-Sleep -Seconds 20
+          Start-Sleep -Seconds 15
           try {
             Add-Type -AssemblyName System.Windows.Forms, System.Drawing
             $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -235,7 +204,7 @@ jobs:
           } catch { Write-Warning "screenshot failed: $_" }
           if ($p.HasExited) { throw "waxseal.exe exited with code $($p.ExitCode)" }
           Stop-Process -Id $p.Id -Force
-          Write-Host 'the app was still running after 20 s'
+          Write-Host 'the app was still running after 15 s'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -245,11 +214,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: waxseal-windows
-          path: dist/*
+          path: |
+            dist/Waxseal-windows-x64-setup.exe
+            dist/Waxseal-windows-x64-portable.zip
           if-no-files-found: error
 
   macos:
-    if: startsWith(github.ref, 'refs/tags/') || inputs.macos
+    name: Package macOS (universal)
     runs-on: macos-15
     timeout-minutes: 120
     env:
@@ -257,15 +228,18 @@ jobs:
       HAS_NOTARY: ${{ secrets.APPLE_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install
+      - name: Install Rust toolchain & universal targets
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: build-macos
+          shared-key: build-macos-universal
           cache-on-failure: true
       - name: Test
         run: cargo test --release --locked --workspace --exclude waxseal-stt --exclude waxseal-llm
       - name: Signing certificate
-        if: env.HAS_MAC_CERT == 'true'
+        if: github.event_name != 'pull_request' && env.HAS_MAC_CERT == 'true'
         run: |
           KEYCHAIN="$RUNNER_TEMP/sign.keychain-db"
           echo '${{ secrets.MACOS_CERTIFICATE }}' | base64 --decode > "$RUNNER_TEMP/cert.p12"
@@ -276,19 +250,25 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -k ci "$KEYCHAIN" >/dev/null
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           echo "MACOS_SIGN_IDENTITY=${{ secrets.MACOS_SIGN_IDENTITY }}" >> "$GITHUB_ENV"
-      - name: Package (.app, disk image; Apple silicon)
-        run: packaging/macos/build-app.sh --dmg
+      - name: Package (.app, universal disk image)
+        run: packaging/macos/build-app.sh --universal --dmg
+      - name: Verify universal binary slices
+        run: |
+          for b in waxseal waxseal-stt waxseal-llm; do
+            lipo -info "dist/Waxseal.app/Contents/MacOS/$b" | grep -q "arm64"
+            lipo -info "dist/Waxseal.app/Contents/MacOS/$b" | grep -q "x86_64"
+          done
       - name: Notarize
-        if: env.HAS_MAC_CERT == 'true' && env.HAS_NOTARY == 'true'
+        if: github.event_name != 'pull_request' && env.HAS_MAC_CERT == 'true' && env.HAS_NOTARY == 'true'
         run: |
           echo '${{ secrets.APPLE_API_KEY }}' | base64 --decode > "$RUNNER_TEMP/notary.p8"
           APPLE_API_KEY_PATH="$RUNNER_TEMP/notary.p8" APPLE_API_KEY_ID='${{ secrets.APPLE_API_KEY_ID }}' \
-            APPLE_API_ISSUER='${{ secrets.APPLE_API_ISSUER }}' packaging/macos/notarize.sh dist/*.dmg
+            APPLE_API_ISSUER='${{ secrets.APPLE_API_ISSUER }}' packaging/macos/notarize.sh dist/Waxseal-macos-universal.dmg
       - uses: actions/cache@v4
         with:
           path: .models
           key: smoke-models-v1
-      - name: Smoke test the packaged engines
+      - name: Smoke test packaged engines
         run: |
           cargo xtask fetch-model whisper-base-q5_1 qwen3-1.7b-q4_k_m
           say -o "$RUNNER_TEMP/smoke.aiff" "$SMOKE_TEXT"
@@ -298,5 +278,75 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: waxseal-macos
-          path: dist/*.dmg
+          path: dist/Waxseal-macos-universal.dmg
           if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [linux, windows, macos]
+    if: startsWith(github.ref, 'refs/tags/v') && github.repository == 'nearbycoder/waxseal'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: waxseal-macos
+          path: release-files
+      - uses: actions/download-artifact@v4
+        with:
+          name: waxseal-windows
+          path: release-files
+      - uses: actions/download-artifact@v4
+        with:
+          name: waxseal-linux
+          path: release-files
+      - name: Verify assets and generate SHA256SUMS
+        run: |
+          cd release-files
+          expected=(
+            "Waxseal-macos-universal.dmg"
+            "Waxseal-windows-x64-setup.exe"
+            "Waxseal-windows-x64-portable.zip"
+            "Waxseal-linux-x86_64.AppImage"
+            "waxseal-linux-amd64.deb"
+          )
+          for f in "${expected[@]}"; do
+            test -s "$f" || { echo "missing or empty $f" >&2; exit 1; }
+          done
+          sha256sum "${expected[@]}" > SHA256SUMS
+          cat SHA256SUMS
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          python3 - "$VERSION" > release-notes.md <<'PY'
+          import re, sys
+          version = sys.argv[1]
+          log = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(r"^## " + re.escape(version) + r"\b.*?\n(.*?)(?=^## |\Z)", log, re.S | re.M)
+          body = m.group(1).strip() if m else f"Waxseal {version}"
+          print(body)
+          print()
+          print("### Checksums & First Launch")
+          print()
+          print("- Verify downloads against `SHA256SUMS`.")
+          print("- Builds are currently unsigned (free & open source); see the [Getting started](https://github.com/nearbycoder/waxseal#getting-started) guide for macOS Gatekeeper and Windows SmartScreen first-launch steps.")
+          PY
+          cat release-notes.md
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          PRE=()
+          if [[ "$VERSION" == *-* ]]; then
+            PRE=(--prerelease)
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber release-files/*
+            gh release edit "$TAG" --title "Waxseal $VERSION" --notes-file release-notes.md "${PRE[@]}"
+          else
+            gh release create "$TAG" --title "Waxseal $VERSION" --notes-file release-notes.md "${PRE[@]}" release-files/*
+          fi

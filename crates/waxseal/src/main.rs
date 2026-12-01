@@ -21,7 +21,6 @@ use std::sync::Arc;
 use chrono::Utc;
 use rune::{AppSpec, Chrome, Key, KeyEvent, Latest, TextEdit, Tx, Waker};
 use waxseal_core::engines::Hardware;
-use waxseal_core::license::{self, Entitlement, TrialClock};
 use waxseal_core::prefs::{Appearance, Prefs};
 use waxseal_core::search::Index;
 use waxseal_core::store::Library;
@@ -65,11 +64,6 @@ impl App {
             stt_model: ModelState::Missing,
             llm_model: ModelState::Missing,
             backends: HashMap::new(),
-            entitlement: Entitlement::compute(&TrialClock::start(now), None, now),
-            trial: TrialClock::start(now),
-            license: None,
-            license_dialog: None,
-            license_public_key: license::embedded_public_key(),
             toast: None,
             confirm: None,
             update: None,
@@ -91,25 +85,12 @@ impl App {
             export_menu: false,
             regenerate_open: false,
             idle_since: 0.0,
-            sidebar_pane: rune_kit::shell::PaneState::new(288.0).range(220.0, 420.0),
+            sidebar_pane: rune_kit::shell::PaneState::new(280.0).range(220.0, 420.0),
             devices: Vec::new(),
             frozen_now: false,
             watch: services::watch::Watch::default(),
             tray_recording: false,
         }
-    }
-
-    /// Restores the trial clock and license (verified offline) from preferences. The keychain's
-    /// copy of the trial clock is merged in later by the backend: keychain calls can block on a
-    /// system prompt, so they never run on the UI thread.
-    fn load_entitlement(&mut self) {
-        let now = Utc::now();
-        let mut trial = self.prefs.trial.unwrap_or_else(|| TrialClock::start(now));
-        trial.observe(now);
-        self.trial = trial;
-        self.prefs.trial = Some(trial);
-        self.license = self.prefs.license_key.as_deref().and_then(|k| license::verify(k, &self.license_public_key).ok());
-        self.refresh_entitlement();
     }
 }
 
@@ -140,13 +121,6 @@ fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     }
     if let Some(hits) = s.search_results.take() {
         s.hits = hits;
-        changed = true;
-    }
-    // Trial countdown crosses midnight without input.
-    let before = s.entitlement.clone();
-    s.trial.observe(s.now);
-    s.refresh_entitlement();
-    if s.entitlement != before {
         changed = true;
     }
     // Idle lock for passcode libraries.
@@ -225,19 +199,16 @@ fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-fn on_url(s: &mut App, url: &str, _tx: &mut Tx) {
-    actions::open_url(s, url);
-}
-
 fn init_default() -> App {
     let mut s = App::fresh(Prefs::default(), Hardware { ram_bytes: 16 << 30, cores: 8, apple_silicon: true });
     scenes::fixture(&mut s);
     s
 }
 
-/// The window's size, and the smallest it can be.
-const SIZE: (f32, f32) = (1180.0, 780.0);
-const MIN_SIZE: (f32, f32) = (880.0, 600.0);
+/// The window's default size (fits comfortably within 1024×768 displays including OS chrome),
+/// and the smallest it can be resized to.
+const SIZE: (f32, f32) = (980.0, 680.0);
+const MIN_SIZE: (f32, f32) = (860.0, 580.0);
 
 const CHROME: Chrome = Chrome { full_size_content: true, traffic_lights: Some((18.0, 18.0)), drag_regions: true };
 
@@ -256,18 +227,18 @@ fn spec() -> AppSpec<App> {
 }
 
 fn main() {
-    rune::url_schemes(["waxseal"]);
     let headless = headless_args();
     if !headless && !rune::single_instance(APP_ID) {
         return;
     }
     rune::prewarm_gpu();
-    let mut app = rune::App::new(spec()).on_open_url(on_url).chrome(CHROME);
+    let mut app = rune::App::new(spec()).chrome(CHROME);
     if headless {
         app.run();
         return;
     }
     let dirs = Dirs::resolve();
+    Prefs::cleanup_legacy(&dirs.config);
     let prefs = Prefs::load(&dirs.config);
     let hw = Hardware::detect();
     let appearance = prefs.appearance;
@@ -295,7 +266,6 @@ fn main() {
             let mut s = App::fresh(prefs.clone(), hw);
             s.handle = Some(h2.clone());
             s.watch = w2.clone();
-            s.load_entitlement();
             let backend = Backend::start(h2.clone(), s.prefs.clone(), hw, dirs.clone());
             backend.save_prefs(s.prefs.clone());
             // The backend checks for updates itself: soon after launch, then daily (if enabled).
@@ -318,8 +288,6 @@ fn main() {
         });
     }
     let _tray = tray::install(handle.clone());
-    #[cfg(target_os = "windows")]
-    claim_url_scheme(handle.clone());
     #[cfg(feature = "autopilot")]
     if let Ok(plan) = std::env::var("WAXSEAL_AUTOPILOT") {
         // Float the test window so it keeps drawing (and can be captured) behind other apps.
@@ -327,43 +295,6 @@ fn main() {
         autopilot::start(handle.clone(), plan);
     }
     app.run();
-}
-
-/// The installer registers `waxseal://` for activation links; the portable build claims it
-/// itself the first time it runs where nothing handles it yet (never taking it from another
-/// install).
-#[cfg(target_os = "windows")]
-fn claim_url_scheme(handle: rune::AppHandle<App>) {
-    if windows_registry::CURRENT_USER.open(r"Software\Classes\waxseal").is_ok() {
-        return;
-    }
-    std::thread::spawn(move || {
-        if let Err(e) = block_on(handle.register_url_scheme("waxseal")) {
-            eprintln!("waxseal: couldn't register waxseal:// links: {e:?}");
-        }
-    });
-}
-
-/// Runs a future to completion on this thread.
-#[cfg(target_os = "windows")]
-fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    use std::sync::Arc;
-    use std::task::{Context, Poll, Wake, Waker};
-    struct Unpark(std::thread::Thread);
-    impl Wake for Unpark {
-        fn wake(self: Arc<Self>) {
-            self.0.unpark();
-        }
-    }
-    let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
-    let mut cx = Context::from_waker(&waker);
-    let mut f = std::pin::pin!(f);
-    loop {
-        match f.as_mut().poll(&mut cx) {
-            Poll::Ready(v) => return v,
-            Poll::Pending => std::thread::park(),
-        }
-    }
 }
 
 fn app_prefers_shortcut() -> bool {

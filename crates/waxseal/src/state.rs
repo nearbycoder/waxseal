@@ -10,7 +10,6 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use rune::{AppHandle, Live, TextEdit, Tx};
 use waxseal_core::engines::{Hardware, ModelKind};
-use waxseal_core::license::{Entitlement, License, TrialClock};
 use waxseal_core::model::{AudioState, Meeting, Notes, Segment, Template};
 use waxseal_core::prefs::Prefs;
 use waxseal_core::search::{Hit, Index};
@@ -138,18 +137,10 @@ pub enum Job {
     Importing { fraction: f32 },
 }
 
-#[derive(Clone, Debug)]
-pub struct LicenseDialog {
-    pub key: TextEdit,
-    pub result: Option<Result<License, String>>,
-    pub from_link: bool,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum Confirm {
     DeleteMeeting(String),
     DeleteAudio(String),
-    Deactivate,
     RemovePasscode,
     /// ⌘Q or the Dock's Quit while recording.
     QuitWhileRecording,
@@ -314,8 +305,6 @@ pub enum Event {
     LibraryStats {
         bytes: u64,
     },
-    /// The trial clock after merging the keychain's copy.
-    Trial(TrialClock),
 }
 
 pub struct App {
@@ -344,14 +333,6 @@ pub struct App {
     pub stt_model: ModelState,
     pub llm_model: ModelState,
     pub backends: HashMap<&'static str, String>,
-
-    pub entitlement: Entitlement,
-    pub trial: TrialClock,
-    pub license: Option<License>,
-    pub license_dialog: Option<LicenseDialog>,
-    /// The public key license keys are verified against: this build's embedded key (the UI
-    /// tests trust the public test key instead).
-    pub license_public_key: [u8; 32],
 
     pub toast: Option<Toast>,
     pub confirm: Option<Confirm>,
@@ -419,10 +400,6 @@ impl App {
 
     pub fn toast(&mut self, text: impl Into<String>, error: bool) {
         self.toast = Some(Toast { text: text.into(), error, until: self.clock + if error { 6.0 } else { 3.5 } });
-    }
-
-    pub fn refresh_entitlement(&mut self) {
-        self.entitlement = Entitlement::compute(&self.trial, self.license.as_ref(), self.now);
     }
 
     /// Saves a meeting in the background and re-indexes it for search.

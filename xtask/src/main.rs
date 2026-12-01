@@ -1,12 +1,12 @@
 //! Developer tasks. `cargo xtask <command>`:
 //!
-//! - `keygen <license|update> [--out-dir .dev-keys] [--pub-out <file>]` — new Ed25519 keypair.
-//!   The private seed goes to `<out-dir>/<name>-signing.seed` (never commit it); the public key
-//!   is printed and optionally written to `--pub-out`.
-//! - `mint-license --key <seed file> --email <email> [--name <name>] [--lid <id>] [--iat <unix>]`
-//!   — prints a license key (for tests and local end-to-end runs).
+//! - `keygen [update] [--out-dir .dev-keys] [--pub-out <file>]` — new Ed25519 update-signing
+//!   keypair. The private seed goes to `<out-dir>/update-signing.seed` (never commit it); the
+//!   public key is printed and optionally written to `--pub-out`.
 //! - `sign-manifest --key <seed file> <manifest.json>` — adds/replaces `"signature"` in an
 //!   update manifest (see `waxseal_core::update`).
+//! - `verify-manifest <manifest.json> [--files <dir>]` — checks an update manifest signature
+//!   against the embedded update key.
 //! - `sha256 <file>...` — prints `<hex>  <name>` lines.
 //! - `icons` — rasterises `assets/brand/*.svg` into packaging icons (see `icons.rs`).
 //! - `notices [--out <file>] [--check]` — regenerates `THIRD_PARTY_NOTICES.md` from Cargo.lock,
@@ -23,18 +23,16 @@ use sha2::{Digest, Sha256};
 
 mod icons;
 mod notices;
-
-const LICENSE_CONTEXT: &[u8] = b"waxseal-license-v1\n";
+mod screenshots;
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = args.first() else {
-        bail!("usage: cargo xtask <keygen|mint-license|sign-manifest|sha256|icons|notices> ...");
+        bail!("usage: cargo xtask <keygen|sign-manifest|verify-manifest|pubkey|sha256|icons|notices|screenshots|fetch-model|demo-notes> ...");
     };
     let rest = &args[1..];
     match cmd.as_str() {
         "keygen" => keygen(rest),
-        "mint-license" => mint_license(rest),
         "verify-manifest" => verify_manifest(rest),
         "sign-manifest" => sign_manifest(rest),
         "sha256" => sha256(rest),
@@ -45,6 +43,7 @@ fn main() -> Result<()> {
         }
         "icons" => icons::run(&workspace_root()),
         "notices" => notices::run(&workspace_root(), rest),
+        "screenshots" => screenshots::run(&workspace_root(), rest),
         "fetch-model" => fetch_model(rest),
         "demo-notes" => demo_notes(rest),
         other => bail!("unknown command {other}"),
@@ -84,9 +83,9 @@ fn read_seed(path: &str) -> Result<SigningKey> {
 }
 
 fn keygen(args: &[String]) -> Result<()> {
-    let name = positional(args).first().copied().unwrap_or("license");
-    if !matches!(name, "license" | "update") {
-        bail!("keygen name must be `license` or `update`");
+    let name = positional(args).first().copied().unwrap_or("update");
+    if name != "update" {
+        bail!("only `update` signing keys are supported");
     }
     let out_dir = PathBuf::from(flag(args, "--out-dir").unwrap_or(".dev-keys"));
     fs::create_dir_all(&out_dir)?;
@@ -120,42 +119,6 @@ fn write_private(path: &Path, text: &str) -> Result<()> {
 #[cfg(not(unix))]
 fn write_private(path: &Path, text: &str) -> Result<()> {
     fs::write(path, format!("{text}\n"))?;
-    Ok(())
-}
-
-const CROCKFORD: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-
-fn license_id() -> Result<String> {
-    let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).map_err(|e| anyhow::anyhow!("getrandom: {e}"))?;
-    Ok(format!("lic_{}", bytes.iter().map(|b| CROCKFORD[(*b & 31) as usize] as char).collect::<String>()))
-}
-
-fn mint_license(args: &[String]) -> Result<()> {
-    let key = read_seed(flag(args, "--key").context("--key <seed file> is required")?)?;
-    let email = flag(args, "--email").context("--email is required")?.trim().to_lowercase();
-    let name = flag(args, "--name").unwrap_or("");
-    let lid = match flag(args, "--lid") {
-        Some(l) => l.to_owned(),
-        None => license_id()?,
-    };
-    let iat: u64 = match flag(args, "--iat") {
-        Some(t) => t.parse()?,
-        None => std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs(),
-    };
-    // Field order is part of the format (docs/spec/license-and-payments.md).
-    let payload = format!(
-        "{{\"v\":1,\"lid\":{},\"prd\":\"waxseal\",\"maj\":1,\"em\":{},\"nm\":{},\"iat\":{iat},\"ed\":\"standard\"}}",
-        serde_json::to_string(&lid)?,
-        serde_json::to_string(&email)?,
-        serde_json::to_string(name)?,
-    );
-    let mut msg = LICENSE_CONTEXT.to_vec();
-    msg.extend_from_slice(payload.as_bytes());
-    let sig = key.sign(&msg);
-    let mut blob = payload.into_bytes();
-    blob.extend_from_slice(&sig.to_bytes());
-    println!("WAX1-{}", B64.encode(blob));
     Ok(())
 }
 

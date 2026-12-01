@@ -81,12 +81,7 @@ impl Hub {
 
     pub fn run(mut self, rx: Receiver<Cmd>) {
         self.report_models();
-        // The keychain's copy of the trial clock (deleting preferences doesn't restart a trial).
-        let merged = waxseal_core::license::TrialClock::merge(self.prefs.trial, super::keystore::read_trial());
-        if let Some(t) = merged {
-            super::keystore::write_trial(&t);
-            self.emit(Event::Trial(t));
-        }
+        super::keystore::remove_legacy_trial();
         // The window asks for the first update check at launch; after that, once a day for as
         // long as the app keeps running (in the menu bar for days, say).
         let mut last_auto_check: Option<std::time::Instant> = None;
@@ -287,9 +282,6 @@ impl Hub {
                 }
                 self.prefs = *p;
                 let _ = self.prefs.save(&self.dirs.config);
-                if let Some(t) = &self.prefs.trial {
-                    super::keystore::write_trial(t);
-                }
                 self.engines.set_model(chosen(&self.prefs, &self.hw, ModelKind::Speech));
                 self.engines.set_model(chosen(&self.prefs, &self.hw, ModelKind::Notes));
                 self.report_models();

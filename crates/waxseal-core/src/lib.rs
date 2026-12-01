@@ -7,7 +7,6 @@ pub mod engines;
 pub mod export;
 pub mod gbnf;
 pub mod ipc;
-pub mod license;
 pub mod model;
 pub mod notes;
 pub mod prefs;

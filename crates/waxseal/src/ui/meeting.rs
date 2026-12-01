@@ -15,7 +15,7 @@ use crate::theme::{self, Ink};
 
 fn speaker_color(m: &Meeting, speaker: &str, ink: &Ink) -> rune::Color {
     match m.speakers.iter().find(|s| s.id == speaker).map(|s| s.channel) {
-        Some(Channel::Me) => ink.wax,
+        Some(Channel::Me) => ink.wax_ink,
         Some(Channel::Them) => ink.them,
         _ => ink.gilt,
     }
@@ -140,13 +140,13 @@ fn export_menu(s: &App, ink: &Ink, k: &Kit, layer: &mut Vec<El>) {
         .role("menu")
         .label("Export")
         .focus_group()
-        .w(250.0)
+        .w(284.0)
         .padding(6.0)
         .gap(1.0)
         .radius(8.0)
-        .fill(ink.paper)
+        .fill(if ink.dark { ink.paper2 } else { ink.paper })
         .border(1.0, ink.rule)
-        .shadow(8.0, 24.0, rune::Color::BLACK.alpha(0.18))
+        .shadow(8.0, 24.0, rune::Color::BLACK.alpha(if ink.dark { 0.42 } else { 0.18 }))
         .anchored("export", rune::Side::Bottom, rune::Align::End, 6.0)
         .modal(true, |s: &mut App| s.export_menu = false)
         .child(section_label("Save as", ink).px(12.0).py(4.0))
@@ -160,6 +160,7 @@ fn export_menu(s: &App, ink: &Ink, k: &Kit, layer: &mut Vec<El>) {
         .child(item("export-md", "Markdown — notes and transcript", |s, tx| {
             actions::export(s, ExportFormat::Markdown, Include { notes: true, transcript: true }, tx)
         }))
+        .child(el().w_full().h(1.0).fill(ink.rule).my(4.0))
         .child(section_label("Copy", ink).px(12.0).py(4.0))
         .child(item("copy-notes", "Copy notes", |s, tx| actions::copy(s, Include { notes: true, transcript: false }, tx)))
         .child(item("copy-transcript", "Copy transcript", |s, tx| actions::copy(s, Include { notes: false, transcript: true }, tx)));
@@ -218,7 +219,7 @@ fn notes_tab(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
         Some(md) => {
             let header = s.template(&m.template_id).header_note;
             if !header.is_empty() {
-                c = c.child(text(header.to_uppercase()).font(theme::LABEL).color(ink.wax).key("header-note"));
+                c = c.child(text(header.to_uppercase()).font(theme::LABEL).color(ink.wax_ink).key("header-note"));
             }
             let md_el = |md: &str, key: &str| Markdown::new(md).selectable(true).tasks_read_only().style(theme::markdown(k, ink)).build(k).key(key);
             match &m.notes {
@@ -347,7 +348,7 @@ fn transcript_tab(s: &App, m: &Meeting, ink: &Ink) -> El {
         let can_play = m.has_audio();
         let stamp = text(fmt_ts(start))
             .font(theme::MONO)
-            .color(if current { ink.wax } else { ink.ink3 })
+            .color(if current { ink.wax_ink } else { ink.ink3 })
             .key(format!("ts-{start}"))
             .role(if can_play { "button" } else { "text" })
             .label(format!("Play from {}", fmt_ts(start)))
@@ -501,24 +502,22 @@ fn recording_view(_s: &App, m: &Meeting, r: &Recording, ink: &Ink) -> El {
         }
     };
     let me_label = m.speaker_for_channel(Channel::Me).or_else(|| m.speaker_for_channel(Channel::Room)).map(|s| s.label.clone()).unwrap_or_else(|| "Me".into());
-    let meters = col()
-        .gap(10.0)
-        .child(col().gap(4.0).child(text(source_line(&format!("{me_label} (microphone)"), &r.mic)).font(theme::SMALL).color(ink.ink2).truncate()).child(meter(
-            "meter-mic",
-            &r.mic_level,
-            ink.wax,
+    let mic_block = col()
+        .gap(5.0)
+        .min_w(0.0)
+        .child(text(source_line(&format!("{me_label} (microphone)"), &r.mic)).font(theme::SMALL).color(ink.ink2).truncate())
+        .child(meter("meter-mic", &r.mic_level, ink.wax_ink, ink));
+    let sys_block = if r.system == SourceUi::Off {
+        col().gap(5.0).justify_center().child(muted("In-person mode: microphone only.", ink))
+    } else {
+        col().gap(5.0).min_w(0.0).child(text(source_line("Them (system audio)", &r.system)).font(theme::SMALL).color(ink.ink2).truncate()).child(meter(
+            "meter-system",
+            &r.system_level,
+            ink.them,
             ink,
-        )))
-        .child(if r.system == SourceUi::Off {
-            muted("In-person mode: microphone only.", ink)
-        } else {
-            col().gap(4.0).child(text(source_line("Them (system audio)", &r.system)).font(theme::SMALL).color(ink.ink2).truncate()).child(meter(
-                "meter-system",
-                &r.system_level,
-                ink.them,
-                ink,
-            ))
-        });
+        ))
+    };
+    let meters = row().w_full().gap(20.0).flex_wrap().center_y().child(mic_block).child(sys_block);
     let status = if r.stopping {
         format!("Finishing… {} part{} to transcribe", r.pending_chunks, if r.pending_chunks == 1 { "" } else { "s" })
     } else if r.pending_chunks > 2 {
@@ -526,42 +525,49 @@ fn recording_view(_s: &App, m: &Meeting, r: &Recording, ink: &Ink) -> El {
     } else {
         "Transcribing as you go. Nothing leaves this computer.".to_owned()
     };
-    row()
+    col()
         .key("recording-panel")
         .w_full()
         .padding(18.0)
-        .gap(24.0)
-        // In a narrow window the meters and buttons go under the timer rather than off the edge.
-        .flex_wrap()
+        .gap(14.0)
         .radius(10.0)
         .fill(ink.wax_tint)
-        .border(1.0, ink.wax.alpha(0.35))
+        .border(1.0, ink.wax_ink.alpha(0.32))
         .child(
-            col()
-                .gap(6.0)
+            row()
+                .w_full()
+                .justify_between()
+                .center_y()
+                .gap(16.0)
                 .child(
-                    row()
-                        .gap(8.0)
-                        .center_y()
-                        .child(el().size(9.0, 9.0).radius(4.5).fill(ink.wax).cycle(rune_motion_pulse()))
-                        .child(section_label("Recording", ink)),
+                    col()
+                        .gap(4.0)
+                        .child(
+                            row()
+                                .gap(8.0)
+                                .center_y()
+                                .child(el().size(9.0, 9.0).radius(4.5).fill(ink.wax_ink).cycle(rune_motion_pulse()))
+                                .child(section_label("Recording", ink)),
+                        )
+                        .child(
+                            text(fmt_ts(r.elapsed_ms))
+                                .key("timer")
+                                .font(theme::TIMER)
+                                .color(ink.ink)
+                                .role("timer")
+                                .label(format!("Elapsed {}", fmt_ts(r.elapsed_ms))),
+                        ),
                 )
                 .child(
-                    text(fmt_ts(r.elapsed_ms)).key("timer").font(theme::TIMER).color(ink.ink).role("timer").label(format!("Elapsed {}", fmt_ts(r.elapsed_ms))),
-                )
-                .child(muted(status, ink).max_w(260.0)),
+                    row().gap(8.0).center_y().child(quiet_button("bookmark", "Mark moment", Some(&BOOKMARK), ink, |s, _| actions::bookmark(s))).child(
+                        wax_button("stop", if r.stopping { "Stopping…" } else { "Stop" }, Some(&STOP), ink, !r.stopping, |s, _| actions::stop_recording(s))
+                            .shortcut_hint("⌘R"),
+                    ),
+                ),
         )
-        .child(meters.grow(1.0))
-        .child(
-            col()
-                .gap(8.0)
-                .items_end()
-                .child(
-                    wax_button("stop", if r.stopping { "Stopping…" } else { "Stop" }, Some(&STOP), ink, !r.stopping, |s, _| actions::stop_recording(s))
-                        .shortcut_hint("⌘R"),
-                )
-                .child(quiet_button("bookmark", "Mark moment", Some(&BOOKMARK), ink, |s, _| actions::bookmark(s))),
-        )
+        .child(el().w_full().h(1.0).fill(ink.wax_ink.alpha(0.18)))
+        .child(meters)
+        .child(muted(status, ink))
 }
 
 fn rune_motion_pulse() -> rune::Cycle {
@@ -571,7 +577,7 @@ fn rune_motion_pulse() -> rune::Cycle {
 pub fn view(s: &App, m: &Meeting, _cx: &mut Cx<App>, k: &Kit, ink: &Ink, layer: &mut Vec<El>) -> El {
     let recording = s.recording.as_ref().filter(|r| r.meeting_id == m.id);
     export_menu(s, ink, k, layer);
-    let mut page = col().w_full().max_w(860.0).px(36.0).pt(26.0).pb(60.0).gap(18.0).child(header(s, m, ink, k));
+    let mut page = col().w_full().max_w(860.0).px(36.0).pt(10.0).pb(60.0).gap(18.0).child(header(s, m, ink, k));
     if let Some(r) = recording {
         page = page.child(recording_view(s, m, r, ink));
     }

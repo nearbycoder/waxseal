@@ -4,7 +4,6 @@
 use chrono::Utc;
 use rune::{ClipboardContent, FileDialogOptions, TextEdit, Tx};
 use waxseal_core::engines::ModelKind;
-use waxseal_core::license::{self, Entitlement};
 use waxseal_core::model::{AudioState, Meeting, MeetingSource, MeetingStatus};
 use waxseal_core::notes::{self, Include};
 use waxseal_core::transcript;
@@ -12,7 +11,7 @@ use waxseal_core::transcript;
 use crate::services::ExportFormat;
 use crate::state::*;
 
-pub const BUY_URL: &str = "https://nearbycoder.github.io/waxseal-site/buy/";
+pub const REPO_URL: &str = "https://github.com/nearbycoder/waxseal";
 pub const SITE_URL: &str = "https://nearbycoder.github.io/waxseal-site/";
 
 pub fn apply(s: &mut App, ev: Event, tx: &mut Tx) {
@@ -234,15 +233,6 @@ pub fn apply(s: &mut App, ev: Event, tx: &mut Tx) {
         Event::SystemAudioTest(r) => s.system_test = Some(r),
         Event::MicPermission(ok) => s.mic_permission = Some(ok),
         Event::LibraryStats { bytes } => s.library_bytes = bytes,
-        Event::Trial(t) => {
-            let merged = waxseal_core::license::TrialClock::merge(Some(s.trial), Some(t)).unwrap_or(t);
-            if merged != s.trial {
-                s.trial = merged;
-                s.prefs.trial = Some(merged);
-                s.refresh_entitlement();
-                s.save_prefs();
-            }
-        }
     }
 }
 
@@ -257,10 +247,6 @@ pub fn request_record(s: &mut App, app: Option<String>) {
         return;
     }
     if s.phase != Phase::Ready {
-        return;
-    }
-    if !s.entitlement.can_record() {
-        s.license_dialog = Some(LicenseDialog { key: TextEdit::new(""), result: None, from_link: false });
         return;
     }
     let title = match &app {
@@ -282,7 +268,7 @@ pub fn request_record(s: &mut App, app: Option<String>) {
 
 pub fn start_recording(s: &mut App) {
     let Some(c) = s.consent.take() else { return };
-    if !c.confirmed || !s.entitlement.can_record() {
+    if !c.confirmed {
         s.consent = Some(c);
         return;
     }
@@ -589,56 +575,4 @@ pub fn copy(s: &mut App, include: Include, tx: &mut Tx) {
     let html = waxseal_core::export::to_html(&md, &meta);
     tx.copy_rich(ClipboardContent::new(plain).with_html(html));
     s.toast(if include.transcript && !include.notes { "Transcript copied." } else { "Notes copied." }, false);
-}
-
-// ---------------------------------------------------------------------------------------------
-// Licensing
-
-pub fn verify_license_input(s: &mut App) {
-    let public_key = s.license_public_key;
-    let Some(d) = s.license_dialog.as_mut() else {
-        return;
-    };
-    let text = d.key.text.trim();
-    d.result = if text.is_empty() { None } else { Some(license::verify(text, &public_key).map_err(|e| e.to_string())) };
-}
-
-pub fn activate_license(s: &mut App) {
-    verify_license_input(s);
-    let Some(Some(Ok(lic))) = s.license_dialog.as_ref().map(|d| d.result.clone()) else {
-        return;
-    };
-    s.prefs.license_key = Some(lic.key.clone());
-    s.save_prefs();
-    s.license = Some(lic.clone());
-    s.refresh_entitlement();
-    s.license_dialog = None;
-    s.toast(format!("Waxseal is activated. Thank you, {}.", if lic.name.is_empty() { &lic.email } else { &lic.name }), false);
-}
-
-pub fn deactivate_license(s: &mut App) {
-    s.license = None;
-    s.prefs.license_key = None;
-    s.save_prefs();
-    s.refresh_entitlement();
-    s.confirm = None;
-    s.toast("This computer is deactivated. Your key works on another computer.", false);
-}
-
-/// `waxseal://activate?key=…` from the purchase page, the OS, or a script.
-pub fn open_url(s: &mut App, url: &str) {
-    if let Some(key) = license::key_from_link(url) {
-        let mut d = LicenseDialog { key: TextEdit::new(key), result: None, from_link: true };
-        d.result = Some(license::verify(&d.key.text, &s.license_public_key).map_err(|e| e.to_string()));
-        s.license_dialog = Some(d);
-        s.screen = if s.phase == Phase::Ready { s.screen } else { Screen::Library };
-    }
-}
-
-pub fn license_summary(e: &Entitlement) -> String {
-    match e {
-        Entitlement::Trial { days_left, .. } => format!("Trial · {days_left} day{} left", if *days_left == 1 { "" } else { "s" }),
-        Entitlement::TrialExpired { .. } => "Trial ended".into(),
-        Entitlement::Licensed(_) => "Licensed".into(),
-    }
 }

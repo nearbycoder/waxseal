@@ -62,8 +62,12 @@ pub fn canonical_json(v: &serde_json::Value) -> String {
     }
 }
 
+pub fn decode_key(b64: &str) -> Option<[u8; 32]> {
+    B64.decode(b64.trim()).ok()?.try_into().ok()
+}
+
 pub fn embedded_public_key() -> [u8; 32] {
-    crate::license::decode_key(env!("WAXSEAL_UPDATE_PUBKEY_B64")).expect("WAXSEAL_UPDATE_PUBKEY must be 32 bytes of base64url")
+    decode_key(env!("WAXSEAL_UPDATE_PUBKEY_B64")).expect("WAXSEAL_UPDATE_PUBKEY must be 32 bytes of base64url")
 }
 
 /// The bytes that are signed: the context line plus canonical JSON without `signature`.

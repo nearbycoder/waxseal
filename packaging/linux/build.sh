@@ -69,7 +69,7 @@ stage_share() { # prefix (…/usr)
   for s in 16 24 32 48 64 128 256 512; do
     install -Dm 0644 "packaging/icons/icon-$s.png" "$1/share/icons/hicolor/${s}x${s}/apps/$APP_ID.png"
   done
-  for f in THIRD_PARTY_NOTICES.md EULA.md LICENSE; do
+  for f in THIRD_PARTY_NOTICES.md LICENSE; do
     [ -f "$f" ] && install -Dm 0644 "$f" "$1/share/doc/waxseal/$f"
   done
   return 0
@@ -99,7 +99,7 @@ mkdir -p "$TOOLS"
 fetch "$APPIMAGETOOL_URL" "$APPIMAGETOOL_SHA256" "$TOOLS/appimagetool"
 fetch "$RUNTIME_URL" "$RUNTIME_SHA256" "$TOOLS/runtime-x86_64"
 chmod +x "$TOOLS/appimagetool"
-APPIMAGE="$DIST/Waxseal-$VERSION-linux-x86_64.AppImage"
+APPIMAGE="$DIST/Waxseal-linux-x86_64.AppImage"
 rm -f "$APPIMAGE"
 # The tool is itself an AppImage; extracting it avoids needing FUSE on build machines.
 APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$TOOLS/appimagetool" --no-appstream \
@@ -118,7 +118,7 @@ cat > "$PKG/DEBIAN/control" <<CONTROL
 Package: waxseal
 Version: $DEB_VERSION
 Architecture: amd64
-Maintainer: Waxseal <support@waxseal.invalid>
+Maintainer: nearbycoder <10525357+nearbycoder@users.noreply.github.com>
 Installed-Size: $SIZE_KB
 Depends: libc6 (>= 2.35), libgcc-s1, libstdc++6, libgomp1, libasound2 | libasound2t64, libfontconfig1, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0
 Recommends: libvulkan1, xdg-utils
@@ -139,7 +139,7 @@ exit 0
 SCRIPT
 cp "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/postrm"
 chmod 0755 "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/postrm"
-DEB="$DIST/waxseal_${VERSION}_amd64.deb"
+DEB="$DIST/waxseal-linux-amd64.deb"
 dpkg-deb --root-owner-group -Zxz --build "$PKG" "$DEB"
 
 echo "built $APPIMAGE"

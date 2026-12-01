@@ -1,7 +1,7 @@
-; Waxseal installer: per-user (no administrator rights), Start menu shortcut, waxseal:// links,
+; Waxseal installer: per-user (no administrator rights), Start menu shortcut,
 ; and an entry in Settings > Apps for uninstalling.
 ;
-;   makensis /DVERSION=1.0.0-beta.1 /DSTAGE=<staged files> /DOUTFILE=<setup.exe> installer.nsi
+;   makensis /DVERSION=1.0.0 /DSTAGE=<staged files> /DOUTFILE=<setup.exe> installer.nsi
 
 Unicode true
 !include "MUI2.nsh"
@@ -14,12 +14,12 @@ Unicode true
   !error "pass /DSTAGE=<directory with the staged files>"
 !endif
 !ifndef OUTFILE
-  !define OUTFILE "Waxseal-${VERSION}-windows-x64-setup.exe"
+  !define OUTFILE "Waxseal-windows-x64-setup.exe"
 !endif
 
 !define APPNAME "Waxseal"
 !define APPKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Waxseal"
-!define SCHEMEKEY "Software\Classes\waxseal"
+!define LEGACY_SCHEMEKEY "Software\Classes\waxseal"
 
 Name "${APPNAME}"
 OutFile "${OUTFILE}"
@@ -35,7 +35,7 @@ VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APPNAME} installer"
 VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 the Waxseal authors"
+VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 nearbycoder and contributors (MIT)"
 
 !define MUI_ICON "${STAGE}\waxseal.ico"
 !define MUI_UNICON "${STAGE}\waxseal.ico"
@@ -44,7 +44,7 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 the Waxseal authors"
 !define MUI_FINISHPAGE_RUN_TEXT "Open Waxseal"
 
 !insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_LICENSE "${STAGE}\EULA.txt"
+!insertmacro MUI_PAGE_LICENSE "${STAGE}\LICENSE.txt"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -64,11 +64,10 @@ Section "Waxseal" SecMain
 
   CreateShortcut "$SMPROGRAMS\Waxseal.lnk" "$INSTDIR\waxseal.exe" "" "$INSTDIR\waxseal.exe" 0
 
-  ; Activation links from the purchase page: waxseal://activate?key=…
-  WriteRegStr HKCU "${SCHEMEKEY}" "" "URL:Waxseal"
-  WriteRegStr HKCU "${SCHEMEKEY}" "URL Protocol" ""
-  WriteRegStr HKCU "${SCHEMEKEY}\DefaultIcon" "" "$INSTDIR\waxseal.exe,0"
-  WriteRegStr HKCU "${SCHEMEKEY}\shell\open\command" "" '"$INSTDIR\waxseal.exe" "%1"'
+  ; Clean up any legacy waxseal:// URL handler left by beta.1.
+  ReadRegStr $0 HKCU "${LEGACY_SCHEMEKEY}\shell\open\command" ""
+  StrCmp $0 '"$INSTDIR\waxseal.exe" "%1"' 0 +2
+    DeleteRegKey HKCU "${LEGACY_SCHEMEKEY}"
 
   WriteRegStr HKCU "${APPKEY}" "DisplayName" "${APPNAME}"
   WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "${VERSION}"
@@ -91,10 +90,10 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\Waxseal.lnk"
   ; Only the program: meetings, settings and downloaded models stay in the user's profile.
   RMDir /r "$INSTDIR"
-  ; Remove the link handler only if it still points here.
-  ReadRegStr $0 HKCU "${SCHEMEKEY}\shell\open\command" ""
+  ; Remove any legacy link handler if it still points here.
+  ReadRegStr $0 HKCU "${LEGACY_SCHEMEKEY}\shell\open\command" ""
   StrCmp $0 '"$INSTDIR\waxseal.exe" "%1"' 0 +2
-    DeleteRegKey HKCU "${SCHEMEKEY}"
+    DeleteRegKey HKCU "${LEGACY_SCHEMEKEY}"
   DeleteRegKey HKCU "${APPKEY}"
   DeleteRegKey HKCU "Software\Waxseal"
 SectionEnd

@@ -114,9 +114,6 @@ pub fn menu_items() -> Vec<MenuItem<App>> {
             tx.scroll_into_view("settings-about");
         }),
         MenuItem::new("Settings…", |s: &mut App, _tx: &mut Tx| s.screen = Screen::Settings),
-        MenuItem::new("Enter License…", |s: &mut App, _tx: &mut Tx| {
-            s.license_dialog = Some(crate::state::LicenseDialog { key: rune::TextEdit::new(""), result: None, from_link: false });
-        }),
     ]
 }
 

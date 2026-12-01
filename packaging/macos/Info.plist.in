@@ -16,15 +16,8 @@
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-  <key>NSHumanReadableCopyright</key><string>© 2026 Waxseal. All rights reserved.</string>
+  <key>NSHumanReadableCopyright</key><string>© 2026 nearbycoder and contributors. Licensed under the MIT License.</string>
   <key>NSMicrophoneUsageDescription</key><string>Waxseal records your side of the conversation. Audio stays on this Mac, encrypted.</string>
   <key>NSAudioCaptureUsageDescription</key><string>Waxseal records the other side of your calls from your Mac's audio output. Audio stays on this Mac, encrypted.</string>
-  <key>CFBundleURLTypes</key>
-  <array>
-    <dict>
-      <key>CFBundleURLName</key><string>io.github.nearbycoder.waxseal</string>
-      <key>CFBundleURLSchemes</key><array><string>waxseal</string></array>
-    </dict>
-  </array>
 </dict>
 </plist>

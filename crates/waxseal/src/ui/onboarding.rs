@@ -46,7 +46,7 @@ fn promise(ic: &'static rune::Icon, title: &str, detail: &str, ink: &Ink) -> El 
     row()
         .w_full()
         .gap(12.0)
-        .child(row().size(30.0, 30.0).radius(15.0).fill(ink.paper2).border(1.0, ink.rule).center().child(icon(ic, 14.0).color(ink.wax)))
+        .child(row().size(30.0, 30.0).radius(15.0).fill(ink.paper2).border(1.0, ink.rule).center().child(icon(ic, 14.0).color(ink.wax_ink)))
         .child(
             col()
                 .grow(1.0)
@@ -106,7 +106,7 @@ fn privacy(s: &App, k: &Kit, ink: &Ink) -> El {
                     .key("ob-pass-2"),
             );
         if let Some(e) = &f.error {
-            c = c.child(text(e.clone()).font(theme::UI).color(ink.wax).key("ob-pass-error").role("alert"));
+            c = c.child(text(e.clone()).font(theme::UI).color(ink.wax_ink).key("ob-pass-error").role("alert"));
         }
     }
     c.child(nav(ink, true, "Continue", true, |s, _| {
@@ -133,7 +133,7 @@ fn privacy(s: &App, k: &Kit, ink: &Ink) -> El {
 fn status_row(label: &str, ok: Option<bool>, detail: &str, ink: &Ink, action: Option<El>) -> El {
     let (ic, color) = match ok {
         Some(true) => (&CHECK, ink.sage),
-        Some(false) => (&WARNING, ink.wax),
+        Some(false) => (&WARNING, ink.wax_ink),
         None => (&INFO, ink.ink3),
     };
     let mut r = row().w_full().gap(12.0).center_y().child(icon(ic, 16.0).color(color)).child(
@@ -392,7 +392,7 @@ pub fn unlock(s: &App, k: &Kit, ink: &Ink) -> El {
                 .key("unlock-passcode"),
         );
     if let Some(e) = &s.unlock_error {
-        c = c.child(text(e.clone()).font(theme::UI).color(ink.wax).key("unlock-error").role("alert"));
+        c = c.child(text(e.clone()).font(theme::UI).color(ink.wax_ink).key("unlock-error").role("alert"));
     }
     frame(ink, None, c.child(wax_button("unlock", "Unlock", Some(&LOCK), ink, !s.passcode.text.is_empty(), |s, _| unlock_now(s)).default_button()))
 }

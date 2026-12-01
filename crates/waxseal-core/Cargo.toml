@@ -1,6 +1,6 @@
 [package]
 name = "waxseal-core"
-description = "Waxseal's domain: encrypted vault, meetings, search, templates, licensing, exports."
+description = "Waxseal's domain: encrypted vault, meetings, search, templates, exports."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

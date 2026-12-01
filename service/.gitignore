@@ -1,8 +1,0 @@
-node_modules/
-# Local dev data (license records, rate-limit counters) written by the Node dev server.
-.data/
-# Local secrets and settings.
-.env.local
-# Your real Wrangler config holds account-specific ids; the template is wrangler.toml.example.
-wrangler.toml
-.wrangler/

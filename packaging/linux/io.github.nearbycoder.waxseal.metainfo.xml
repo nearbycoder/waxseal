@@ -4,13 +4,15 @@
   <name>Waxseal</name>
   <summary>Record, transcribe and summarize meetings on this computer</summary>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>LicenseRef-proprietary</project_license>
+  <project_license>MIT</project_license>
   <description>
     <p>Waxseal records both sides of a call, or a meeting in the room, transcribes it and writes
     structured notes, all on this computer. Nothing is uploaded and there is no account.</p>
   </description>
   <launchable type="desktop-id">io.github.nearbycoder.waxseal.desktop</launchable>
   <url type="homepage">https://nearbycoder.github.io/waxseal-site/</url>
+  <url type="vcs-browser">https://github.com/nearbycoder/waxseal</url>
+  <url type="bugtracker">https://github.com/nearbycoder/waxseal/issues</url>
   <provides>
     <binary>waxseal</binary>
   </provides>

@@ -1,9 +1,7 @@
 //! The OS credential store (Keychain, Credential Manager, Secret Service) as the vault's
-//! `KeyStore`, plus a second copy of the trial clock there so deleting preferences doesn't
-//! restart the trial.
+//! `KeyStore`.
 
 use rune::credentials::Credentials;
-use waxseal_core::license::TrialClock;
 use waxseal_core::vault::{KEYCHAIN_SERVICE, KeyStore};
 
 pub struct SystemKeyStore;
@@ -30,15 +28,10 @@ impl KeyStore for SystemKeyStore {
     }
 }
 
-const TRIAL_SERVICE: &str = "io.github.nearbycoder.waxseal.trial";
+/// Legacy keychain service written by earlier beta versions for the trial clock.
+const LEGACY_TRIAL_SERVICE: &str = "io.github.nearbycoder.waxseal.trial";
 
-pub fn read_trial() -> Option<TrialClock> {
-    let c = Credentials::system().read(TRIAL_SERVICE).ok()??;
-    serde_json::from_slice(c.secret()).ok()
-}
-
-pub fn write_trial(t: &TrialClock) {
-    if let Ok(bytes) = serde_json::to_vec(t) {
-        let _ = Credentials::system().write(TRIAL_SERVICE, "trial", &bytes);
-    }
+/// Quietly removes any leftover trial entry from an earlier beta install.
+pub fn remove_legacy_trial() {
+    let _ = Credentials::system().delete(LEGACY_TRIAL_SERVICE);
 }

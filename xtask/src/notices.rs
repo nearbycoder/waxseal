@@ -119,7 +119,7 @@ const CONTEXT: &[(&str, &str)] = &[
     ("spellbook", "spell checking in Rune's text fields (Linux)"),
     (
         "wayland-protocols-plasma",
-        "Linux only, through Rune's fork of winit. The crate itself is MIT, but at build time it generates Rust bindings from KDE Plasma's Wayland protocol files, several of which are LGPL-2.1-or-later (the file headers say so; the LGPL text is under Additional notices). Whether generated protocol bindings carry LGPL obligations into a closed-source binary is a legal question: confirm it with counsel, or ask Rune to build winit without the Plasma protocols",
+        "Linux only, through Rune's fork of winit. The crate itself is MIT, but at build time it generates Rust bindings from KDE Plasma's Wayland protocol files, several of which are LGPL-2.1-or-later (the file headers say so; the LGPL text is under Additional notices). Waxseal is MIT-licensed open source, and the full LGPL-2.1 text is preserved here for transparency",
     ),
 ];
 

@@ -75,20 +75,20 @@ foreach ($dll in 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntim
 }
 foreach ($f in 'THIRD_PARTY_NOTICES.md', 'LICENSE') { if (Test-Path $f) { Copy-Item $f $stage } }
 # The installer's license page wants plain text.
-if (Test-Path 'EULA.md') { Copy-Item 'EULA.md' "$stage\EULA.txt" } else { Set-Content "$stage\EULA.txt" 'See https://nearbycoder.github.io/waxseal-site/terms/' }
+if (Test-Path 'LICENSE') { Copy-Item 'LICENSE' "$stage\LICENSE.txt" }
 
 if ($env:WINDOWS_SIGN_COMMAND) {
   Get-ChildItem "$stage\*.exe" | ForEach-Object { Invoke-Expression "$($env:WINDOWS_SIGN_COMMAND) `"$($_.FullName)`""; if ($LASTEXITCODE -ne 0) { throw "signing $($_.Name) failed" } }
 }
 
-# Portable: unzip and run. It registers waxseal:// links on first run if nothing else has.
-$zip = "$dist\Waxseal-$version-windows-x64-portable.zip"
+# Portable: unzip and run.
+$zip = "$dist\Waxseal-windows-x64-portable.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path "$stage\*" -DestinationPath $zip
 
 $makensis = (Get-Command makensis -ErrorAction SilentlyContinue).Source
 if (-not $makensis) { $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
-$setup = (Resolve-Path $dist).Path + "\Waxseal-$version-windows-x64-setup.exe"
+$setup = (Resolve-Path $dist).Path + "\Waxseal-windows-x64-setup.exe"
 Invoke-Checked $makensis @("/DVERSION=$version", "/DSTAGE=$((Resolve-Path $stage).Path)", "/DOUTFILE=$setup", 'packaging\windows\installer.nsi')
 if ($env:WINDOWS_SIGN_COMMAND) { Invoke-Expression "$($env:WINDOWS_SIGN_COMMAND) `"$setup`""; if ($LASTEXITCODE -ne 0) { throw 'signing the installer failed' } }
 

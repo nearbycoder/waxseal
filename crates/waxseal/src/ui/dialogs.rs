@@ -1,9 +1,8 @@
-//! Modal dialogs: the consent reminder, licensing, confirmations, renaming a speaker, choosing a
-//! template for notes; plus toasts.
+//! Modal dialogs: the consent reminder, confirmations, renaming a speaker, choosing a
+//! template for notes, passcode setup; plus toasts.
 
 use rune::{El, Tx, col, el, icon, row, text, text_input};
-use rune_kit::{Checkbox, Dialog, Kit, SegmentedControl, TextArea, TextInput};
-use waxseal_core::license::Entitlement;
+use rune_kit::{Checkbox, Dialog, Kit, SegmentedControl, TextInput};
 
 use super::widgets::*;
 use crate::actions;
@@ -14,7 +13,6 @@ pub const CONSENT_SCRIPT: &str = "Before we start: I'd like to record this conve
 
 pub fn all(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
     consent(s, k, ink, layer);
-    license_dialog(s, k, ink, layer);
     confirm(s, k, ink, layer);
     speaker(s, k, ink, layer);
     regenerate(s, k, ink, layer);
@@ -24,37 +22,42 @@ pub fn all(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
 
 fn template_picker(s: &App, current: &str, ink: &Ink, on_pick: fn(&mut App, String)) -> El {
     let mut grid = col().key("template-picker").role("radiogroup").label("Template").w_full().gap(4.0).focus_group();
-    for t in s.templates() {
+    let templates = s.templates();
+    let has_current = templates.iter().any(|t| t.id == current);
+    for (idx, t) in templates.into_iter().enumerate() {
         let selected = t.id == current;
         let id = t.id.clone();
-        grid = grid.child(
-            row()
-                .key(format!("tpl-{}", t.id))
-                .role("radio")
-                .label(format!("{} — {}", t.name, t.audience))
-                .checked(selected)
-                .focusable(true)
-                .focus_selected(selected)
-                .w_full()
-                .px(10.0)
-                .py(7.0)
-                .gap(10.0)
-                .center_y()
-                .radius(6.0)
-                .fill(if selected { ink.wax_tint } else { rune::Color::TRANSPARENT })
-                .border(1.0, if selected { ink.wax.alpha(0.5) } else { rune::Color::TRANSPARENT })
-                .hover_fill(if selected { ink.wax_tint } else { ink.paper3 })
-                .cursor(rune::Cursor::Pointer)
-                .on_press(move |s: &mut App| on_pick(s, id.clone()))
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(1.0)
-                        .child(text(t.name.clone()).font(theme::UI_MEDIUM).color(ink.ink))
-                        .child(text(t.audience.clone()).font(theme::SMALL).color(ink.ink3)),
-                ),
-        );
+        let mut opt = row()
+            .key(format!("tpl-{}", t.id))
+            .role("radio")
+            .label(format!("{} — {}", t.name, t.audience))
+            .checked(selected)
+            .focusable(true)
+            .focus_selected(selected)
+            .w_full()
+            .px(10.0)
+            .py(7.0)
+            .gap(10.0)
+            .center_y()
+            .radius(6.0)
+            .fill(if selected { ink.wax_tint } else { rune::Color::TRANSPARENT })
+            .border(1.0, if selected { ink.wax_ink.alpha(0.5) } else { rune::Color::TRANSPARENT })
+            .hover_fill(if selected { ink.wax_tint } else { ink.paper3 })
+            .focus_ring(2.0, 1.0, ink.wax_ink.alpha(0.5))
+            .cursor(rune::Cursor::Pointer)
+            .on_press(move |s: &mut App| on_pick(s, id.clone()))
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(1.0)
+                    .child(text(t.name.clone()).font(theme::UI_MEDIUM).color(ink.ink))
+                    .child(text(t.audience.clone()).font(theme::SMALL).color(ink.ink3)),
+            );
+        if selected || (!has_current && idx == 0) {
+            opt = opt.autofocus();
+        }
+        grid = grid.child(opt);
     }
     grid.scroll(rune::ScrollSpec::default()).max_h(230.0)
 }
@@ -76,6 +79,7 @@ fn consent(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
     let current = templates.iter().find(|t| t.id == c.template_id).map(|t| format!("{} — {}", t.name, t.audience)).unwrap_or_default();
     let mut popups = Vec::new();
     let select = rune_kit::Select::new("consent-template", &names)
+        .appearance(rune_kit::SelectAppearance::Field)
         .current(Some(&current))
         .label("Notes template")
         .fill()
@@ -101,6 +105,22 @@ fn consent(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
         })
         .build(k, &mut popups);
     let confirmed = c.confirmed;
+    let mut check = Checkbox::new(confirmed)
+        .label("Everyone in this conversation has agreed to be recorded.")
+        .on_toggle(|s: &mut App| {
+            if let Some(c) = s.consent.as_mut() {
+                c.confirmed = !c.confirmed;
+            }
+        })
+        .build(k)
+        .key("consent-check");
+    if !confirmed {
+        check = check.autofocus();
+    }
+    let mut start = wax_button("consent-start", "Start recording", Some(&RECORD), ink, confirmed, |s, _| actions::start_recording(s)).default_button();
+    if confirmed {
+        start = start.autofocus();
+    }
     let body = col()
         .w_full()
         .px(20.0)
@@ -113,6 +133,7 @@ fn consent(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
                 .padding(12.0)
                 .radius(8.0)
                 .fill(ink.paper2)
+                .border(1.0, ink.rule)
                 .child(icon(&INFO, 16.0).color(ink.gilt))
                 .child(
                     col()
@@ -146,99 +167,17 @@ fn consent(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
         ))
         .child(col().w_full().gap(6.0).child(section_label("Recording", ink)).child(row().gap(12.0).center_y().child(mode).child(muted(mode_hint, ink).grow(1.0))))
         .child(col().w_full().gap(6.0).child(section_label("Notes template", ink)).child(select))
-        .child(
-            Checkbox::new(confirmed)
-                .label("Everyone in this conversation has agreed to be recorded.")
-                .on_toggle(|s: &mut App| {
-                    if let Some(c) = s.consent.as_mut() {
-                        c.confirmed = !c.confirmed;
-                    }
-                })
-                .build(k)
-                .key("consent-check"),
-        )
+        .child(check)
         .child(
             row()
                 .w_full()
                 .justify_end()
                 .gap(8.0)
                 .child(quiet_button("consent-cancel", "Cancel", None, ink, |s, _| s.consent = None))
-                .child(wax_button("consent-start", "Start recording", Some(&RECORD), ink, confirmed, |s, _| actions::start_recording(s)).default_button()),
+                .child(start),
         );
     Dialog::new("consent", "Before you record").open(true).fit().width(540.0).child(body).on_close(|s: &mut App| s.consent = None).build(k, layer);
     layer.extend(popups);
-}
-
-fn license_dialog(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
-    let Some(d) = &s.license_dialog else { return };
-    let expired = matches!(s.entitlement, Entitlement::TrialExpired { .. });
-    let intro = if d.from_link {
-        "Confirm to activate Waxseal on this computer."
-    } else if expired {
-        "Your trial has ended. Your meetings are still here — open, search and export them any time. To record new meetings, activate Waxseal."
-    } else {
-        "Paste the license key from your purchase email or the purchase page."
-    };
-    // The verdict changes as the key is pasted or typed; a screen reader hears it.
-    let status = match &d.result {
-        Some(Ok(l)) => row()
-            .key("license-ok")
-            .live_region(rune::LiveRegion::Polite)
-            .gap(8.0)
-            .center_y()
-            .child(icon(&CHECK, 14.0).color(ink.sage))
-            .child(text(format!("Valid license for {}", l.holder())).font(theme::UI_MEDIUM).color(ink.sage).wrap()),
-        Some(Err(e)) => row()
-            .key("license-error")
-            .live_region(rune::LiveRegion::Polite)
-            .gap(8.0)
-            .center_y()
-            .child(icon(&WARNING, 14.0).color(ink.wax))
-            .child(text(e.clone()).font(theme::UI).color(ink.wax).wrap()),
-        None => el(),
-    };
-    let valid = matches!(d.result, Some(Ok(_)));
-    let body = col()
-        .w_full()
-        .px(20.0)
-        .pb(20.0)
-        .gap(12.0)
-        .child(text(intro).font(theme::UI).color(ink.ink2).wrap())
-        .child(
-            TextArea::new(&d.key)
-                .label("License key")
-                .width(None)
-                .on_edit(|s: &mut App| &mut s.license_dialog.as_mut().expect("dialog").key)
-                .on_change(|s: &mut App, _tx: &mut Tx| actions::verify_license_input(s))
-                .build(k)
-                .key("license-key")
-                .min_h(88.0),
-        )
-        .child(status)
-        .child(
-            row()
-                .w_full()
-                .justify_between()
-                .center_y()
-                .child(
-                    row()
-                        .gap(14.0)
-                        .child(link("license-buy", "Buy Waxseal — $79", ink, |_, tx| {
-                            let _ = tx.open_url(actions::BUY_URL);
-                        }))
-                        .child(link("license-recover", "Lost your key?", ink, |_, tx| {
-                            let _ = tx.open_url(&format!("{}recover/", actions::SITE_URL));
-                        })),
-                )
-                .child(
-                    row()
-                        .gap(8.0)
-                        .child(quiet_button("license-cancel", "Cancel", None, ink, |s, _| s.license_dialog = None))
-                        .child(wax_button("license-activate", "Activate", Some(&KEY), ink, valid, |s, _| actions::activate_license(s)).default_button()),
-                ),
-        );
-    let title = if expired && !d.from_link { "Activate Waxseal to record" } else { "Activate Waxseal" };
-    Dialog::new("license", title).open(true).fit().width(540.0).child(body).on_close(|s: &mut App| s.license_dialog = None).build(k, layer);
 }
 
 fn confirm(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
@@ -250,11 +189,6 @@ fn confirm(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
         Confirm::DeleteAudio(_) => {
             ("Delete the audio?", "The transcript and notes stay. You won't be able to play the recording or transcribe it again.", "Delete audio")
         }
-        Confirm::Deactivate => (
-            "Deactivate this computer?",
-            "Recording stops working here until you activate again. Your meetings stay. Use your key on another computer.",
-            "Deactivate",
-        ),
         Confirm::RemovePasscode => {
             ("Remove the passcode?", "Your library stays encrypted with a key kept in your system keychain, and opens without a passcode.", "Remove passcode")
         }
@@ -264,13 +198,15 @@ fn confirm(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
     };
     let c2 = c.clone();
     let body = col().w_full().px(20.0).pb(20.0).gap(16.0).child(text(detail).font(theme::UI).color(ink.ink2).wrap()).child(
-        // Return presses Cancel: every one of these is destructive, and on Windows and Linux
-        // people expect Return to press the focused button, so the safe one is the default.
-        row().w_full().justify_end().gap(8.0).child(quiet_button("confirm-cancel", "Cancel", None, ink, |s, _| s.confirm = None).default_button()).child(
-            wax_button("confirm-ok", action, None, ink, true, move |s, tx| match &c2 {
+        // Destructive dialogs open with focus on Cancel and make Cancel the default button.
+        row()
+            .w_full()
+            .justify_end()
+            .gap(8.0)
+            .child(quiet_button("confirm-cancel", "Cancel", None, ink, |s, _| s.confirm = None).autofocus().default_button())
+            .child(wax_button("confirm-ok", action, None, ink, true, move |s, tx| match &c2 {
                 Confirm::DeleteMeeting(id) => actions::delete_meeting(s, id),
                 Confirm::DeleteAudio(id) => actions::delete_audio_now(s, id),
-                Confirm::Deactivate => actions::deactivate_license(s),
                 Confirm::RemovePasscode => {
                     s.confirm = None;
                     if let Some(b) = &s.backend {
@@ -281,8 +217,7 @@ fn confirm(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
                     s.confirm = None;
                     tx.quit();
                 }
-            }),
-        ),
+            })),
     );
     Dialog::new("confirm", title).open(true).fit().width(440.0).child(body).on_close(|s: &mut App| s.confirm = None).build(k, layer);
 }
@@ -291,36 +226,35 @@ fn speaker(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
     let Some((_, edit)) = &s.speaker_edit else {
         return;
     };
-    let body =
-        col()
-            .w_full()
-            .px(20.0)
-            .pb(20.0)
-            .gap(12.0)
-            .child(text("This changes the name everywhere in this meeting's transcript, notes and exports.").font(theme::UI).color(ink.ink2).wrap())
-            .child(
-                text_input(edit, theme::UI)
-                    .key("speaker-input")
-                    .label("Speaker name")
-                    .single_line()
-                    .color(ink.ink)
-                    .on_edit(|s: &mut App| &mut s.speaker_edit.as_mut().expect("editing").1)
-                    .on_submit(|s: &mut App, _tx: &mut Tx| actions::rename_speaker(s))
-                    .w_full()
-                    .h(32.0)
-                    .px(10.0)
-                    .radius(6.0)
-                    .border(1.0, ink.rule)
-                    .fill(ink.paper),
-            )
-            .child(
-                row()
-                    .w_full()
-                    .justify_end()
-                    .gap(8.0)
-                    .child(quiet_button("speaker-cancel", "Cancel", None, ink, |s, _| s.speaker_edit = None))
-                    .child(wax_button("speaker-save", "Rename", None, ink, true, |s, _| actions::rename_speaker(s))),
-            );
+    let body = col()
+        .w_full()
+        .px(20.0)
+        .pb(20.0)
+        .gap(12.0)
+        .child(text("This changes the name everywhere in this meeting's transcript, notes and exports.").font(theme::UI).color(ink.ink2).wrap())
+        .child(
+            text_input(edit, theme::UI)
+                .key("speaker-input")
+                .label("Speaker name")
+                .single_line()
+                .color(ink.ink)
+                .on_edit(|s: &mut App| &mut s.speaker_edit.as_mut().expect("editing").1)
+                .on_submit(|s: &mut App, _tx: &mut Tx| actions::rename_speaker(s))
+                .w_full()
+                .h(32.0)
+                .px(10.0)
+                .radius(6.0)
+                .border(1.0, ink.rule)
+                .fill(ink.paper),
+        )
+        .child(
+            row()
+                .w_full()
+                .justify_end()
+                .gap(8.0)
+                .child(quiet_button("speaker-cancel", "Cancel", None, ink, |s, _| s.speaker_edit = None))
+                .child(wax_button("speaker-save", "Rename", None, ink, true, |s, _| actions::rename_speaker(s)).autofocus().default_button()),
+        );
     Dialog::new("speaker", "Rename speaker").open(true).fit().width(400.0).child(body).on_close(|s: &mut App| s.speaker_edit = None).build(k, layer);
 }
 
@@ -373,7 +307,7 @@ fn passcode(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
         .child(TextInput::new(&f.first).label("New passcode").placeholder("At least 8 characters").secure().width(None).on_edit(|s: &mut App| &mut s.passcode_form.as_mut().expect("form").first).build(k).key("pass-1"))
         .child(TextInput::new(&f.second).label("Repeat passcode").placeholder("Repeat passcode").secure().width(None).on_edit(|s: &mut App| &mut s.passcode_form.as_mut().expect("form").second).build(k).key("pass-2"))
         .child(match &f.error {
-            Some(e) => text(e.clone()).font(theme::UI).color(ink.wax).key("pass-error").role("alert"),
+            Some(e) => text(e.clone()).font(theme::UI).color(ink.wax_ink).key("pass-error").role("alert"),
             None => el(),
         })
         .child(
@@ -393,6 +327,7 @@ fn passcode(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
                         }
                     }
                 })
+                .autofocus()
                 .default_button(),
             ),
         );

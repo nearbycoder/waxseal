@@ -5463,18 +5463,17 @@ dependencies = [
 
 [[package]]
 name = "waxseal"
-version = "1.0.0-beta.2"
+version = "1.0.0"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
  "chrono",
- "ed25519-dalek",
  "rune",
  "rune-kit",
  "rune-mac",
  "rune-notify",
  "serde",
  "serde_json",
+ "tempfile",
  "waxseal-audio",
  "waxseal-core",
  "windows-registry",
@@ -5483,7 +5482,7 @@ dependencies = [
 
 [[package]]
 name = "waxseal-audio"
-version = "1.0.0-beta.2"
+version = "1.0.0"
 dependencies = [
  "cpal",
  "hound",
@@ -5495,7 +5494,7 @@ dependencies = [
 
 [[package]]
 name = "waxseal-core"
-version = "1.0.0-beta.2"
+version = "1.0.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -5524,7 +5523,7 @@ dependencies = [
 
 [[package]]
 name = "waxseal-llm"
-version = "1.0.0-beta.2"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "llama-cpp-2",
@@ -5534,7 +5533,7 @@ dependencies = [
 
 [[package]]
 name = "waxseal-stt"
-version = "1.0.0-beta.2"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "hound",
@@ -6392,7 +6391,7 @@ checksum = "9440ea3e5aeabb0ac63af70daf835274065238cdd0cec83418f417eae38bacee"
 
 [[package]]
 name = "xtask"
-version = "1.0.0-beta.2"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

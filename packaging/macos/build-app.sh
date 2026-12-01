@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds dist/Waxseal.app (and optionally dist/Waxseal-<version>-macos-universal.dmg).
+# Builds dist/Waxseal.app (and optionally dist/Waxseal-macos-universal.dmg).
 #
 #   packaging/macos/build-app.sh [--universal] [--dmg] [--skip-build]
 #
 # Signing: set MACOS_SIGN_IDENTITY="Developer ID Application: … (TEAMID)" to sign with the
 # hardened runtime; otherwise the bundle is signed ad hoc (fine for local runs and unsigned
-# pre-releases). Notarization is a separate step (packaging/macos/notarize.sh) and needs
+# releases). Notarization is a separate step (packaging/macos/notarize.sh) and needs
 # APPLE_ID / APPLE_TEAM_ID / APPLE_APP_PASSWORD (or an App Store Connect API key).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -24,6 +24,8 @@ SHORT=${VERSION%%-*}
 BUILD=${GITHUB_RUN_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
 BINS="waxseal waxseal-stt waxseal-llm"
 FEATURES="waxseal-stt/metal,waxseal-llm/metal${EXTRA_FEATURES:+,$EXTRA_FEATURES}"
+HOST_ARCH=$(uname -m)
+HOST_TARGET="${HOST_ARCH}-apple-darwin"
 
 . packaging/engine-cpu.sh
 build_target() {
@@ -33,8 +35,12 @@ build_target() {
 }
 
 if [ "$SKIP_BUILD" = 0 ]; then
-  build_target aarch64-apple-darwin
-  [ "$UNIVERSAL" = 1 ] && build_target x86_64-apple-darwin
+  if [ "$UNIVERSAL" = 1 ]; then
+    build_target aarch64-apple-darwin
+    build_target x86_64-apple-darwin
+  else
+    build_target "$HOST_TARGET"
+  fi
 fi
 
 APP=dist/Waxseal.app
@@ -44,12 +50,12 @@ for b in $BINS; do
   if [ "$UNIVERSAL" = 1 ]; then
     lipo -create -output "$APP/Contents/MacOS/$b" "target/aarch64-apple-darwin/release/$b" "target/x86_64-apple-darwin/release/$b"
   else
-    cp "target/aarch64-apple-darwin/release/$b" "$APP/Contents/MacOS/$b"
+    cp "target/$HOST_TARGET/release/$b" "$APP/Contents/MacOS/$b"
   fi
 done
 sed -e "s/@SHORT_VERSION@/$SHORT/" -e "s/@BUILD@/$BUILD/" packaging/macos/Info.plist.in > "$APP/Contents/Info.plist"
 cp packaging/icons/waxseal.icns "$APP/Contents/Resources/waxseal.icns"
-for f in THIRD_PARTY_NOTICES.md EULA.md LICENSE; do
+for f in THIRD_PARTY_NOTICES.md LICENSE; do
   if [ -f "$f" ]; then cp "$f" "$APP/Contents/Resources/"; fi
 done
 printf 'APPL????' > "$APP/Contents/PkgInfo"
@@ -69,8 +75,8 @@ codesign --verify --deep --strict "$APP"
 echo "built $APP ($VERSION)"
 
 if [ "$DMG" = 1 ]; then
-  NAME="Waxseal-$VERSION-macos-universal.dmg"
-  [ "$UNIVERSAL" = 1 ] || NAME="Waxseal-$VERSION-macos-arm64.dmg"
+  NAME="Waxseal-macos-universal.dmg"
+  [ "$UNIVERSAL" = 1 ] || NAME="Waxseal-macos-arm64.dmg"
   STAGE=$(mktemp -d)
   cp -R "$APP" "$STAGE/"
   ln -s /Applications "$STAGE/Applications"

@@ -3,7 +3,6 @@
 
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use rune::TextEdit;
-use waxseal_core::license::{Entitlement, TrialClock};
 use waxseal_core::model::*;
 use waxseal_core::search::Index;
 use waxseal_core::templates;
@@ -251,7 +250,7 @@ pub fn library(now: DateTime<Utc>) -> Vec<Meeting> {
     out
 }
 
-/// The default headless state: a populated, licensed-trial library.
+/// The default headless state: a populated library.
 pub fn fixture(s: &mut App) {
     let now = fixed_now();
     s.frozen_now = true;
@@ -266,8 +265,6 @@ pub fn fixture(s: &mut App) {
     s.tab = Tab::Notes;
     s.stt_model = ModelState::Ready;
     s.llm_model = ModelState::Ready;
-    s.trial = TrialClock { started_at: (now - Duration::days(3)).timestamp(), last_seen_at: now.timestamp() };
-    s.refresh_entitlement();
     s.devices = vec!["MacBook Pro Microphone".into(), "Studio Display Microphone".into()];
     s.backends.insert("speech", "Metal".into());
     s.backends.insert("notes", "Metal".into());
@@ -386,50 +383,8 @@ pub static SCENES: &[(&str, fn(&mut App))] = &[
             notes: "Fixes.".into(),
             page: "https://nearbycoder.github.io/waxseal-site/#download".into(),
             assets: Default::default(),
-            prerelease: true,
+            prerelease: false,
         });
-    }),
-    ("trial-ending", |s| {
-        fixture(s);
-        let now = fixed_now();
-        s.trial = TrialClock { started_at: (now - Duration::days(12) - Duration::hours(2)).timestamp(), last_seen_at: now.timestamp() };
-        s.refresh_entitlement();
-    }),
-    ("trial-expired", |s| {
-        fixture(s);
-        let now = fixed_now();
-        s.trial = TrialClock { started_at: (now - Duration::days(20)).timestamp(), last_seen_at: now.timestamp() };
-        s.refresh_entitlement();
-    }),
-    ("trial-expired-record", |s| {
-        fixture(s);
-        let now = fixed_now();
-        s.trial = TrialClock { started_at: (now - Duration::days(20)).timestamp(), last_seen_at: now.timestamp() };
-        s.refresh_entitlement();
-        crate::actions::request_record(s, None);
-    }),
-    ("license", |s| {
-        fixture(s);
-        s.license_dialog = Some(LicenseDialog { key: TextEdit::new(""), result: None, from_link: false });
-    }),
-    ("license-invalid", |s| {
-        fixture(s);
-        s.license_dialog = Some(LicenseDialog { key: TextEdit::new("WAX1-not-a-real-key"), result: None, from_link: false });
-        crate::actions::verify_license_input(s);
-    }),
-    ("licensed", |s| {
-        fixture(s);
-        s.license = Some(waxseal_core::license::License {
-            key: "WAX1-…".into(),
-            id: "lic_DEMO".into(),
-            email: "jane@example.com".into(),
-            name: "Jane Doe".into(),
-            major: 1,
-            edition: "standard".into(),
-            issued_at: fixed_now().timestamp(),
-        });
-        s.refresh_entitlement();
-        s.screen = Screen::Settings;
     }),
     ("settings", |s| {
         fixture(s);
@@ -479,6 +434,223 @@ pub static SCENES: &[(&str, fn(&mut App))] = &[
     ("consulting", |s| {
         fixture(s);
         s.selected = Some("m_DEMO000000000003".into());
+    }),
+    ("interview", |s| {
+        fixture(s);
+        let now = fixed_now();
+        if let Some(m) = s.meetings.iter_mut().find(|m| m.id == "m_DEMO000000000004") {
+            m.notes = Some(Notes {
+                template_id: "interview".into(),
+                generated_at: now - Duration::days(3),
+                model: Some("Qwen3 4B Instruct".into()),
+                summary: "Hydrologist Dr. Lena Ortiz describes a 12-metre ten-year drop in eastern basin wells and warns that wet-year recharge is no longer replacing extraction.".into(),
+                sections: vec![
+                    section("subject", "Subject", "**Dr. Lena Ortiz**, basin hydrologist, interviewed on ten-year groundwater depletion."),
+                    section("key_points", "Key points", "- Eastern monitoring wells have dropped roughly 12 metres over the last decade.\n- Recharge during wet years no longer offsets seasonal pumping."),
+                    section("quotes", "Quotes", "- \"In the last decade the aquifer has fallen about twelve metres in the eastern wells. What worries me is that recharge in wet years isn't catching up anymore.\" — [00:10]"),
+                    section("to_verify", "Claims to verify", "- Ten-year eastern well drawdown of ~12 metres against state water-board gauge logs (Dr. Ortiz)."),
+                ],
+                action_items: vec![item("Pull state water-board eastern basin well logs (2016–2026)", Some("Me"), Some("Thursday"), false)],
+                decisions: vec![],
+                follow_ups: vec!["Request Dr. Ortiz's monitoring station map for publication.".into()],
+            });
+        }
+        s.selected = Some("m_DEMO000000000004".into());
+    }),
+    ("advisor", |s| {
+        fixture(s);
+        let now = fixed_now();
+        if let Some(m) = s.meetings.iter_mut().find(|m| m.id == "m_DEMO000000000005") {
+            m.notes = Some(Notes {
+                template_id: "advisor_review".into(),
+                generated_at: now - Duration::days(6),
+                model: Some("Qwen3 4B Instruct".into()),
+                summary:
+                    "Annual portfolio review with Mr. & Mrs. Okafor focused on reducing volatility ahead of university tuition payments starting next autumn."
+                        .into(),
+                sections: vec![
+                    section("client", "Client and purpose", "Clients **Mr. & Mrs. Okafor** with advisor (Me) for annual portfolio review."),
+                    section(
+                        "situation",
+                        "Situation and changes",
+                        "- Plan to contribute toward daughter's university tuition beginning next autumn.\n- Expressed preference for lower near-term volatility on the tuition tranche.",
+                    ),
+                    section(
+                        "recommendations",
+                        "Recommendations",
+                        "- Carve out two years of projected tuition into short-duration Treasuries and cash equivalents (Me).\n- Leave long-horizon retirement accounts at current 70/30 allocation (Me).",
+                    ),
+                    section("instructions", "Client instructions", "- Hold execution until clients confirm final tuition figure next week."),
+                    section(
+                        "disclosures",
+                        "Risks, fees and disclosures",
+                        "- Discussed reinvestment risk on short-term Treasuries and zero commission on Treasury ladder trades.",
+                    ),
+                ],
+                action_items: vec![item("Send proposed two-year Treasury ladder schedule", Some("Me"), Some("Monday"), false)],
+                decisions: vec!["Keep retirement allocation unchanged at 70/30.".into()],
+                follow_ups: vec!["Confirm tuition schedule and execute rebalance once approved.".into()],
+            });
+        }
+        s.selected = Some("m_DEMO000000000005".into());
+    }),
+    ("lecture", |s| {
+        fixture(s);
+        let now = fixed_now();
+        if let Some(m) = s.meetings.iter_mut().find(|m| m.id == "m_DEMO000000000006") {
+            m.notes = Some(Notes {
+                template_id: "lecture".into(),
+                generated_at: now - Duration::days(12),
+                model: Some("Qwen3 4B Instruct".into()),
+                summary:
+                    "Contracts II lecture defining consideration, distinguishing sufficiency from adequacy, and reviewing bargain-for-exchange boundaries."
+                        .into(),
+                sections: vec![
+                    section("topic", "Topic", "Contracts II — Doctrine of Consideration (Lecturer)."),
+                    section(
+                        "concepts",
+                        "Key concepts",
+                        "- **Consideration:** The price paid for the other side's promise.\n- **Sufficiency vs. adequacy:** Consideration need not be adequate (equal market value), but it must be legally sufficient — something the law recognises as having value.",
+                    ),
+                    section("examples", "Examples", "- Peppercorn nominal-value doctrine vs. sham consideration where nothing changes hands."),
+                    section(
+                        "questions",
+                        "Questions and answers",
+                        "- Q: Does past performance count? A: Generally no — past consideration is not bargained for in exchange for the new promise.",
+                    ),
+                    section("review", "To review", "- Restatement (Second) of Contracts § 71 and § 79 on adequacy."),
+                ],
+                action_items: vec![item("Read Chappell & Co. v. Nestlé before Wednesday seminar", Some("Me"), Some("Wednesday"), false)],
+                decisions: vec![],
+                follow_ups: vec!["Compare promissory estoppel exceptions in next lecture.".into()],
+            });
+        }
+        s.selected = Some("m_DEMO000000000006".into());
+    }),
+    ("dap", |s| {
+        fixture(s);
+        let now = fixed_now();
+        let mut m = call("m_DEMO000000000007", "Client check-in — R. (session 4)", "dap", now - Duration::hours(3), 45, "Me", "Client", None);
+        m.segments = vec![
+            seg(0, "me", 4, 11, "How did the evening routine go this past week?"),
+            seg(
+                1,
+                "them",
+                12,
+                34,
+                "I kept screens off by ten five nights out of seven, and I told my cousin I couldn't host on Sunday without spiralling about it.",
+            ),
+        ];
+        m.notes = Some(Notes {
+            template_id: "dap".into(),
+            generated_at: now - Duration::hours(2),
+            model: Some("Qwen3 4B Instruct".into()),
+            summary: "Fourth session. Client reported steadier mood following a structured evening routine and practiced boundary-setting with family.".into(),
+            sections: vec![
+                section(
+                    "data",
+                    "Data",
+                    "The client arrived on time with calm, congruent affect. Reported following a 10 p.m. screen-off routine five of seven nights and declining an unplanned weekend request from a relative without lingering guilt. Denied safety concerns.",
+                ),
+                section(
+                    "assessment",
+                    "Assessment",
+                    "Steady engagement and growing confidence applying boundary scripts discussed in session 3; sleep consistency improving.",
+                ),
+                section("plan", "Plan", "Maintain evening routine; rehearse workplace workload conversation in next session in two weeks."),
+            ],
+            action_items: vec![item("Keep brief two-line sleep and boundary log", Some("Client"), Some("Next session"), false)],
+            decisions: vec![],
+            follow_ups: vec!["Schedule session 5 in two weeks.".into()],
+        });
+        s.meetings.insert(0, m);
+        s.selected = Some("m_DEMO000000000007".into());
+    }),
+    ("sales", |s| {
+        fixture(s);
+        let now = fixed_now();
+        let mut m = call(
+            "m_DEMO000000000008",
+            "Discovery call — Harborline Logistics",
+            "sales_call",
+            now - Duration::hours(4),
+            32,
+            "Me",
+            "Priya Nair (VP Ops)",
+            Some("Zoom"),
+        );
+        m.segments = vec![
+            seg(
+                0,
+                "them",
+                6,
+                25,
+                "We reconcile customs broker invoices in spreadsheets across fourteen ports, and mismatched demurrage pushes close back four or five days.",
+            ),
+            seg(1, "me", 26, 42, "We can run a two-port pilot over read-only SFTP exports so IT doesn't have to touch the ERP before your April audit."),
+        ];
+        m.notes = Some(Notes {
+            template_id: "sales_call".into(),
+            generated_at: now - Duration::hours(3),
+            model: Some("Qwen3 4B Instruct".into()),
+            summary:
+                "Discovery call with Harborline Logistics VP Ops Priya Nair on replacing manual customs-invoice reconciliation across 14 ports before Q2 audit."
+                    .into(),
+            sections: vec![
+                section(
+                    "prospect",
+                    "Prospect",
+                    "**Harborline Logistics** — Priya Nair (VP Operations). Currently reconciling broker invoices in spreadsheets across 14 port offices.",
+                ),
+                section(
+                    "needs",
+                    "Needs and pain points",
+                    "- Month-end close slips by 4–5 business days due to mismatched demurrage line items.\n- Wants auditable exception routing without adding headcount.",
+                ),
+                section(
+                    "qualification",
+                    "Budget, authority, need, timeline",
+                    "- **Budget:** Preliminary Q1 ops tooling envelope (~$40k–$60k); CFO sign-off required.\n- **Authority:** Priya owns technical evaluation; CFO approves final contract.\n- **Need:** High — external audit begins in April.\n- **Timeline:** Pilot target mid-January.",
+                ),
+                section("objections", "Objections", "- Concerned about ERP integration effort; explained read-only CSV/SFTP pilot requires zero ERP changes."),
+                section("alternatives", "Alternatives considered", "- Evaluating one legacy EDI vendor alongside building an internal script."),
+            ],
+            action_items: vec![
+                item("Send SFTP pilot security overview and sample invoice schema", Some("Me"), Some("Tomorrow"), false),
+                item("Share 30 anonymised sample invoices for pilot sizing", Some("Priya Nair"), Some("Friday"), false),
+            ],
+            decisions: vec!["Scope a two-port pilot using SFTP exports before ERP integration.".into()],
+            follow_ups: vec!["Book technical review with Harborline IT and CFO next Wednesday.".into()],
+        });
+        s.meetings.insert(0, m);
+        s.selected = Some("m_DEMO000000000008".into());
+    }),
+    ("general", |s| {
+        fixture(s);
+        let now = fixed_now();
+        let mut m = call("m_DEMO000000000010", "Q1 product roadmap sync", "general", now - Duration::hours(1), 40, "Me", "Design & Eng", Some("Zoom"));
+        m.segments = vec![
+            seg(0, "me", 5, 21, "Streaming PDF layout cuts memory in half on two-hour transcripts, so we're on track for code freeze on eighteen January."),
+            seg(1, "them", 22, 36, "Agreed — let's keep desktop reliability first in January and start mobile companion research in February."),
+        ];
+        m.notes = Some(Notes {
+            template_id: "general".into(),
+            generated_at: now - Duration::minutes(40),
+            model: Some("Qwen3 4B Instruct".into()),
+            summary: "Aligned on shipping offline export improvements in January and moving mobile companion research to February so core desktop reliability stays first.".into(),
+            sections: vec![
+                section("discussion", "Discussion", "- **Offline exports:** Engineering confirmed streaming PDF layout cuts memory use in half for two-hour transcripts (Me).\n- **Onboarding clarity:** Design walked through simplified microphone and loopback permission checks (Design & Eng)."),
+                section("details", "Key details", "- Code freeze for 1.1: **18 January**.\n- Beta testing cohort: **25 volunteers**."),
+            ],
+            action_items: vec![
+                item("Publish updated permission troubleshooting steps", Some("Design & Eng"), Some("Friday"), false),
+                item("Benchmark two-hour transcript export memory", Some("Me"), Some("Tuesday"), true),
+            ],
+            decisions: vec!["Ship export improvements in January; defer mobile scoping to February.".into()],
+            follow_ups: vec!["Review beta cohort feedback on 25 January.".into()],
+        });
+        s.meetings.insert(0, m);
+        s.selected = Some("m_DEMO000000000010".into());
     }),
     ("consent-guide", |s| {
         fixture(s);
@@ -533,8 +705,3 @@ pub static SCENES: &[(&str, fn(&mut App))] = &[
     ("loading", |s| s.phase = Phase::Loading),
     ("failed", |s| s.phase = Phase::Failed("The key for your library is missing from the system keychain.".into())),
 ];
-
-#[allow(dead_code)]
-pub fn is_trial_expired(s: &App) -> bool {
-    matches!(s.entitlement, Entitlement::TrialExpired { .. })
-}

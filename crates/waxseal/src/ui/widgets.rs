@@ -20,7 +20,6 @@ icons! {
     LOCK = r#"<rect x="3.5" y="7" width="9" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M5.5 7V5.5A2.5 2.5 0 0 1 10.5 5.5V7" stroke="currentColor" stroke-width="1.2" fill="none"/>"#;
     EXPORT = r#"<path d="M8 2.5V10M5 5.5L8 2.5L11 5.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M3.5 9.5V13H12.5V9.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#;
     IMPORT = r#"<path d="M8 2.5V10M5 7L8 10L11 7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M3.5 9.5V13H12.5V9.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#;
-    COPY = r#"<rect x="5.5" y="5.5" width="7" height="8" rx="1.2" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M3.5 10.5V3.8C3.5 3.1 4.1 2.5 4.8 2.5H10" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/>"#;
     TRASH = r#"<path d="M3 4.5H13M6.5 4.5V3H9.5V4.5M4.5 4.5L5 13.5H11L11.5 4.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#;
     PLAY = r#"<path d="M5 3.5V12.5L12.5 8Z" fill="currentColor"/>"#;
     PAUSE = r#"<rect x="4.5" y="3.5" width="2.5" height="9" rx="0.8" fill="currentColor"/><rect x="9" y="3.5" width="2.5" height="9" rx="0.8" fill="currentColor"/>"#;
@@ -50,11 +49,7 @@ pub fn rule(ink: &Ink) -> El {
 
 /// The brand mark: a small seal with an impressed waveform.
 pub fn seal(size: f32, ink: &Ink) -> El {
-    row().size(size, size).radius(size / 2.0).fill(ink.wax).center().a11y_hidden().child(icon(&SEAL, size * 0.66).color(if ink.dark {
-        Color::from_oklab([0.2, 0.02, 0.02, 1.0])
-    } else {
-        ink.on_wax
-    }))
+    row().size(size, size).radius(size / 2.0).fill(ink.wax).center().a11y_hidden().child(icon(&SEAL, size * 0.66).color(ink.on_wax))
 }
 
 /// A wordmark: seal + "Waxseal" in the display serif.
@@ -64,7 +59,7 @@ pub fn wordmark(ink: &Ink) -> El {
 
 /// The primary call to action in wax red.
 pub fn wax_button(key: &str, label: &str, ic: Option<&'static Icon>, ink: &Ink, enabled: bool, f: impl Fn(&mut App, &mut Tx) + 'static) -> El {
-    let fg = ink.on_wax;
+    let fg = if enabled { ink.on_wax } else { ink.ink3 };
     let mut b = row()
         .key(key.to_owned())
         .role("button")
@@ -75,12 +70,12 @@ pub fn wax_button(key: &str, label: &str, ic: Option<&'static Icon>, ink: &Ink, 
         .gap(8.0)
         .center()
         .radius(6.0)
-        .fill(if enabled { ink.wax } else { ink.wax.alpha(0.45) })
-        .focus_ring(2.0, 2.0, ink.wax.alpha(0.5));
+        .fill(if enabled { ink.wax } else { ink.paper3 })
+        .focus_ring(2.0, 2.0, ink.wax_ink.alpha(0.55));
     if enabled {
         b = b.hover_fill(ink.wax2).press_fill(ink.wax.mix(Color::BLACK, 0.15)).cursor(rune::Cursor::Pointer).on_press_tx(f);
     } else {
-        b = b.disabled(true);
+        b = b.border(1.0, ink.rule).disabled(true);
     }
     if let Some(i) = ic {
         b = b.child(icon(i, 14.0).color(fg));

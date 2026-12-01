@@ -42,6 +42,7 @@ fn list(s: &App, k: &Kit, ink: &Ink) -> El {
                 .gap(8.0)
                 .center_y()
                 .radius(6.0)
+                .border(1.0, if selected { ink.wax_ink.alpha(0.45) } else { rune::Color::TRANSPARENT })
                 .fill(if selected { ink.wax_tint } else { rune::Color::TRANSPARENT })
                 .hover_fill(if selected { ink.wax_tint } else { ink.paper3 })
                 .cursor(rune::Cursor::Pointer)

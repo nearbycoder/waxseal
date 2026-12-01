@@ -1,18 +1,13 @@
 #!/usr/bin/env bash
-# Assembles a Waxseal release from the CI build of a tag plus the locally built macOS disk image,
-# and (with --publish) posts it on the public nearbycoder/waxseal-site repository.
+# Syncs a GitHub Release on nearbycoder/waxseal into the website's signed update manifest
+# (`site/src/static/updates/latest.json`) and download metadata (`site/src/data/release.json`).
 #
-#   packaging/release.sh v1.0.0-beta.1 [--run <Build run id>] [--publish]
+#   packaging/release.sh v1.0.0 [--run <Build run id>] [--publish]
 #
-# 1. Downloads the tag's Build artifacts (Linux, Windows) from the source repository.
-# 2. Adds dist/Waxseal-<version>-macos-universal.dmg from
-#    `packaging/macos/build-app.sh --universal --dmg` (signed and notarized when set up).
-# 3. Writes SHA256SUMS and the signed update manifest, site/src/static/updates/latest.json,
-#    with the update key in UPDATE_SIGNING_KEY_FILE (default .dev-keys/update-signing.seed).
-#    It also fills in the sizes and date in site/src/data/release.json.
-# 4. --publish: creates or updates the GitHub release (a pre-release while the version has a
-#    pre-release suffix) and uploads every file. Then publish the website
-#    (site/scripts/publish.sh) so the download links and the update manifest go live.
+# Normal releases are built and published automatically by `.github/workflows/build.yml` when
+# a `v*` tag is pushed. This script handles signing the update manifest (using the local private
+# key in UPDATE_SIGNING_KEY_FILE, default `.dev-keys/update-signing.seed`) and updating the
+# website's file sizes, or assembling & publishing a release manually from a workflow run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -28,30 +23,27 @@ while [ $# -gt 0 ]; do
   esac
 done
 VERSION=${TAG#v}
-PUBLIC_REPO=nearbycoder/waxseal-site
+RELEASE_REPO=nearbycoder/waxseal
 KEY=${UPDATE_SIGNING_KEY_FILE:-.dev-keys/update-signing.seed}
 OUT=dist/release-$VERSION
 FILES=$OUT/files
 
-if [ -z "$RUN" ]; then
-  RUN=$(gh run list --workflow build.yml --branch "$TAG" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-fi
-[ -n "$RUN" ] && [ "$RUN" != "null" ] || { echo "no successful Build run for $TAG; pass --run <id>" >&2; exit 1; }
-
 rm -rf "$OUT"; mkdir -p "$FILES"
-echo "==> Downloading the artifacts of run $RUN"
-gh run download "$RUN" -D "$OUT/ci"
-cp "$OUT"/ci/waxseal-linux/* "$OUT"/ci/waxseal-windows/* "$FILES/"
-DMG="dist/Waxseal-$VERSION-macos-universal.dmg"
-[ -f "$DMG" ] || { echo "missing $DMG: run packaging/macos/build-app.sh --universal --dmg" >&2; exit 1; }
-cp "$DMG" "$FILES/"
+if [ -n "$RUN" ]; then
+  echo "==> Downloading the artifacts of run $RUN"
+  gh run download "$RUN" -R "$RELEASE_REPO" -D "$OUT/ci"
+  cp "$OUT"/ci/waxseal-linux/* "$OUT"/ci/waxseal-windows/* "$OUT"/ci/waxseal-macos/* "$FILES/"
+else
+  echo "==> Downloading release assets for $TAG from $RELEASE_REPO"
+  gh release download "$TAG" -R "$RELEASE_REPO" -D "$FILES"
+fi
 
 expected=(
-  "Waxseal-$VERSION-macos-universal.dmg"
-  "Waxseal-$VERSION-windows-x64-setup.exe"
-  "Waxseal-$VERSION-windows-x64-portable.zip"
-  "Waxseal-$VERSION-linux-x86_64.AppImage"
-  "waxseal_${VERSION}_amd64.deb"
+  "Waxseal-macos-universal.dmg"
+  "Waxseal-windows-x64-setup.exe"
+  "Waxseal-windows-x64-portable.zip"
+  "Waxseal-linux-x86_64.AppImage"
+  "waxseal-linux-amd64.deb"
 )
 for f in "${expected[@]}"; do [ -f "$FILES/$f" ] || { echo "missing $f" >&2; exit 1; }; done
 (cd "$FILES" && shasum -a 256 "${expected[@]}" > SHA256SUMS)
@@ -59,23 +51,26 @@ echo "==> Checksums"; cat "$FILES/SHA256SUMS"
 
 echo "==> Update manifest"
 mkdir -p site/src/static/updates
-python3 - "$VERSION" "$TAG" "$FILES" "$PUBLIC_REPO" <<'PY'
+python3 - "$VERSION" "$TAG" "$FILES" "$RELEASE_REPO" <<'PY'
 import hashlib, json, os, re, sys, datetime
 version, tag, files, repo = sys.argv[1:5]
 date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
 names = {
-    "macos-universal": f"Waxseal-{version}-macos-universal.dmg",
-    "windows-x64": f"Waxseal-{version}-windows-x64-setup.exe",
-    "windows-x64-portable": f"Waxseal-{version}-windows-x64-portable.zip",
-    "linux-x86_64-appimage": f"Waxseal-{version}-linux-x86_64.AppImage",
-    "linux-amd64-deb": f"waxseal_{version}_amd64.deb",
+    "macos-universal": "Waxseal-macos-universal.dmg",
+    "windows-x64": "Waxseal-windows-x64-setup.exe",
+    "windows-x64-portable": "Waxseal-windows-x64-portable.zip",
+    "linux-x86_64-appimage": "Waxseal-linux-x86_64.AppImage",
+    "linux-amd64-deb": "waxseal-linux-amd64.deb",
 }
 assets = {}
 for key, name in names.items():
     path = os.path.join(files, name)
     data = open(path, "rb").read()
-    assets[key] = {"url": f"https://github.com/{repo}/releases/download/{tag}/{name}", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
-# Release notes: this version's section of CHANGELOG.md, first paragraph.
+    assets[key] = {
+        "url": f"https://github.com/{repo}/releases/download/{tag}/{name}",
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "size": len(data),
+    }
 notes = ""
 log = open("CHANGELOG.md", encoding="utf-8").read()
 m = re.search(r"^## " + re.escape(version) + r"\b.*?\n(.*?)(?=^## |\Z)", log, re.S | re.M)
@@ -85,28 +80,29 @@ manifest = {
     "version": version,
     "date": date,
     "notes": notes or f"Waxseal {version}",
-    "page": "https://nearbycoder.github.io/waxseal-site/#download",
+    "page": f"https://github.com/{repo}/releases/tag/{tag}",
     "assets": assets,
     "prerelease": "-" in version,
 }
 json.dump(manifest, open("site/src/static/updates/latest.json", "w"), indent=2)
-# The website's download section shows sizes and the date.
 rel_path = "site/src/data/release.json"
-rel = json.load(open(rel_path))
-rel["version"], rel["date"], rel["prerelease"] = version, date, "-" in version
-for platform in rel["platforms"]:
-    for f in platform["files"]:
-        name = f["file"].replace("{version}", version)
-        p = os.path.join(files, name)
-        if os.path.exists(p):
-            f["size"] = os.path.getsize(p)
-json.dump(rel, open(rel_path, "w"), indent=2)
-open(rel_path, "a").write("\n")
+if os.path.exists(rel_path):
+    rel = json.load(open(rel_path))
+    rel["version"], rel["date"], rel["prerelease"] = version, date, "-" in version
+    for platform in rel["platforms"]:
+        for f in platform["files"]:
+            name = f["file"].replace("{version}", version)
+            p = os.path.join(files, name)
+            if os.path.exists(p):
+                f["size"] = os.path.getsize(p)
+    json.dump(rel, open(rel_path, "w"), indent=2)
+    open(rel_path, "a").write("\n")
 PY
 cargo xtask sign-manifest --key "$KEY" site/src/static/updates/latest.json
+cargo xtask verify-manifest site/src/static/updates/latest.json --files "$FILES"
 
 if [ "$PUBLISH" = 1 ]; then
-  echo "==> Publishing on $PUBLIC_REPO"
+  echo "==> Publishing on $RELEASE_REPO"
   PRE=(); [[ "$VERSION" == *-* ]] && PRE=(--prerelease)
   NOTES="$OUT/notes.md"
   python3 - "$VERSION" > "$NOTES" <<'PY'
@@ -117,14 +113,14 @@ m = re.search(r"^## " + re.escape(version) + r"\b.*?\n(.*?)(?=^## |\Z)", log, re
 body = m.group(1).strip() if m else f"Waxseal {version}"
 print(body)
 print()
-print("Checksums are in `SHA256SUMS`. These builds are not code-signed yet; the website's download section explains how to open them on each system.")
+print("Checksums are in `SHA256SUMS`. These builds are currently unsigned; see the README and download page for first-launch instructions on macOS, Windows and Linux.")
 PY
-  if gh release view "$TAG" -R "$PUBLIC_REPO" >/dev/null 2>&1; then
-    gh release upload "$TAG" -R "$PUBLIC_REPO" --clobber "$FILES"/*
-    gh release edit "$TAG" -R "$PUBLIC_REPO" --notes-file "$NOTES" "${PRE[@]}"
+  if gh release view "$TAG" -R "$RELEASE_REPO" >/dev/null 2>&1; then
+    gh release upload "$TAG" -R "$RELEASE_REPO" --clobber "$FILES"/*
+    gh release edit "$TAG" -R "$RELEASE_REPO" --notes-file "$NOTES" "${PRE[@]}"
   else
-    gh release create "$TAG" -R "$PUBLIC_REPO" --target main --title "Waxseal $VERSION" --notes-file "$NOTES" "${PRE[@]}" "$FILES"/*
+    gh release create "$TAG" -R "$RELEASE_REPO" --target main --title "Waxseal $VERSION" --notes-file "$NOTES" "${PRE[@]}" "$FILES"/*
   fi
-  echo "==> Released: https://github.com/$PUBLIC_REPO/releases/tag/$TAG"
-  echo "    Now publish the website so the manifest and sizes go live: site/scripts/publish.sh <checkout>"
+  echo "==> Released: https://github.com/$RELEASE_REPO/releases/tag/$TAG"
 fi
+echo "Next: publish the website so updates/latest.json and download sizes go live: site/scripts/publish.sh <checkout>"

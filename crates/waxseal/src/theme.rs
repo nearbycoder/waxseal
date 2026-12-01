@@ -39,6 +39,9 @@ pub struct Ink {
     pub rule: Color,
     pub wax: Color,
     pub wax2: Color,
+    /// Accent colour for text and small icons on paper (brighter than `wax` in dark mode so
+    /// it keeps AA contrast against dark lamplight paper while `wax` stays rich oxblood for fills).
+    pub wax_ink: Color,
     pub wax_tint: Color,
     pub on_wax: Color,
     pub gilt: Color,
@@ -60,10 +63,11 @@ impl Ink {
                 ink2: c("#C2B8A8"),
                 ink3: c("#978C7C"),
                 rule: c("#352E26"),
-                wax: c("#D0574A"),
-                wax2: c("#E06A5C"),
-                wax_tint: c("#2A1A16"),
-                on_wax: c("#1A0D0A"),
+                wax: c("#B53B30"),
+                wax2: c("#C9493D"),
+                wax_ink: c("#E57265"),
+                wax_tint: c("#291916"),
+                on_wax: c("#FFF8F2"),
                 gilt: c("#C9A564"),
                 link: c("#8DB3D6"),
                 sage: c("#8FB592"),
@@ -80,7 +84,8 @@ impl Ink {
                 ink3: c("#6F665A"),
                 rule: c("#D8CCB6"),
                 wax: c("#8B2A22"),
-                wax2: c("#A8362C"),
+                wax2: c("#A6342A"),
+                wax_ink: c("#8B2A22"),
                 wax_tint: c("#F2E2DC"),
                 on_wax: c("#FFF8F2"),
                 gilt: c("#9C7A3C"),
@@ -95,6 +100,10 @@ impl Ink {
 /// rune-kit's semantic tokens, seeded from the palette.
 pub fn kit(ink: &Ink) -> Kit {
     let mut k = Kit::from_palette(PaletteSeed { bg: ink.paper, fg: ink.ink, accent: ink.wax });
+    k.c.bg_deep = ink.paper2;
+    k.c.border_muted = ink.rule;
+    k.c.knob = if ink.dark { ink.ink } else { ink.on_wax };
+    k.c.knob_on = ink.on_wax;
     k.radius.sm = 4.0;
     k.radius.md = 6.0;
     k
