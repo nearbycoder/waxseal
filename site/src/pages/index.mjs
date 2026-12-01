@@ -664,7 +664,7 @@ function download(ctx) {
       <dl class="reqs-grid">
         ${platforms.map((p) => `<div><dt>${p.name}</dt>${reqs[p.id].map((r) => `<dd>${r}</dd>`).join('')}</div>`).join('\n        ')}
       </dl>
-      <p class="reqs-note">About 30&nbsp;MB to download, plus a one-time model download on first run.</p>
+      <p class="reqs-note">15 to 55&nbsp;MB to download, depending on the system, plus a one-time model download on first run.</p>
     </div>
 
     <div class="notice" id="unsigned">
