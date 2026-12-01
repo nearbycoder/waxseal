@@ -766,7 +766,8 @@ fn page_lines(markdown: &str, meta: &DocMeta) -> Vec<Vec<String>> {
 fn pdftotext(pdf: &[u8]) -> Option<String> {
     let path = std::env::temp_dir().join(format!("waxseal-export-test-{}-{:?}.pdf", std::process::id(), std::thread::current().id()));
     std::fs::write(&path, pdf).ok()?;
-    let output = std::process::Command::new("pdftotext").arg(&path).arg("-").output();
+    // Ask for UTF-8: Windows builds of pdftotext otherwise write the system's legacy code page.
+    let output = std::process::Command::new("pdftotext").args(["-enc", "UTF-8"]).arg(&path).arg("-").output();
     let _ = std::fs::remove_file(&path);
     let output = output.ok()?;
     output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
