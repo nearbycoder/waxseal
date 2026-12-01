@@ -1,0 +1,195 @@
+# Builds, tests and packages Waxseal on Linux and Windows for every change to main, and on
+# macOS too for release tags and manual runs (macOS minutes cost ten times as much; day-to-day
+# macOS builds happen locally with packaging/macos/build-app.sh). Each job runs the real speech
+# and notes engines from the package on synthesized speech before uploading the installers.
+#
+# Signing is wired but off until these secrets exist (see RELEASE.md):
+#   macOS:   MACOS_CERTIFICATE (base64 .p12), MACOS_CERTIFICATE_PASSWORD, MACOS_SIGN_IDENTITY,
+#            APPLE_API_KEY (base64 .p8), APPLE_API_KEY_ID, APPLE_API_ISSUER
+#   Windows: WINDOWS_CERTIFICATE (base64 .pfx), WINDOWS_CERTIFICATE_PASSWORD
+# Production keys (public halves, as repository variables): WAXSEAL_LICENSE_PUBKEY,
+# WAXSEAL_UPDATE_PUBKEY. Without them builds trust the development keys and say so.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - 'crates/**'
+      - 'xtask/**'
+      - 'packaging/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: Also build macOS
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  WAXSEAL_LICENSE_PUBKEY: ${{ vars.WAXSEAL_LICENSE_PUBKEY }}
+  WAXSEAL_UPDATE_PUBKEY: ${{ vars.WAXSEAL_UPDATE_PUBKEY }}
+  SMOKE_TEXT: Please review the Henderson lease before Thursday and check who pays for the roof repairs.
+  SMOKE_EXPECT: henderson,lease,roof
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends cmake clang libclang-dev pkg-config \
+            libasound2-dev libfontconfig1-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 \
+            mesa-vulkan-drivers espeak-ng
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-linux
+      - name: Format and lints
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --release --locked --workspace --exclude waxseal-stt --exclude waxseal-llm --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --release --locked --workspace --exclude waxseal-stt --exclude waxseal-llm
+      - name: Package (AppImage, .deb)
+        run: packaging/linux/build.sh
+      - name: Check the packages
+        run: |
+          dpkg-deb --info dist/*.deb
+          dpkg-deb --contents dist/*.deb | grep -E 'usr/lib/waxseal/waxseal(-stt|-llm)?$'
+          cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/dist/*.AppImage --appimage-extract >/dev/null
+          test -x squashfs-root/usr/bin/waxseal && test -x squashfs-root/usr/bin/waxseal-stt && test -x squashfs-root/usr/bin/waxseal-llm
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: smoke-models-v1
+      - name: Smoke test the packaged engines
+        run: |
+          cargo xtask fetch-model whisper-base-q5_1 qwen3-1.7b-q4_k_m
+          espeak-ng -s 140 -w "$RUNNER_TEMP/smoke.wav" "$SMOKE_TEXT"
+          cargo xtask demo-notes --wav "$RUNNER_TEMP/smoke.wav" --bin-dir "$RUNNER_TEMP/squashfs-root/usr/bin" \
+            --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --no-gpu --expect "$SMOKE_EXPECT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: waxseal-linux
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 150
+    env:
+      LIBCLANG_PATH: C:\Program Files\LLVM\bin
+      HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-windows
+      - name: Test
+        run: cargo test --release --locked --workspace --exclude waxseal-stt --exclude waxseal-llm
+      - name: Signing certificate
+        if: env.HAS_WINDOWS_CERT == 'true'
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String('${{ secrets.WINDOWS_CERTIFICATE }}'))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          "WINDOWS_SIGN_COMMAND=& '$($signtool.FullName)' sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /f '$pfx' /p '${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}'" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Package (installer, portable zip)
+        shell: pwsh
+        run: packaging/windows/build.ps1
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: smoke-models-v1
+      - name: Smoke test the packaged engines
+        shell: pwsh
+        run: |
+          cargo xtask fetch-model whisper-base-q5_1 qwen3-1.7b-q4_k_m
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $wav = Join-Path $env:RUNNER_TEMP 'smoke.wav'
+          $s.SetOutputToWaveFile($wav)
+          $s.Rate = -1
+          $s.Speak($env:SMOKE_TEXT)
+          $s.Dispose()
+          $portable = Join-Path $env:RUNNER_TEMP 'portable'
+          Expand-Archive (Get-ChildItem dist\*-portable.zip).FullName -DestinationPath $portable
+          cargo xtask demo-notes --wav $wav --bin-dir $portable --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --no-gpu --expect $env:SMOKE_EXPECT
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: waxseal-windows
+          path: dist/*
+          if-no-files-found: error
+
+  macos:
+    if: startsWith(github.ref, 'refs/tags/') || inputs.macos
+    runs-on: macos-14
+    timeout-minutes: 120
+    env:
+      HAS_MAC_CERT: ${{ secrets.MACOS_CERTIFICATE != '' }}
+      HAS_NOTARY: ${{ secrets.APPLE_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-macos
+      - name: Test
+        run: cargo test --release --locked --workspace --exclude waxseal-stt --exclude waxseal-llm
+      - name: Signing certificate
+        if: env.HAS_MAC_CERT == 'true'
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/sign.keychain-db"
+          echo '${{ secrets.MACOS_CERTIFICATE }}' | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p ci "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p ci "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P '${{ secrets.MACOS_CERTIFICATE_PASSWORD }}' -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k ci "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          echo "MACOS_SIGN_IDENTITY=${{ secrets.MACOS_SIGN_IDENTITY }}" >> "$GITHUB_ENV"
+      - name: Package (.app, disk image; Apple silicon)
+        run: packaging/macos/build-app.sh --dmg
+      - name: Notarize
+        if: env.HAS_MAC_CERT == 'true' && env.HAS_NOTARY == 'true'
+        run: |
+          echo '${{ secrets.APPLE_API_KEY }}' | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          APPLE_API_KEY_PATH="$RUNNER_TEMP/notary.p8" APPLE_API_KEY_ID='${{ secrets.APPLE_API_KEY_ID }}' \
+            APPLE_API_ISSUER='${{ secrets.APPLE_API_ISSUER }}' packaging/macos/notarize.sh dist/*.dmg
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: smoke-models-v1
+      - name: Smoke test the packaged engines
+        run: |
+          cargo xtask fetch-model whisper-base-q5_1 qwen3-1.7b-q4_k_m
+          say -o "$RUNNER_TEMP/smoke.aiff" "$SMOKE_TEXT"
+          afconvert -f WAVE -d LEI16@16000 -c 1 "$RUNNER_TEMP/smoke.aiff" "$RUNNER_TEMP/smoke.wav"
+          cargo xtask demo-notes --wav "$RUNNER_TEMP/smoke.wav" --bin-dir dist/Waxseal.app/Contents/MacOS \
+            --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --expect "$SMOKE_EXPECT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: waxseal-macos
+          path: dist/*.dmg
+          if-no-files-found: error

@@ -97,24 +97,31 @@ impl Engines {
         }
         let gpu = *self.gpu.lock().map_err(|e| e.to_string())? && !slot.cpu_only;
         let threads = self.hw.threads().to_string();
-        let (exe, mut args) = match kind {
-            ModelKind::Speech => (exe("waxseal-stt")?, vec!["--model".into(), path.display().to_string(), "--threads".into(), threads]),
+        let (name, mut args) = match kind {
+            ModelKind::Speech => ("waxseal-stt", vec!["--model".into(), path.display().to_string(), "--threads".into(), threads]),
             ModelKind::Notes => {
                 let ctx = engines::llm_context(&self.hw, spec).to_string();
-                (exe("waxseal-llm")?, vec!["--model".into(), path.display().to_string(), "--threads".into(), threads, "--ctx".into(), ctx])
+                ("waxseal-llm", vec!["--model".into(), path.display().to_string(), "--threads".into(), threads, "--ctx".into(), ctx])
             }
         };
+        let cpu_exe = exe(name)?;
+        // Windows and Linux ship a GPU (Vulkan) build of each engine, `<name>-gpu`, beside the
+        // CPU one: it needs the graphics driver's loader just to start, so the CPU build is the
+        // fallback. macOS has one build, whose Metal backend falls back with `--no-gpu`.
+        let gpu_exe = if gpu { worker::sibling_exe(&format!("{name}-gpu")) } else { None };
+        let first = gpu_exe.unwrap_or_else(|| cpu_exe.clone());
         if !gpu {
             args.push("--no-gpu".into());
         }
-        let started = Worker::spawn(&exe, &args, Duration::from_secs(240));
+        let started = Worker::spawn(&first, &args, Duration::from_secs(240));
         let w = match started {
             Ok(w) => w,
             Err(e) if gpu => {
                 // GPU drivers vary; the CPU always works.
+                eprintln!("waxseal: {name} on the GPU failed ({e}); using the CPU");
                 slot.cpu_only = true;
                 args.push("--no-gpu".into());
-                Worker::spawn(&exe, &args, Duration::from_secs(240)).map_err(|e2| format!("{e}; on the CPU: {e2}"))?
+                Worker::spawn(&cpu_exe, &args, Duration::from_secs(240)).map_err(|e2| format!("{e}; on the CPU: {e2}"))?
             }
             Err(e) => return Err(e.to_string()),
         };

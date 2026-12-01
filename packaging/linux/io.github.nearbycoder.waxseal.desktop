@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Waxseal
+GenericName=Meeting recorder
+Comment=Record, transcribe and summarize meetings on this computer
+Exec=waxseal %U
+Icon=io.github.nearbycoder.waxseal
+Terminal=false
+Categories=Office;AudioVideo;Audio;Recorder;
+Keywords=meeting;transcript;notes;recorder;dictation;
+MimeType=x-scheme-handler/waxseal;
+StartupNotify=true
+StartupWMClass=waxseal

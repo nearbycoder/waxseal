@@ -307,6 +307,8 @@ fn main() {
         });
     }
     let _tray = tray::install(handle.clone());
+    #[cfg(target_os = "windows")]
+    claim_url_scheme(handle.clone());
     #[cfg(feature = "autopilot")]
     if let Ok(plan) = std::env::var("WAXSEAL_AUTOPILOT") {
         // Float the test window so it keeps drawing (and can be captured) behind other apps.
@@ -314,6 +316,43 @@ fn main() {
         autopilot::start(handle.clone(), plan);
     }
     app.run();
+}
+
+/// The installer registers `waxseal://` for activation links; the portable build claims it
+/// itself the first time it runs where nothing handles it yet (never taking it from another
+/// install).
+#[cfg(target_os = "windows")]
+fn claim_url_scheme(handle: rune::AppHandle<App>) {
+    if windows_registry::CURRENT_USER.open(r"Software\Classes\waxseal").is_ok() {
+        return;
+    }
+    std::thread::spawn(move || {
+        if let Err(e) = block_on(handle.register_url_scheme("waxseal")) {
+            eprintln!("waxseal: couldn't register waxseal:// links: {e:?}");
+        }
+    });
+}
+
+/// Runs a future to completion on this thread.
+#[cfg(target_os = "windows")]
+fn block_on<F: std::future::Future>(f: F) -> F::Output {
+    use std::sync::Arc;
+    use std::task::{Context, Poll, Wake, Waker};
+    struct Unpark(std::thread::Thread);
+    impl Wake for Unpark {
+        fn wake(self: Arc<Self>) {
+            self.0.unpark();
+        }
+    }
+    let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
+    let mut cx = Context::from_waker(&waker);
+    let mut f = std::pin::pin!(f);
+    loop {
+        match f.as_mut().poll(&mut cx) {
+            Poll::Ready(v) => return v,
+            Poll::Pending => std::thread::park(),
+        }
+    }
 }
 
 fn app_prefers_shortcut() -> bool {

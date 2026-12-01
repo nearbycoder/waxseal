@@ -47,8 +47,9 @@ for b in $BINS; do
 done
 sed -e "s/@SHORT_VERSION@/$SHORT/" -e "s/@BUILD@/$BUILD/" packaging/macos/Info.plist.in > "$APP/Contents/Info.plist"
 cp packaging/icons/waxseal.icns "$APP/Contents/Resources/waxseal.icns"
-cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/" 2>/dev/null || true
-cp LICENSE.txt "$APP/Contents/Resources/" 2>/dev/null || true
+for f in THIRD_PARTY_NOTICES.md EULA.md LICENSE; do
+  if [ -f "$f" ]; then cp "$f" "$APP/Contents/Resources/"; fi
+done
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 IDENTITY=${MACOS_SIGN_IDENTITY:--}

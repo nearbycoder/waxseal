@@ -213,23 +213,34 @@ fn fetch_model(args: &[String]) -> Result<()> {
 /// speech worker (as the "Them" channel, in ~20 s chunks like a live recording), then write
 /// notes with the notes worker, and print them.
 ///
-/// `cargo xtask demo-notes --wav call.wav [--stt ggml-base-q5_1.bin] [--llm Qwen3-1.7B-Q4_K_M.gguf] [--template legal_memo] [--ctx 8192]`
+/// `cargo xtask demo-notes --wav call.wav [--stt ggml-base-q5_1.bin] [--llm Qwen3-1.7B-Q4_K_M.gguf] [--template legal_memo] [--ctx 8192] [--bin-dir dir] [--models dir] [--no-gpu] [--expect word,word]`
+///
+/// `--bin-dir` runs the engines from a package's staging directory instead of `target/release`;
+/// `--expect` fails unless the transcript contains each word and the notes have a summary (the
+/// CI smoke test).
 fn demo_notes(args: &[String]) -> Result<()> {
     use waxseal_core::{model, notes, summarize, templates, transcript, worker};
     let root = workspace_root();
     let wav = flag(args, "--wav").context("--wav is required")?;
-    let stt_model = root.join(".models").join(flag(args, "--stt").unwrap_or("ggml-large-v3-turbo-q5_0.bin"));
-    let llm_model = root.join(".models").join(flag(args, "--llm").unwrap_or("Qwen3-4B-Instruct-2507-Q4_K_M.gguf"));
+    let models = flag(args, "--models").map(PathBuf::from).unwrap_or_else(|| root.join(".models"));
+    let stt_model = models.join(flag(args, "--stt").unwrap_or("ggml-large-v3-turbo-q5_0.bin"));
+    let llm_model = models.join(flag(args, "--llm").unwrap_or("Qwen3-4B-Instruct-2507-Q4_K_M.gguf"));
     let template_id = flag(args, "--template").unwrap_or("general");
     let ctx: u32 = flag(args, "--ctx").unwrap_or("8192").parse()?;
-    let bin = root.join("target/release");
+    let bin = flag(args, "--bin-dir").map(PathBuf::from).unwrap_or_else(|| root.join("target/release"));
+    let exe = |name: &str| bin.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    let gpu_args: Vec<String> = if args.iter().any(|a| a == "--no-gpu") { vec!["--no-gpu".into()] } else { vec![] };
 
     let reader = hound::WavReader::open(wav)?;
-    anyhow::ensure!(reader.spec().sample_rate == 16_000 && reader.spec().channels == 1, "WAV must be 16 kHz mono");
-    let pcm: Vec<i16> = reader.into_samples::<i16>().collect::<Result<_, _>>()?;
+    let spec = reader.spec();
+    anyhow::ensure!(spec.bits_per_sample == 16 && spec.sample_format == hound::SampleFormat::Int, "WAV must be 16-bit PCM");
+    let raw: Vec<i16> = reader.into_samples::<i16>().collect::<Result<_, _>>()?;
+    let pcm = to_16k_mono(&raw, spec.channels as usize, spec.sample_rate);
 
     let t = std::time::Instant::now();
-    let mut stt = worker::Worker::spawn(&bin.join("waxseal-stt"), &["--model".into(), stt_model.display().to_string()], std::time::Duration::from_secs(120))?;
+    let mut stt_args = vec!["--model".into(), stt_model.display().to_string()];
+    stt_args.extend(gpu_args.iter().cloned());
+    let mut stt = worker::Worker::spawn(&exe("waxseal-stt"), &stt_args, std::time::Duration::from_secs(120))?;
     eprintln!("speech engine ready: {} on {} in {:.1}s", stt.ready.model, stt.ready.backend, stt.ready.load_secs);
     let mut m = model::Meeting::new("Demo call", model::MeetingSource::Imported { file_name: wav.into() }, template_id, chrono::Utc::now());
     m.speakers = vec![model::Speaker { id: "them".into(), label: "Them".into(), channel: model::Channel::Them }];
@@ -251,11 +262,9 @@ fn demo_notes(args: &[String]) -> Result<()> {
     eprintln!("transcribed {:.0}s of audio into {} segments in {:.1}s", pcm.len() as f32 / 16_000.0, m.segments.len(), t.elapsed().as_secs_f32());
 
     let t = std::time::Instant::now();
-    let mut llm = worker::Worker::spawn(
-        &bin.join("waxseal-llm"),
-        &["--model".into(), llm_model.display().to_string(), "--ctx".into(), ctx.to_string()],
-        std::time::Duration::from_secs(300),
-    )?;
+    let mut llm_args = vec!["--model".into(), llm_model.display().to_string(), "--ctx".into(), ctx.to_string()];
+    llm_args.extend(gpu_args.iter().cloned());
+    let mut llm = worker::Worker::spawn(&exe("waxseal-llm"), &llm_args, std::time::Duration::from_secs(300))?;
     eprintln!("notes engine ready: {} on {} ({} ctx) in {:.1}s", llm.ready.model, llm.ready.backend, llm.ready.n_ctx, llm.ready.load_secs);
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let mut tokens = 0u32;
@@ -266,7 +275,37 @@ fn demo_notes(args: &[String]) -> Result<()> {
     let result = summarize::summarize(&mut client, &m, &template, &model_name, &mut |p| eprintln!("  {:?} {}/{}", p.stage, p.done, p.total), &cancel)?;
     llm.shutdown();
     eprintln!("notes written in {:.1}s", t.elapsed().as_secs_f32());
+    let summary_ok = !result.summary.trim().is_empty();
     m.notes = Some(result);
     println!("{}", notes::standalone_markdown(&m, notes::Include { notes: true, transcript: true }, &template.header_note));
+    if let Some(words) = flag(args, "--expect") {
+        let said = m.segments.iter().map(|s| s.text.to_lowercase()).collect::<Vec<_>>().join(" ");
+        let missing: Vec<&str> = words.split(',').map(str::trim).filter(|w| !w.is_empty() && !said.contains(&w.to_lowercase())).collect();
+        anyhow::ensure!(missing.is_empty(), "the transcript is missing {missing:?}: {said}");
+        anyhow::ensure!(summary_ok, "the notes have no summary");
+        eprintln!("smoke test passed: the transcript has {words}, and the notes have a summary");
+    }
     Ok(())
+}
+
+/// Downmixes interleaved 16-bit PCM to mono and resamples it to 16 kHz (linear; enough for a
+/// smoke test of synthesized speech).
+fn to_16k_mono(samples: &[i16], channels: usize, rate: u32) -> Vec<i16> {
+    let channels = channels.max(1);
+    let mono: Vec<f32> = samples.chunks(channels).map(|f| f.iter().map(|&s| s as f32).sum::<f32>() / f.len() as f32).collect();
+    if rate == 16_000 || mono.is_empty() {
+        return mono.into_iter().map(|s| s as i16).collect();
+    }
+    let step = rate as f64 / 16_000.0;
+    let n = (mono.len() as f64 / step) as usize;
+    (0..n)
+        .map(|i| {
+            let x = i as f64 * step;
+            let j = x as usize;
+            let t = (x - j as f64) as f32;
+            let a = mono[j];
+            let b = mono.get(j + 1).copied().unwrap_or(a);
+            (a + (b - a) * t) as i16
+        })
+        .collect()
 }
