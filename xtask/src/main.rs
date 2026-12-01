@@ -35,6 +35,7 @@ fn main() -> Result<()> {
     match cmd.as_str() {
         "keygen" => keygen(rest),
         "mint-license" => mint_license(rest),
+        "verify-manifest" => verify_manifest(rest),
         "sign-manifest" => sign_manifest(rest),
         "sha256" => sha256(rest),
         "pubkey" => {
@@ -171,6 +172,25 @@ fn sign_manifest(args: &[String]) -> Result<()> {
     waxseal_core::update::verify(&serde_json::to_string(&value)?, &public).map_err(|e| anyhow::anyhow!("self-check failed: {e}"))?;
     fs::write(path, serde_json::to_string_pretty(&value)? + "\n")?;
     println!("signed {path}");
+    Ok(())
+}
+
+/// `cargo xtask verify-manifest <file> [--files <dir>]`: checks an update manifest the way the
+/// app does, against the update key built into this checkout, and that each download matches it
+/// when `--files` holds them. (Fetch a published one with curl first.)
+fn verify_manifest(args: &[String]) -> Result<()> {
+    let src = *positional(args).first().context("manifest path required")?;
+    let text = fs::read_to_string(src)?;
+    let m = waxseal_core::update::verify(&text, &waxseal_core::update::embedded_public_key()).map_err(|e| anyhow::anyhow!("{e}"))?;
+    println!("valid signature: Waxseal {} ({}), prerelease={}", m.version, m.date, m.prerelease);
+    for (platform, a) in &m.assets {
+        println!("  {platform:24} {:>10} bytes  {}", a.size, a.url);
+        if let Some(dir) = flag(args, "--files") {
+            let name = a.url.rsplit('/').next().unwrap_or_default();
+            let bytes = fs::read(Path::new(dir).join(name)).with_context(|| format!("reading {name}"))?;
+            anyhow::ensure!(hex::encode(Sha256::digest(&bytes)) == a.sha256 && bytes.len() as u64 == a.size, "{name} doesn't match the manifest");
+        }
+    }
     Ok(())
 }
 

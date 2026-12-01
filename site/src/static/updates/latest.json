@@ -1,0 +1,35 @@
+{
+  "assets": {
+    "linux-amd64-deb": {
+      "sha256": "6a81b6696f4f798996084bd3ef9675932bdc389a7840f32218c23eb337f708c8",
+      "size": 18312188,
+      "url": "https://github.com/nearbycoder/waxseal-site/releases/download/v1.0.0-beta.1/waxseal_1.0.0-beta.1_amd64.deb"
+    },
+    "linux-x86_64-appimage": {
+      "sha256": "843407c444497003da7d734e4eccd8a20df584ba915f7d859a774193045e9cba",
+      "size": 26438136,
+      "url": "https://github.com/nearbycoder/waxseal-site/releases/download/v1.0.0-beta.1/Waxseal-1.0.0-beta.1-linux-x86_64.AppImage"
+    },
+    "macos-universal": {
+      "sha256": "f66eb9f9d27e137e78aabf93a63136966a78cafb9577021bee1635e1d4dea6cd",
+      "size": 52968302,
+      "url": "https://github.com/nearbycoder/waxseal-site/releases/download/v1.0.0-beta.1/Waxseal-1.0.0-beta.1-macos-universal.dmg"
+    },
+    "windows-x64": {
+      "sha256": "cf7e21de92fc45bd0256a1f2db385da9663d08538a0c8bf59aec2b9008741e0a",
+      "size": 14160458,
+      "url": "https://github.com/nearbycoder/waxseal-site/releases/download/v1.0.0-beta.1/Waxseal-1.0.0-beta.1-windows-x64-setup.exe"
+    },
+    "windows-x64-portable": {
+      "sha256": "2d19b7683aa36591546575252c64e0dad45e92b096b5e90ae18fbdf192bc4a4d",
+      "size": 22633858,
+      "url": "https://github.com/nearbycoder/waxseal-site/releases/download/v1.0.0-beta.1/Waxseal-1.0.0-beta.1-windows-x64-portable.zip"
+    }
+  },
+  "date": "2026-12-01",
+  "notes": "The first public build. Unsigned pre-release for macOS, Windows and Linux.",
+  "page": "https://nearbycoder.github.io/waxseal-site/#download",
+  "prerelease": true,
+  "signature": "hDhK_5OHGWDPkFVZgexx5vDY8oIFqxV8GLpPk380vM_c__aDwjISuz2ZahhCyVYVkWco-jb72Ybyg2wl2T9CCw",
+  "version": "1.0.0-beta.1"
+}
