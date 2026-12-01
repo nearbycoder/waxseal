@@ -20,3 +20,8 @@ The first public build. Unsigned pre-release for macOS, Windows and Linux.
 - Consent reminder before every recording, with a guide to recording-consent laws.
 - Meeting detection for Zoom, Teams, Webex, FaceTime and browser calls (optional).
 - 14-day trial with every feature; offline license activation.
+
+In this pre-release the Windows and Linux builds run the speech and notes engines on the CPU
+(an x86-64 processor with AVX2); GPU engines for Windows and Linux come in a later build. The Mac
+build uses the GPU (Metal). The builds are not code-signed yet: the download section explains how
+to open them.
