@@ -273,8 +273,10 @@ jobs:
           cargo xtask fetch-model whisper-base-q5_1 qwen3-1.7b-q4_k_m
           say -o "$RUNNER_TEMP/smoke.aiff" "$SMOKE_TEXT"
           afconvert -f WAVE -d LEI16@16000 -c 1 "$RUNNER_TEMP/smoke.aiff" "$RUNNER_TEMP/smoke.wav"
+          # GitHub-hosted macos-15 VMs do not expose a Metal GPU; the packaged universal
+          # binaries include Metal support, and we smoke-test them on CPU here.
           cargo xtask demo-notes --wav "$RUNNER_TEMP/smoke.wav" --bin-dir dist/Waxseal.app/Contents/MacOS \
-            --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --expect "$SMOKE_EXPECT"
+            --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --no-gpu --expect "$SMOKE_EXPECT"
       - uses: actions/upload-artifact@v4
         with:
           name: waxseal-macos
