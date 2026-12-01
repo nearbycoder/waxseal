@@ -233,7 +233,7 @@ function faq(ctx) {
     ],
     [
       'What does it need to run?',
-      `<p>macOS 14.2 or later on Apple silicon or Intel; Windows 10 or 11 on x64; or 64-bit Linux with PipeWire or PulseAudio. Waxseal uses the GPU where it can (Metal on the Mac, Vulkan on Windows and Linux) and falls back to the CPU.</p>`,
+      `<p>macOS 14.2 or later on Apple silicon or Intel; Windows 10 or 11 on x64; or 64-bit Linux with PipeWire or PulseAudio. On a PC the processor needs AVX2, which most have had since about 2015. Waxseal uses the GPU where it can (Metal on the Mac, Vulkan on Windows and Linux) and falls back to the CPU. 8 GB of memory is enough for the smaller models; 16 GB or more lets it use the larger, more accurate ones.</p>`,
     ],
     [
       'Which languages does it transcribe?',
@@ -601,8 +601,8 @@ function download(ctx) {
   const platforms = release.platforms;
   const reqs = {
     macos: ['macOS 14.2 or later', 'Apple silicon or Intel', 'GPU acceleration with Metal'],
-    windows: ['Windows 10 or 11', '64-bit (x64)', 'GPU acceleration with Vulkan, or the CPU'],
-    linux: ['64-bit (x86-64)', 'PipeWire or PulseAudio', 'GPU acceleration with Vulkan, or the CPU'],
+    windows: ['Windows 10 or 11', '64-bit (x64) with AVX2', 'GPU acceleration with Vulkan, or the CPU'],
+    linux: ['64-bit (x86-64) with AVX2', 'PipeWire or PulseAudio', 'GPU acceleration with Vulkan, or the CPU'],
   };
   const panel = (p) => {
     const [primary, ...rest] = [...p.files].sort((a, b) => (b.primary ? 1 : 0) - (a.primary ? 1 : 0));

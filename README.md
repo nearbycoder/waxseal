@@ -51,7 +51,11 @@ feature.
 | Windows | 10 and 11, x64 | WASAPI; the other side of a call is a loopback capture of the default output device | Vulkan |
 | Linux | x86-64 with PipeWire (through `pipewire-pulse`) or PulseAudio | The PulseAudio protocol; the other side of a call is the default output's monitor source | Vulkan |
 
-The engines fall back to the CPU when the GPU path fails. On Linux the library key goes to the
+The engines fall back to the CPU when the GPU path fails. On Windows and Linux the GPU (Vulkan)
+engines ship beside the CPU ones in release builds made from tags. The engines are compiled for a
+fixed CPU baseline rather than the build machine's (`packaging/engine-cpu.sh`): AVX2, FMA, F16C
+and BMI2 on x86-64 (the app says so instead of crashing on an older processor) and the M1
+baseline on Apple silicon. On Linux the library key goes to the
 Secret Service (GNOME Keyring, KWallet); without one, Waxseal keeps it in a file only your user
 can read and suggests adding a passcode.
 
