@@ -1,0 +1,21 @@
+Copyright (c) 2026 [Seller's legal name]. All rights reserved.
+
+Waxseal is proprietary software.
+
+This repository and everything in it that is not identified as third-party material, including
+the source code of the Waxseal application, its engine programs, libraries and developer tools,
+the license service and the website, together with its documentation, artwork and other files,
+is confidential and is the property of [Seller's legal name].
+
+No license or other right is granted to use, copy, modify, merge, publish, distribute,
+sublicense or sell any part of it, in source or in compiled form, except:
+
+  - with the prior written permission of [Seller's legal name]; or
+  - in the case of the compiled Waxseal application, as permitted by the Waxseal End User
+    License Agreement (EULA.md) that accompanies it.
+
+Third-party components included in or used by this repository remain under their own licenses.
+They are listed, with their license texts, in THIRD_PARTY_NOTICES.md. Nothing in this notice
+limits the rights those licenses give.
+
+Contact: [contact email]
