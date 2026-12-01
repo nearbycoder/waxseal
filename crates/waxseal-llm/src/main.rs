@@ -17,6 +17,8 @@ use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::params::LlamaModelParams;
 use llama_cpp_2::model::{LlamaChatMessage, LlamaModel};
 use llama_cpp_2::sampling::LlamaSampler;
+use llama_cpp_2::token::data::LlamaTokenData;
+use llama_cpp_2::token::data_array::LlamaTokenDataArray;
 use waxseal_core::ipc::{self, ChatMessage, Reply, Request};
 
 struct Args {
@@ -119,26 +121,41 @@ impl Engine {
             ctx.decode(&mut batch).context("reading the prompt")?;
         }
 
-        let mut chain = Vec::new();
-        if let Some(g) = grammar {
-            chain.push(LlamaSampler::grammar(&self.model, g, "root").map_err(|e| anyhow!("invalid grammar: {e:?}"))?);
-        }
-        if temperature <= 0.01 {
-            chain.push(LlamaSampler::greedy());
+        // The grammar is checked lazily, as llama.cpp's own sampler does: sample as usual, test
+        // only the chosen token against the grammar, and run the grammar over the whole
+        // vocabulary (~150k tokens) only when that token is rejected. Running it over every
+        // token at every step made notes take minutes on modest CPUs.
+        let mut grammar_sampler = match grammar {
+            Some(g) => Some(LlamaSampler::grammar(&self.model, g, "root").map_err(|e| anyhow!("invalid grammar: {e:?}"))?),
+            None => None,
+        };
+        let mut sampler = if temperature <= 0.01 {
+            LlamaSampler::chain_simple([LlamaSampler::greedy()])
         } else {
-            chain.push(LlamaSampler::top_k(40));
-            chain.push(LlamaSampler::top_p(0.9, 1));
-            chain.push(LlamaSampler::temp(temperature));
-            chain.push(LlamaSampler::dist(0x5eed));
-        }
-        let mut sampler = LlamaSampler::chain_simple(chain);
+            LlamaSampler::chain_simple([LlamaSampler::top_k(40), LlamaSampler::top_p(0.9, 1), LlamaSampler::temp(temperature), LlamaSampler::dist(0x5eed)])
+        };
 
         let mut out: Vec<u8> = Vec::new();
         let mut n_cur = tokens.len() as i32;
         let mut generated = 0u32;
         let mut stdout = io::stdout().lock();
         while generated < max_tokens {
-            let token = sampler.sample(&ctx, batch.n_tokens() - 1);
+            let idx = batch.n_tokens() - 1;
+            let mut candidates = ctx.token_data_array_ith(idx);
+            sampler.apply(&mut candidates);
+            let mut token = candidates.selected_token().context("the sampler chose no token")?;
+            if let Some(g) = grammar_sampler.as_mut() {
+                let mut one = LlamaTokenDataArray::new(vec![LlamaTokenData::new(token, 1.0, 0.0)], false);
+                g.apply(&mut one);
+                if !one.data[0].logit().is_finite() {
+                    let mut all = ctx.token_data_array_ith(idx);
+                    g.apply(&mut all);
+                    sampler.apply(&mut all);
+                    token = all.selected_token().context("the grammar allows no token here")?;
+                }
+                g.accept(token);
+            }
+            sampler.accept(token);
             if vocab.is_eog(token) {
                 break;
             }
