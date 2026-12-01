@@ -22,7 +22,6 @@ use sha2::{Digest, Sha256};
 mod icons;
 
 const LICENSE_CONTEXT: &[u8] = b"waxseal-license-v1\n";
-const UPDATE_CONTEXT: &[u8] = b"waxseal-update-v1\n";
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -41,6 +40,8 @@ fn main() -> Result<()> {
             Ok(())
         }
         "icons" => icons::run(&workspace_root()),
+        "fetch-model" => fetch_model(rest),
+        "demo-notes" => demo_notes(rest),
         other => bail!("unknown command {other}"),
     }
 }
@@ -158,14 +159,12 @@ fn sign_manifest(args: &[String]) -> Result<()> {
     let path = *positional(args).first().context("manifest path required")?;
     let text = fs::read_to_string(path)?;
     let mut value: serde_json::Value = serde_json::from_str(&text)?;
-    let obj = value.as_object_mut().context("manifest must be an object")?;
-    obj.remove("signature");
-    // serde_json's map is ordered by key (no `preserve_order`), so this is canonical.
-    let canonical = serde_json::to_string(&value)?;
-    let mut msg = UPDATE_CONTEXT.to_vec();
-    msg.extend_from_slice(canonical.as_bytes());
+    let msg = waxseal_core::update::signing_input(&value).context("manifest must be an object")?;
     let sig = B64.encode(key.sign(&msg).to_bytes());
     value.as_object_mut().expect("object").insert("signature".into(), serde_json::Value::String(sig));
+    // Verify with the key we just used, through the app's own verifier.
+    let public = key.verifying_key().to_bytes();
+    waxseal_core::update::verify(&serde_json::to_string(&value)?, &public).map_err(|e| anyhow::anyhow!("self-check failed: {e}"))?;
     fs::write(path, serde_json::to_string_pretty(&value)? + "\n")?;
     println!("signed {path}");
     Ok(())
@@ -177,5 +176,85 @@ fn sha256(args: &[String]) -> Result<()> {
         let name = Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         println!("{}  {name}", hex::encode(Sha256::digest(&bytes)));
     }
+    Ok(())
+}
+
+/// Downloads registry models (verified) into `--dir` (default `.models/`), for development.
+fn fetch_model(args: &[String]) -> Result<()> {
+    let dir = PathBuf::from(flag(args, "--dir").unwrap_or(".models"));
+    let ids = positional(args);
+    if ids.is_empty() {
+        for m in waxseal_core::engines::STT_MODELS.iter().chain(waxseal_core::engines::LLM_MODELS.iter()) {
+            println!("{:40} {:>9}  {}", m.id, m.size_label(), m.name);
+        }
+        return Ok(());
+    }
+    for id in ids {
+        let spec = waxseal_core::engines::find(id).with_context(|| format!("unknown model {id}"))?;
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let mut last = 0u64;
+        let path = waxseal_core::download::download(&dir, spec, |done, total| {
+            if done - last >= 50 << 20 || done == total {
+                last = done;
+                eprintln!("{id}: {} / {}", waxseal_core::engines::human_bytes(done), waxseal_core::engines::human_bytes(total));
+            }
+        }, &cancel)?;
+        println!("{id}: {}", path.display());
+    }
+    Ok(())
+}
+
+/// End-to-end check of the AI pipeline on real models: transcribe a 16 kHz mono WAV with the
+/// speech worker (as the "Them" channel, in ~20 s chunks like a live recording), then write
+/// notes with the notes worker, and print them.
+///
+/// `cargo xtask demo-notes --wav call.wav [--stt ggml-base-q5_1.bin] [--llm Qwen3-1.7B-Q4_K_M.gguf] [--template legal_memo] [--ctx 8192]`
+fn demo_notes(args: &[String]) -> Result<()> {
+    use waxseal_core::{model, notes, summarize, templates, transcript, worker};
+    let root = workspace_root();
+    let wav = flag(args, "--wav").context("--wav is required")?;
+    let stt_model = root.join(".models").join(flag(args, "--stt").unwrap_or("ggml-large-v3-turbo-q5_0.bin"));
+    let llm_model = root.join(".models").join(flag(args, "--llm").unwrap_or("Qwen3-4B-Instruct-2507-Q4_K_M.gguf"));
+    let template_id = flag(args, "--template").unwrap_or("general");
+    let ctx: u32 = flag(args, "--ctx").unwrap_or("8192").parse()?;
+    let bin = root.join("target/release");
+
+    let reader = hound::WavReader::open(wav)?;
+    anyhow::ensure!(reader.spec().sample_rate == 16_000 && reader.spec().channels == 1, "WAV must be 16 kHz mono");
+    let pcm: Vec<i16> = reader.into_samples::<i16>().collect::<Result<_, _>>()?;
+
+    let t = std::time::Instant::now();
+    let mut stt = worker::Worker::spawn(&bin.join("waxseal-stt"), &["--model".into(), stt_model.display().to_string()], std::time::Duration::from_secs(120))?;
+    eprintln!("speech engine ready: {} on {} in {:.1}s", stt.ready.model, stt.ready.backend, stt.ready.load_secs);
+    let mut m = model::Meeting::new("Demo call", model::MeetingSource::Imported { file_name: wav.into() }, template_id, chrono::Utc::now());
+    m.speakers = vec![model::Speaker { id: "them".into(), label: "Them".into(), channel: model::Channel::Them }];
+    for (i, chunk) in pcm.chunks(16_000 * 20).enumerate() {
+        let offset = i as u64 * 20_000;
+        let prompt = transcript::tail_for(&m, "them", 200);
+        let (lang, segs) = stt.transcribe(chunk, offset, "auto", &prompt)?;
+        m.language.get_or_insert(lang);
+        for s in segs {
+            if let Some(text) = transcript::clean_text(&s.text, s.no_speech) {
+                transcript::insert_segment(&mut m, model::Segment { id: 0, speaker: "them".into(), start_ms: s.start_ms, end_ms: s.end_ms, text, edited: false });
+            }
+        }
+    }
+    stt.shutdown();
+    eprintln!("transcribed {:.0}s of audio into {} segments in {:.1}s", pcm.len() as f32 / 16_000.0, m.segments.len(), t.elapsed().as_secs_f32());
+
+    let t = std::time::Instant::now();
+    let mut llm = worker::Worker::spawn(&bin.join("waxseal-llm"), &["--model".into(), llm_model.display().to_string(), "--ctx".into(), ctx.to_string()], std::time::Duration::from_secs(300))?;
+    eprintln!("notes engine ready: {} on {} ({} ctx) in {:.1}s", llm.ready.model, llm.ready.backend, llm.ready.n_ctx, llm.ready.load_secs);
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let mut tokens = 0u32;
+    let mut on_tokens = |n: u32| tokens = n;
+    let template = templates::find(&[], &templates::builtin(), template_id).context("template")?.clone();
+    let model_name = llm.ready.model.clone();
+    let mut client = worker::LlmWorker { worker: &mut llm, cancel: &cancel, temperature: 0.3, on_tokens: &mut on_tokens };
+    let result = summarize::summarize(&mut client, &m, &template, &model_name, &mut |p| eprintln!("  {:?} {}/{}", p.stage, p.done, p.total), &cancel)?;
+    llm.shutdown();
+    eprintln!("notes written in {:.1}s", t.elapsed().as_secs_f32());
+    m.notes = Some(result);
+    println!("{}", notes::standalone_markdown(&m, notes::Include { notes: true, transcript: true }, &template.header_note));
     Ok(())
 }

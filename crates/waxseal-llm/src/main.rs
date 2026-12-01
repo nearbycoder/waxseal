@@ -1,4 +1,208 @@
+//! `waxseal-llm` — the notes engine. A child process of the app: it loads one GGUF model with
+//! llama.cpp and answers chat completions over stdin/stdout (`waxseal_core::ipc`). Running in
+//! its own process keeps model memory and GPU driver faults away from the app and recordings.
+//!
+//! ```text
+//! waxseal-llm --model <file.gguf> [--ctx 8192] [--threads 6] [--no-gpu]
+//! ```
+
+use std::io::{self, BufReader};
+use std::num::NonZeroU32;
+use std::time::Instant;
+
+use anyhow::{Context, Result, anyhow};
+use llama_cpp_2::context::params::LlamaContextParams;
+use llama_cpp_2::llama_backend::LlamaBackend;
+use llama_cpp_2::llama_batch::LlamaBatch;
+use llama_cpp_2::model::params::LlamaModelParams;
+use llama_cpp_2::model::{LlamaChatMessage, LlamaModel};
+use llama_cpp_2::sampling::LlamaSampler;
+use waxseal_core::ipc::{self, ChatMessage, Reply, Request};
+
+struct Args {
+    model: String,
+    ctx: u32,
+    threads: i32,
+    gpu: bool,
+}
+
+fn parse_args() -> Result<Args> {
+    let mut args = Args { model: String::new(), ctx: 8192, threads: 4, gpu: true };
+    let mut it = std::env::args().skip(1);
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--model" => args.model = it.next().context("--model needs a path")?,
+            "--ctx" => args.ctx = it.next().context("--ctx needs a number")?.parse()?,
+            "--threads" => args.threads = it.next().context("--threads needs a number")?.parse()?,
+            "--no-gpu" => args.gpu = false,
+            "--version" => {
+                println!("waxseal-llm {}", env!("CARGO_PKG_VERSION"));
+                std::process::exit(0);
+            }
+            other => return Err(anyhow!("unknown argument {other}")),
+        }
+    }
+    if args.model.is_empty() {
+        return Err(anyhow!("--model is required"));
+    }
+    Ok(args)
+}
+
+fn backend_name(gpu: bool) -> String {
+    if !gpu {
+        return "CPU".into();
+    }
+    if cfg!(feature = "metal") {
+        "Metal".into()
+    } else if cfg!(feature = "vulkan") {
+        "Vulkan".into()
+    } else if cfg!(feature = "cuda") {
+        "CUDA".into()
+    } else {
+        "CPU".into()
+    }
+}
+
+/// ChatML, which every model in the registry (Qwen3) uses, for when the GGUF's template
+/// can't be applied.
+fn chatml(messages: &[ChatMessage]) -> String {
+    let mut s = String::new();
+    for m in messages {
+        s.push_str(&format!("<|im_start|>{}\n{}<|im_end|>\n", m.role, m.content));
+    }
+    s.push_str("<|im_start|>assistant\n");
+    s
+}
+
+fn render_prompt(model: &LlamaModel, messages: &[ChatMessage]) -> String {
+    let chat: Option<Vec<LlamaChatMessage>> = messages.iter().map(|m| LlamaChatMessage::new(m.role.clone(), m.content.clone()).ok()).collect();
+    match (model.chat_template(None), chat) {
+        (Ok(tmpl), Some(chat)) => model.apply_chat_template(&tmpl, &chat, true).unwrap_or_else(|_| chatml(messages)),
+        _ => chatml(messages),
+    }
+}
+
+struct Engine {
+    backend: LlamaBackend,
+    model: LlamaModel,
+    args: Args,
+}
+
+impl Engine {
+    fn complete(&self, id: u64, messages: &[ChatMessage], max_tokens: u32, temperature: f32, grammar: Option<&str>) -> Result<Reply> {
+        let started = Instant::now();
+        let prompt = render_prompt(&self.model, messages);
+        let vocab = self.model.vocab();
+        let tokens = vocab.tokenize(prompt.as_bytes(), true, true);
+        let n_ctx = self.args.ctx;
+        if tokens.len() as u32 + max_tokens > n_ctx {
+            return Err(anyhow!("prompt of {} tokens plus {max_tokens} to generate exceeds the {n_ctx}-token context", tokens.len()));
+        }
+        // A fresh context per request keeps requests independent and memory flat.
+        let n_batch = 512u32;
+        let params = LlamaContextParams::default()
+            .with_n_ctx(NonZeroU32::new(n_ctx))
+            .with_n_batch(n_batch)
+            .with_n_ubatch(n_batch)
+            .with_n_threads(self.args.threads)
+            .with_n_threads_batch(self.args.threads);
+        let mut ctx = self.model.new_context(&self.backend, params).context("creating the model context")?;
+
+        let mut batch = LlamaBatch::new(n_batch as usize, 1);
+        let last = tokens.len() - 1;
+        for (start, chunk) in tokens.chunks(n_batch as usize).enumerate().map(|(i, c)| (i * n_batch as usize, c)) {
+            batch.clear();
+            for (j, t) in chunk.iter().enumerate() {
+                let pos = start + j;
+                batch.add(*t, pos as i32, &[0], pos == last)?;
+            }
+            ctx.decode(&mut batch).context("reading the prompt")?;
+        }
+
+        let mut chain = Vec::new();
+        if let Some(g) = grammar {
+            chain.push(LlamaSampler::grammar(&self.model, g, "root").map_err(|e| anyhow!("invalid grammar: {e:?}"))?);
+        }
+        if temperature <= 0.01 {
+            chain.push(LlamaSampler::greedy());
+        } else {
+            chain.push(LlamaSampler::top_k(40));
+            chain.push(LlamaSampler::top_p(0.9, 1));
+            chain.push(LlamaSampler::temp(temperature));
+            chain.push(LlamaSampler::dist(0x5eed));
+        }
+        let mut sampler = LlamaSampler::chain_simple(chain);
+
+        let mut out: Vec<u8> = Vec::new();
+        let mut n_cur = tokens.len() as i32;
+        let mut generated = 0u32;
+        let mut stdout = io::stdout().lock();
+        while generated < max_tokens {
+            let token = sampler.sample(&ctx, batch.n_tokens() - 1);
+            if vocab.is_eog(token) {
+                break;
+            }
+            out.extend_from_slice(&vocab.token_to_piece(token, false, None));
+            generated += 1;
+            if generated % 32 == 0 {
+                ipc::write_reply(&mut stdout, &Reply::Progress { id, tokens: generated })?;
+            }
+            batch.clear();
+            batch.add(token, n_cur, &[0], true)?;
+            n_cur += 1;
+            ctx.decode(&mut batch).context("generating")?;
+        }
+        Ok(Reply::Completed {
+            id,
+            text: String::from_utf8_lossy(&out).into_owned(),
+            prompt_tokens: tokens.len() as u32,
+            completion_tokens: generated,
+            secs: started.elapsed().as_secs_f32(),
+        })
+    }
+}
+
 fn main() {
-    let b = llama_cpp_2::llama_backend::LlamaBackend::init();
-    println!("backend ok: {}", b.is_ok());
+    if let Err(e) = run() {
+        let _ = ipc::write_reply(&mut io::stdout().lock(), &Reply::Error { id: None, message: format!("{e:#}") });
+        eprintln!("waxseal-llm: {e:#}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<()> {
+    let args = parse_args()?;
+    let started = Instant::now();
+    let mut backend = LlamaBackend::init()?;
+    if std::env::var_os("WAXSEAL_ENGINE_LOG").is_none() {
+        backend.void_logs();
+    }
+    let gpu_layers = if args.gpu { 999 } else { 0 };
+    let params = LlamaModelParams::default().with_n_gpu_layers(gpu_layers);
+    let model = LlamaModel::load_from_file(&backend, &args.model, &params).with_context(|| format!("loading {}", args.model))?;
+    let name = std::path::Path::new(&args.model).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let engine = Engine { backend, model, args };
+    {
+        let mut stdout = io::stdout().lock();
+        ipc::write_reply(
+            &mut stdout,
+            &Reply::Ready { model: name, backend: backend_name(engine.args.gpu), n_ctx: engine.args.ctx, load_secs: started.elapsed().as_secs_f32() },
+        )?;
+    }
+    let mut stdin = BufReader::new(io::stdin().lock());
+    while let Some((req, _)) = ipc::read_request(&mut stdin)? {
+        match req {
+            Request::Complete { id, messages, max_tokens, temperature, grammar } => {
+                let reply = engine
+                    .complete(id, &messages, max_tokens, temperature, grammar.as_deref())
+                    .unwrap_or_else(|e| Reply::Error { id: Some(id), message: format!("{e:#}") });
+                ipc::write_reply(&mut io::stdout().lock(), &reply)?;
+            }
+            Request::Shutdown => break,
+            Request::Transcribe { id, .. } => {
+                ipc::write_reply(&mut io::stdout().lock(), &Reply::Error { id: Some(id), message: "this is the notes engine".into() })?;
+            }
+        }
+    }
+    Ok(())
 }

@@ -23,6 +23,7 @@ waxseal-core = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
 whisper-rs = "0.16"
+hound = { workspace = true }
 
 [lints]
 workspace = true
