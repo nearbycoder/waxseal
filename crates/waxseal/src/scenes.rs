@@ -354,8 +354,8 @@ pub static SCENES: &[(&str, fn(&mut App))] = &[
     }),
     ("search", |s| {
         fixture(s);
-        s.search = TextEdit::new("penalty");
-        s.hits = s.index.read().map(|i| i.search("penalty", 50)).unwrap_or_default();
+        s.search = TextEdit::new("contract");
+        s.hits = s.index.read().map(|i| i.search("contract", 50)).unwrap_or_default();
     }),
     ("summarizing", |s| {
         fixture(s);
@@ -440,6 +440,45 @@ pub static SCENES: &[(&str, fn(&mut App))] = &[
         s.screen = Screen::Templates;
         let t = templates::builtin().into_iter().find(|t| t.id == "soap").expect("soap");
         s.template_edit = Some(TemplateEditor::new(&t));
+    }),
+    ("templates-custom", |s| {
+        fixture(s);
+        s.screen = Screen::Templates;
+        let t = waxseal_core::model::Template {
+            id: "t_DEMOCUSTOM".into(),
+            name: "Deposition prep".into(),
+            audience: "Your own".into(),
+            description: "Witness preparation sessions.".into(),
+            builtin: false,
+            style: "Neutral and factual. Quote the witness where the exact words matter, with timestamps.".into(),
+            header_note: "Privileged & confidential — attorney work product".into(),
+            sections: vec![
+                waxseal_core::model::TemplateSection {
+                    id: "topics".into(),
+                    title: "Topics covered".into(),
+                    instruction: "Each topic discussed with the witness, in order.".into(),
+                },
+                waxseal_core::model::TemplateSection {
+                    id: "testimony".into(),
+                    title: "Key testimony".into(),
+                    instruction: "What the witness said that matters, quoted where possible.".into(),
+                },
+                waxseal_core::model::TemplateSection {
+                    id: "weak_points".into(),
+                    title: "Weak points".into(),
+                    instruction: "Answers that were unclear, inconsistent or likely to be challenged.".into(),
+                },
+            ],
+            action_items: true,
+            decisions: false,
+            follow_ups: true,
+        };
+        s.library.templates.push(t.clone());
+        s.template_edit = Some(TemplateEditor::new(&t));
+    }),
+    ("consulting", |s| {
+        fixture(s);
+        s.selected = Some("m_DEMO000000000003".into());
     }),
     ("consent-guide", |s| {
         fixture(s);

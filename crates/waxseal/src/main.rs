@@ -29,10 +29,11 @@ use state::*;
 
 pub const APP_ID: &str = "io.github.nearbycoder.waxseal";
 
-/// True when Rune runs headless (snapshots, trees, scripts): no backend, no devices, fixtures.
+/// True when Rune runs headless (snapshots, trees, scripts, scene listings): no backend, no
+/// devices, fixtures only. Always false in a build without Rune's `tooling` feature, which
+/// doesn't parse those flags, so a release build given them simply runs.
 fn headless_args() -> bool {
-    std::env::args()
-        .any(|a| matches!(a.as_str(), "--snap" | "--tree" | "--script" | "--list-scenes" | "--trace" | "--strip" | "--video" | "--html" | "--out" | "--frames"))
+    rune::is_headless()
 }
 
 impl App {

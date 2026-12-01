@@ -220,12 +220,20 @@ fn notes_tab(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
             if !header.is_empty() {
                 c = c.child(text(header.to_uppercase()).font(theme::LABEL).color(ink.wax).key("header-note"));
             }
-            c = c.child(Markdown::new(&md).selectable(true).tasks_read_only().style(theme::markdown(k, ink)).build(k).key("notes-body"));
-            if let Some(n) = &m.notes
-                && !n.action_items.is_empty()
-                && m.notes_markdown.is_none()
-            {
-                c = c.child(action_items(m, n, ink));
+            let md_el = |md: &str, key: &str| Markdown::new(md).selectable(true).tasks_read_only().style(theme::markdown(k, ink)).build(k).key(key);
+            match &m.notes {
+                // Generated notes show their action items as a checklist you can tick off, in
+                // the place the Markdown would list them.
+                Some(n) if !n.action_items.is_empty() && m.notes_markdown.is_none() => {
+                    let (head, tail) = notes::notes_markdown_split(n);
+                    c = c.child(md_el(&head, "notes-body"));
+                    c = c.child(md_el("## Action items", "action-items-heading"));
+                    c = c.child(action_items(m, n, ink));
+                    if !tail.trim().is_empty() {
+                        c = c.child(md_el(&tail, "notes-tail"));
+                    }
+                }
+                _ => c = c.child(md_el(&md, "notes-body")),
             }
             let model = m.notes.as_ref().and_then(|n| n.model.clone()).map(|x| format!("Written on this computer by {x}. ")).unwrap_or_default();
             c = c.child(
@@ -272,10 +280,10 @@ fn notes_tab(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
 }
 
 fn action_items(m: &Meeting, n: &waxseal_core::model::Notes, ink: &Ink) -> El {
-    let mut c = col().key("action-items").w_full().gap(4.0).mt(4.0).child(section_label("Tick off action items", ink));
+    let mut c = col().key("action-items").role("group").label("Action items").w_full().gap(4.0).mt(-6.0);
     for (i, a) in n.action_items.iter().enumerate() {
         let id = m.id.clone();
-        let label = format!("{}{}", a.task, a.owner.as_ref().map(|o| format!(" — {o}")).unwrap_or_default());
+        let label = notes::action_item_line(a);
         c = c.child(
             row()
                 .key(format!("ai-{i}"))

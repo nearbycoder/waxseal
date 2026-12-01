@@ -20,6 +20,14 @@ impl Default for Include {
 
 /// The notes alone (no title), as Markdown: summary, template sections, then the lists.
 pub fn notes_markdown(notes: &Notes) -> String {
+    let (head, tail) = notes_markdown_split(notes);
+    let out = format!("{head}{}{tail}", action_items_markdown(notes));
+    out.trim_end().to_owned() + "\n"
+}
+
+/// The notes split around the action items, for a view that shows those as a checklist: the
+/// summary, sections and decisions before them, and the follow-ups after.
+pub fn notes_markdown_split(notes: &Notes) -> (String, String) {
     let mut out = String::new();
     if !notes.summary.trim().is_empty() {
         out.push_str("## Summary\n\n");
@@ -36,29 +44,39 @@ pub fn notes_markdown(notes: &Notes) -> String {
         }
         out.push('\n');
     }
-    if !notes.action_items.is_empty() {
-        out.push_str("## Action items\n\n");
-        for a in &notes.action_items {
-            let mut line = format!("- [{}] {}", if a.done { "x" } else { " " }, a.task.trim());
-            match (&a.owner, &a.due) {
-                (Some(o), Some(d)) => line.push_str(&format!(" — {o} ({d})")),
-                (Some(o), None) => line.push_str(&format!(" — {o}")),
-                (None, Some(d)) => line.push_str(&format!(" ({d})")),
-                (None, None) => {}
-            }
-            out.push_str(&line);
-            out.push('\n');
-        }
-        out.push('\n');
-    }
+    let mut tail = String::new();
     if !notes.follow_ups.is_empty() {
-        out.push_str("## Follow-ups\n\n");
+        tail.push_str("## Follow-ups\n\n");
         for f in &notes.follow_ups {
-            out.push_str(&format!("- {}\n", f.trim()));
+            tail.push_str(&format!("- {}\n", f.trim()));
         }
-        out.push('\n');
+        tail.push('\n');
     }
-    out.trim_end().to_owned() + "\n"
+    (out, tail)
+}
+
+/// One action item as a line of text: the task, then its owner and due date.
+pub fn action_item_line(a: &crate::model::ActionItem) -> String {
+    let mut line = a.task.trim().to_owned();
+    match (&a.owner, &a.due) {
+        (Some(o), Some(d)) => line.push_str(&format!(" — {o} ({d})")),
+        (Some(o), None) => line.push_str(&format!(" — {o}")),
+        (None, Some(d)) => line.push_str(&format!(" ({d})")),
+        (None, None) => {}
+    }
+    line
+}
+
+fn action_items_markdown(notes: &Notes) -> String {
+    if notes.action_items.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("## Action items\n\n");
+    for a in &notes.action_items {
+        out.push_str(&format!("- [{}] {}\n", if a.done { "x" } else { " " }, action_item_line(a)));
+    }
+    out.push('\n');
+    out
 }
 
 /// The notes the user sees: their edited Markdown if they edited, else the generated notes.

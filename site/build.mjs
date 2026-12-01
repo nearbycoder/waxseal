@@ -1,0 +1,445 @@
+#!/usr/bin/env node
+// Waxseal marketing site builder. No dependencies; Node 22 or later.
+//
+//   node build.mjs           build src/ → dist/ for production
+//   node build.mjs --dev     build with the dev API base, serve on :4200, rebuild and reload on change
+//   node build.mjs --serve   serve the existing dist/ the way GitHub Pages does (gzip, 404.html)
+//
+// Environment overrides (any mode): WAXSEAL_API_BASE, WAXSEAL_SITE_URL, WAXSEAL_BASE_PATH, PORT.
+
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, createReadStream, watch, watchFile } from 'node:fs';
+import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { processDemoMedia } from './lib/media.mjs';
+
+const SITE = dirname(fileURLToPath(import.meta.url));
+const SRC = join(SITE, 'src');
+const DIST = join(SITE, 'dist');
+const REPO = resolve(SITE, '..');
+const PORT = Number(process.env.PORT || 4200);
+const argv = new Set(process.argv.slice(2));
+
+const log = (...a) => console.log('\x1b[2m[site]\x1b[0m', ...a);
+const hash = (s) => createHash('sha256').update(s).digest('hex').slice(0, 10);
+const sri = (s) => `sha384-${createHash('sha384').update(s).digest('base64')}`;
+
+// ---------------------------------------------------------------------------
+// Configuration
+
+function trimSlash(s) {
+  return String(s ?? '').replace(/\/+$/, '');
+}
+
+async function loadConfig({ dev }) {
+  const raw = JSON.parse(await readFile(join(SRC, 'data/config.json'), 'utf8'));
+  const env = process.env;
+  const config = { ...raw };
+  if (env.WAXSEAL_API_BASE !== undefined) config.apiBase = env.WAXSEAL_API_BASE;
+  else if (dev) config.apiBase = raw.devApiBase ?? 'http://localhost:4201';
+  if (env.WAXSEAL_SITE_URL !== undefined) config.siteUrl = env.WAXSEAL_SITE_URL;
+  if (env.WAXSEAL_BASE_PATH !== undefined) config.basePath = env.WAXSEAL_BASE_PATH;
+  config.apiBase = trimSlash(config.apiBase);
+  config.siteUrl = trimSlash(config.siteUrl);
+  config.basePath = trimSlash(config.basePath);
+  if (config.basePath && !config.basePath.startsWith('/')) config.basePath = '/' + config.basePath;
+  config.dev = !!dev;
+  return config;
+}
+
+// ---------------------------------------------------------------------------
+// Asset helpers
+
+function minifyCss(css) {
+  return css
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*([{};,])\s*/g, '$1')
+    .replace(/;}/g, '}')
+    .trim();
+}
+
+function minifyJs(js) {
+  // Conservative: drop whole-line comments and indentation only.
+  return js
+    .replace(/^\s*\/\*[\s\S]*?\*\/\s*$/gm, '')
+    .replace(/^\s*\/\/.*$/gm, '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+async function copyDir(from, to) {
+  if (!existsSync(from)) return;
+  await cp(from, to, { recursive: true, filter: (p) => !p.split(sep).pop().startsWith('.') });
+}
+
+async function readOptional(file) {
+  try {
+    return await readFile(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Build
+
+async function build({ dev = false } = {}) {
+  const t0 = performance.now();
+  const config = await loadConfig({ dev });
+  const release = JSON.parse(await readFile(join(SRC, 'data/release.json'), 'utf8'));
+  const product = JSON.parse(await readFile(join(SRC, 'data/product.json'), 'utf8'));
+  const out = `${DIST}.tmp-${process.pid}`;
+  await rm(out, { recursive: true, force: true });
+  await mkdir(join(out, 'assets'), { recursive: true });
+
+  const url = (p = '/') => config.basePath + (p.startsWith('/') ? p : '/' + p);
+  const abs = (p = '/') => config.siteUrl + (p.startsWith('/') ? p : '/' + p);
+  const warnings = new Set();
+  const warn = (m) => warnings.add(m);
+
+  // Static assets
+  for (const dir of ['fonts', 'brand', 'icons', 'og']) await copyDir(join(SRC, 'assets', dir), join(out, 'assets', dir));
+  await copyDir(join(SRC, 'static'), out);
+
+  const assets = { js: {}, jsIntegrity: {} };
+  const css = minifyCss(await readFile(join(SRC, 'assets/css/site.css'), 'utf8'));
+  await writeFile(join(out, 'assets/site.css'), css);
+  assets.css = `${url('/assets/site.css')}?v=${hash(css)}`;
+  assets.cssIntegrity = sri(css);
+  for (const f of (await readdir(join(SRC, 'assets/js'))).filter((f) => f.endsWith('.js'))) {
+    const js = minifyJs(await readFile(join(SRC, 'assets/js', f), 'utf8'));
+    await mkdir(join(out, 'assets/js'), { recursive: true });
+    await writeFile(join(out, 'assets/js', f), js);
+    assets.js[f.replace(/\.js$/, '')] = `${url('/assets/js/' + f)}?v=${hash(js)}`;
+    assets.jsIntegrity[f.replace(/\.js$/, '')] = sri(js);
+  }
+
+  const media = await processDemoMedia({
+    srcDir: join(SRC, 'assets/demo'),
+    outDir: join(out, 'assets/demo'),
+    cacheDir: join(SITE, '.cache/media'),
+    urlFor: (name) => url('/assets/demo/' + name),
+    log: warn,
+  });
+
+  const ogImages = new Set(existsSync(join(SRC, 'assets/og')) ? await readdir(join(SRC, 'assets/og')) : []);
+
+  const ctx = {
+    config,
+    release,
+    product,
+    assets,
+    media,
+    ogImages,
+    dev,
+    url,
+    abs,
+    warn,
+    repo: REPO,
+    src: SRC,
+    year: new Date().getFullYear(),
+    readRepoFile: (rel) => readOptional(join(REPO, rel)),
+    readSrcFile: (rel) => readOptional(join(SRC, rel)),
+  };
+
+  const { renderPage } = await import(pathToFileURL(join(SRC, 'templates/layout.mjs')).href);
+  const pages = [];
+  for (const f of (await readdir(join(SRC, 'pages'))).filter((f) => f.endsWith('.mjs')).sort()) {
+    const mod = await import(pathToFileURL(join(SRC, 'pages', f)).href);
+    const result = await mod.default(ctx);
+    pages.push(...[].concat(result));
+  }
+
+  for (const page of pages) {
+    const html = renderPage(page, ctx);
+    const file = page.output ?? (page.path === '/' ? 'index.html' : `${page.path.replace(/^\/|\/$/g, '')}/index.html`);
+    await mkdir(dirname(join(out, file)), { recursive: true });
+    await writeFile(join(out, file), html);
+  }
+
+  // sitemap.xml and robots.txt
+  const today = new Date().toISOString().slice(0, 10);
+  const inSitemap = pages
+    .filter((p) => p.sitemap !== false && !p.output)
+    .sort((a, b) => (a.path === '/' ? -1 : b.path === '/' ? 1 : a.path.localeCompare(b.path)))
+    .map((p) => ({ ...p, lastmod: /^\d{4}-\d{2}-\d{2}$/.test(p.lastmod ?? '') && p.lastmod <= today ? p.lastmod : null }));
+  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${inSitemap
+  .map((p) => `  <url><loc>${abs(p.path)}</loc>${p.lastmod ? `<lastmod>${p.lastmod}</lastmod>` : ''}</url>`)
+  .join('\n')}
+</urlset>
+`;
+  await writeFile(join(out, 'sitemap.xml'), sitemap);
+  await writeFile(join(out, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${abs('/sitemap.xml')}\n`);
+
+  await checkLinks(out, config, warn);
+
+  await rm(DIST, { recursive: true, force: true });
+  await rename(out, DIST);
+  for (const w of warnings) log('\x1b[33mwarning\x1b[0m', w);
+  log(
+    `built ${pages.length} pages in ${Math.round(performance.now() - t0)} ms` +
+      ` (base ${config.basePath || '/'}, api ${config.apiBase || 'not configured'})`,
+  );
+  return { pages, warnings: [...warnings] };
+}
+
+// Every internal href/src in the built HTML must resolve to a file in dist,
+// and every #fragment to an id on the target page.
+async function checkLinks(out, config, warn) {
+  const files = [];
+  const walk = async (d) => {
+    for (const e of await readdir(d, { withFileTypes: true })) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) await walk(p);
+      else files.push(p);
+    }
+  };
+  await walk(out);
+  const htmlFiles = files.filter((f) => f.endsWith('.html'));
+  const ids = new Map();
+  const docs = new Map();
+  for (const f of htmlFiles) {
+    const html = await readFile(f, 'utf8');
+    docs.set(f, html);
+    ids.set(f, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])));
+  }
+  const base = config.basePath;
+  const resolveTarget = (pathname) => {
+    if (base && !pathname.startsWith(base + '/') && pathname !== base) return null;
+    let rel = decodeURIComponent(pathname.slice(base.length)) || '/';
+    let p = join(out, rel);
+    if (rel.endsWith('/')) p = join(p, 'index.html');
+    return existsSync(p) ? p : null;
+  };
+  for (const [file, html] of docs) {
+    const refs = [...html.matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
+    for (const m of html.matchAll(/\ssrcset="([^"]+)"/g)) refs.push(...m[1].split(',').map((s) => s.trim().split(/\s+/)[0]));
+    for (const ref of refs) {
+      if (/^(?:[a-z]+:|\/\/)/i.test(ref)) continue;
+      const [pathPart, frag] = ref.split('#');
+      const pathname = pathPart.split('?')[0];
+      const target = pathname ? resolveTarget(pathname) : file;
+      const where = relative(out, file);
+      if (!target) {
+        warn(`broken link in ${where}: ${ref}`);
+        continue;
+      }
+      if (frag && target.endsWith('.html') && !ids.get(target)?.has(frag)) warn(`missing anchor in ${where}: ${ref}`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Static server (dev and preview)
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+};
+const COMPRESSIBLE = new Set(['.html', '.css', '.js', '.mjs', '.json', '.xml', '.txt', '.svg']);
+
+const reloadClients = new Set();
+const DEV_RELOAD_JS = `(()=>{const es=new EventSource('/__dev/events');es.onmessage=e=>{if(e.data==='reload')location.reload()};})();`;
+
+function serve({ dev, basePath }) {
+  const gzCache = new Map();
+  const server = createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://localhost');
+      if (dev && u.pathname === '/__dev/events') {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+        res.write('retry: 500\n\n');
+        reloadClients.add(res);
+        req.on('close', () => reloadClients.delete(res));
+        return;
+      }
+      if (dev && u.pathname === '/__dev/reload.js') {
+        res.writeHead(200, { 'content-type': TYPES['.js'], 'cache-control': 'no-store' });
+        return res.end(DEV_RELOAD_JS);
+      }
+      if (basePath && (u.pathname === '/' || u.pathname === basePath)) {
+        res.writeHead(302, { location: basePath + '/' });
+        return res.end();
+      }
+      if (basePath && !u.pathname.startsWith(basePath + '/')) return send404(res, dev);
+
+      let rel = decodeURIComponent(u.pathname.slice(basePath.length));
+      let file = normalize(join(DIST, rel));
+      if (!file.startsWith(DIST)) return send404(res, dev);
+      let st = await stat(file).catch(() => null);
+      if (st?.isDirectory()) {
+        if (!rel.endsWith('/')) {
+          res.writeHead(301, { location: u.pathname + '/' + u.search });
+          return res.end();
+        }
+        file = join(file, 'index.html');
+        st = await stat(file).catch(() => null);
+      }
+      if (!st) return send404(res, dev);
+      await sendFile(req, res, file, st, 200, dev, gzCache);
+    } catch (err) {
+      res.writeHead(500, { 'content-type': 'text/plain' });
+      res.end(String(err?.stack ?? err));
+    }
+  });
+
+  async function send404(res, dev) {
+    const file = join(DIST, '404.html');
+    const st = await stat(file).catch(() => null);
+    if (!st) {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      return res.end('Not found');
+    }
+    return sendFile({ headers: {} }, res, file, st, 404, dev, gzCache);
+  }
+
+  server.listen(PORT, '127.0.0.1', () => {
+    log(`serving ${dev ? 'dev build' : 'dist/'} at \x1b[1mhttp://localhost:${PORT}${basePath}/\x1b[0m`);
+  });
+  return server;
+}
+
+async function sendFile(req, res, file, st, status, dev, gzCache) {
+  const ext = extname(file).toLowerCase();
+  const headers = {
+    'content-type': TYPES[ext] ?? 'application/octet-stream',
+    'cache-control': dev ? 'no-store' : 'max-age=600',
+    'access-control-allow-origin': '*',
+    'x-content-type-options': 'nosniff',
+  };
+  if (ext === '.html') {
+    let html = await readFile(file, 'utf8');
+    if (dev) html = html.replace('</body>', '<script src="/__dev/reload.js"></script>\n</body>');
+    return sendBody(req, res, status, headers, Buffer.from(html), true);
+  }
+  if (COMPRESSIBLE.has(ext)) {
+    const key = `${file}:${st.mtimeMs}`;
+    let body = gzCache.get(key);
+    if (!body) {
+      body = await readFile(file);
+      gzCache.set(key, body);
+    }
+    return sendBody(req, res, status, headers, body, true);
+  }
+  // Binary, with single-range support (Safari requires it for video).
+  headers['accept-ranges'] = 'bytes';
+  const range = req.headers?.range?.match(/^bytes=(\d*)-(\d*)$/);
+  if (range && status === 200) {
+    let start = range[1] === '' ? st.size - Number(range[2]) : Number(range[1]);
+    let end = range[1] !== '' && range[2] !== '' ? Number(range[2]) : st.size - 1;
+    if (start >= st.size || start > end) {
+      res.writeHead(416, { 'content-range': `bytes */${st.size}` });
+      return res.end();
+    }
+    end = Math.min(end, st.size - 1);
+    res.writeHead(206, { ...headers, 'content-range': `bytes ${start}-${end}/${st.size}`, 'content-length': end - start + 1 });
+    if (req.method === 'HEAD') return res.end();
+    return createReadStream(file, { start, end }).pipe(res);
+  }
+  res.writeHead(status, { ...headers, 'content-length': st.size });
+  if (req.method === 'HEAD') return res.end();
+  createReadStream(file).pipe(res);
+}
+
+function sendBody(req, res, status, headers, body, compressible) {
+  const gzip = compressible && /\bgzip\b/.test(req.headers?.['accept-encoding'] ?? '');
+  const data = gzip ? gzipSync(body, { level: 9 }) : body;
+  res.writeHead(status, {
+    ...headers,
+    ...(gzip ? { 'content-encoding': 'gzip', vary: 'Accept-Encoding' } : {}),
+    'content-length': data.length,
+  });
+  res.end(req.method === 'HEAD' ? undefined : data);
+}
+
+// ---------------------------------------------------------------------------
+// Dev: rebuild in a fresh child process on change (so edited templates reload),
+// then tell open pages to reload.
+
+function childBuild() {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--build-dev'], { stdio: 'inherit' });
+    child.on('exit', (code) => resolve(code === 0));
+  });
+}
+
+async function dev() {
+  const config = await loadConfig({ dev: true });
+  const ok = await childBuild();
+  if (!ok) log('initial build failed; fix the error and save to retry');
+  serve({ dev: true, basePath: config.basePath });
+
+  let timer = null;
+  let building = false;
+  let again = false;
+  const rebuild = (why) => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (building) {
+        again = true;
+        return;
+      }
+      building = true;
+      log(`change: ${why}`);
+      const ok = await childBuild();
+      building = false;
+      if (ok) for (const c of reloadClients) c.write('data: reload\n\n');
+      if (again) {
+        again = false;
+        rebuild('queued change');
+      }
+    }, 120);
+  };
+
+  watch(SRC, { recursive: true }, (_e, f) => f && !f.split(sep).some((s) => s.startsWith('.')) && rebuild(`src/${f}`));
+  watch(join(SITE, 'lib'), { recursive: true }, (_e, f) => rebuild(`lib/${f}`));
+  watch(fileURLToPath(import.meta.url), () => rebuild('build.mjs'));
+  for (const rel of ['CHANGELOG.md', 'docs/legal/consent-guide.md']) {
+    watchFile(join(REPO, rel), { interval: 1000 }, (cur, prev) => {
+      if (cur.mtimeMs !== prev.mtimeMs) rebuild(rel);
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+if (argv.has('--dev')) {
+  await dev();
+} else if (argv.has('--serve')) {
+  if (!existsSync(DIST)) {
+    console.error('dist/ does not exist; run `npm run build` first');
+    process.exit(1);
+  }
+  const config = await loadConfig({ dev: false });
+  serve({ dev: false, basePath: config.basePath });
+} else {
+  try {
+    await build({ dev: argv.has('--build-dev') });
+  } catch (err) {
+    console.error(err);
+    process.exit(1);
+  }
+}

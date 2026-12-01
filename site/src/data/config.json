@@ -1,0 +1,7 @@
+{
+  "siteUrl": "https://nearbycoder.github.io/waxseal-site",
+  "basePath": "/waxseal-site",
+  "apiBase": "",
+  "devApiBase": "http://localhost:4201",
+  "releasesRepo": "nearbycoder/waxseal-site"
+}

@@ -1,0 +1,11 @@
+{
+  "name": "Waxseal",
+  "majorVersion": 1,
+  "currency": "usd",
+  "priceCents": 7900,
+  "regularPriceCents": 9900,
+  "launchPricing": true,
+  "trialDays": 14,
+  "refundDays": 14,
+  "computers": 3
+}

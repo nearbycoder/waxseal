@@ -96,13 +96,17 @@ fn sidebar(s: &App, k: &Kit, ink: &Ink) -> El {
 
     let query = s.search.text.trim();
     if !query.is_empty() {
-        let mut section = SidebarSection::new(format!("{} result{}", s.hits.len(), if s.hits.len() == 1 { "" } else { "s" })).key("results");
+        // While the first results for a query are on their way, say so rather than "no matches".
+        let searching = s.hits.is_empty() && s.search_results.is_pending();
+        let heading = if searching { "Searching…".to_owned() } else { format!("{} result{}", s.hits.len(), if s.hits.len() == 1 { "" } else { "s" }) };
+        let mut section = SidebarSection::new(heading).key("results");
         for (i, h) in s.hits.iter().enumerate() {
             let Some(m) = s.meeting(&h.meeting_id) else {
                 continue;
             };
             let id = h.meeting_id.clone();
             let at = h.at_ms;
+            let in_notes = h.field == Field::Notes;
             let field = match h.field {
                 Field::Title => "Title".to_owned(),
                 Field::Notes => "Notes".to_owned(),
@@ -116,16 +120,20 @@ fn sidebar(s: &App, k: &Kit, ink: &Ink) -> El {
                     .selected(s.selected.as_deref() == Some(h.meeting_id.as_str()))
                     .on_select(move |s: &mut App, tx: &mut Tx| {
                         actions::select(s, &id);
+                        // Open the match where it is: the line in the transcript, or the notes.
                         if let Some(at) = at {
                             s.tab = Tab::Transcript;
                             tx.scroll_into_view(format!("seg-{at}"));
+                        } else if in_notes {
+                            s.tab = Tab::Notes;
+                            tx.scroll_into_view("tabs");
                         }
                     })
                     .build(k)
                     .key(format!("hit-{i}")),
             );
         }
-        if s.hits.is_empty() {
+        if s.hits.is_empty() && !searching {
             section = section.row(col().px(12.0).py(8.0).child(muted("No meetings match.", ink)).key("no-hits"));
         }
         sb = sb.section(section);
