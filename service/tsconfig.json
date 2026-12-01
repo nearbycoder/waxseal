@@ -1,0 +1,22 @@
+{
+  // The handler path: Web-standard APIs only (Cloudflare Workers, Deno, edge runtimes).
+  // No Node types are loaded here, so importing a `node:` module from these files fails typecheck.
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024", "webworker"],
+    "types": [],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "files": ["src/worker.ts", "src/handler.ts"]
+}
