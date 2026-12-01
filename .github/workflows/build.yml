@@ -63,7 +63,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends cmake clang libclang-dev pkg-config \
             libasound2-dev libfontconfig1-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 \
-            mesa-vulkan-drivers espeak-ng
+            mesa-vulkan-drivers libvulkan-dev espeak-ng
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
@@ -140,6 +140,9 @@ jobs:
     env:
       LIBCLANG_PATH: C:\Program Files\LLVM\bin
       HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+      # The Vulkan shader generator nests deep enough to pass MSBuild's 260-character limit
+      # under the workspace path; build the GPU engines in a short directory.
+      WAXSEAL_GPU_TARGET_DIR: C:\wg
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install

@@ -42,22 +42,26 @@ function Set-EngineCpu([string]$dir) {
   }
 }
 
+# The GPU (Vulkan) build's shader generator nests deep enough to pass MSBuild's 260-character
+# path limit under a long checkout path; WAXSEAL_GPU_TARGET_DIR picks a short directory.
+$gpuDir = if ($env:WAXSEAL_GPU_TARGET_DIR) { $env:WAXSEAL_GPU_TARGET_DIR } else { 'target\gpu' }
+
 if (-not $SkipBuild) {
   Invoke-Checked cargo @('build', '--release', '--locked', '-p', 'waxseal')
   Set-EngineCpu 'target'
   Invoke-Checked cargo @('build', '--release', '--locked', '-p', 'waxseal-stt', '-p', 'waxseal-llm')
   if ($Gpu) {
-    Set-EngineCpu 'target\gpu'
-    $env:CARGO_TARGET_DIR = 'target\gpu'
+    Set-EngineCpu $gpuDir
+    $env:CARGO_TARGET_DIR = $gpuDir
     Invoke-Checked cargo @('build', '--release', '--locked', '-p', 'waxseal-stt', '-p', 'waxseal-llm', '--features', 'waxseal-stt/vulkan,waxseal-llm/vulkan')
     Remove-Item Env:\CARGO_TARGET_DIR
   }
 }
 
 foreach ($b in 'waxseal', 'waxseal-stt', 'waxseal-llm') { Copy-Item "target\release\$b.exe" $stage }
-if ((Test-Path 'target\gpu\release\waxseal-stt.exe') -and (Test-Path 'target\gpu\release\waxseal-llm.exe')) {
-  Copy-Item 'target\gpu\release\waxseal-stt.exe' "$stage\waxseal-stt-gpu.exe"
-  Copy-Item 'target\gpu\release\waxseal-llm.exe' "$stage\waxseal-llm-gpu.exe"
+if ((Test-Path "$gpuDir\release\waxseal-stt.exe") -and (Test-Path "$gpuDir\release\waxseal-llm.exe")) {
+  Copy-Item "$gpuDir\release\waxseal-stt.exe" "$stage\waxseal-stt-gpu.exe"
+  Copy-Item "$gpuDir\release\waxseal-llm.exe" "$stage\waxseal-llm-gpu.exe"
 }
 Copy-Item 'packaging\icons\waxseal.ico' $stage
 # The engines' C++ code needs the Visual C++ runtime (and OpenMP); ship it beside the app
