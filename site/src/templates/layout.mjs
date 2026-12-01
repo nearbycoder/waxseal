@@ -118,6 +118,7 @@ function footer(page, ctx) {
           ${link(url('/privacy/'), 'Privacy policy')}
           ${link(url('/terms/'), 'Terms of sale &amp; EULA')}
           ${link(url('/refund/'), 'Refund policy')}
+          ${link(url('/notices/'), 'Open-source notices')}
         </ul>
       </nav>
     </div>

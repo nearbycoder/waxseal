@@ -10,7 +10,8 @@ members = [
 ]
 # `cargo build` / `cargo test` with no `-p` builds the app and its pure-Rust libraries. The two
 # engine workers compile whisper.cpp and llama.cpp (CMake + a C++ toolchain); build them with
-# `-p waxseal-stt` / `-p waxseal-llm` or `cargo xtask engines`.
+# `cargo build --release -p waxseal-stt -p waxseal-llm` (add `--features waxseal-stt/metal,…`
+# for a GPU backend; see packaging/ for each platform).
 default-members = ["crates/waxseal", "crates/waxseal-core", "crates/waxseal-audio", "xtask"]
 
 [workspace.package]

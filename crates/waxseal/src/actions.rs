@@ -185,6 +185,10 @@ pub fn apply(s: &mut App, ev: Event, tx: &mut Tx) {
             s.selected = Some(id.clone());
             s.screen = Screen::Library;
             s.tab = Tab::Transcript;
+            // Same rule as recordings: the encrypted copy of the audio goes once it's transcribed.
+            if s.prefs.delete_audio_after_transcription && s.meeting(&id).is_some_and(|m| !matches!(m.audio, AudioState::None)) {
+                delete_audio_now(s, &id);
+            }
             if s.prefs.auto_notes && s.llm_model == ModelState::Ready && s.meeting(&id).is_some_and(|m| !m.segments.is_empty()) {
                 write_notes(s, &id, None);
             }

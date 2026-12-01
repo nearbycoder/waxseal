@@ -1,5 +1,5 @@
-//! Watchers that run for the life of the app: meeting detection (every 5 s, when enabled) and
-//! the daily update check (when enabled).
+//! The watcher that runs for the life of the app: meeting detection (every 5 s, when enabled).
+//! The daily update check lives in the backend (`hub.rs`).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

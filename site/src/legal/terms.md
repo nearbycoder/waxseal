@@ -68,7 +68,7 @@ You may not:
 
 ## 8. Ownership and third-party components
 
-Waxseal is licensed, not sold. We and our licensors keep all rights not expressly granted to you. Waxseal includes open-source components, such as whisper.cpp and llama.cpp, that are licensed under their own terms, which are listed in the app [Owner: confirm where]. The speech and language models that Waxseal downloads are published by third parties under their own licenses [Owner: list the models and their licenses].
+Waxseal is licensed, not sold. We and our licensors keep all rights not expressly granted to you. Waxseal includes open-source components, such as whisper.cpp and llama.cpp, that are licensed under their own terms, which are listed on our [open-source notices page](/notices/) (in the app, Settings → About → Third-party notices) and in the THIRD_PARTY_NOTICES file included with every download. The speech and language models that Waxseal downloads are published by third parties under their own licenses [Owner: list the models and their licenses].
 
 ## 9. Privacy
 

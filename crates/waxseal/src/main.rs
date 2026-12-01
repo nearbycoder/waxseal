@@ -298,10 +298,8 @@ fn main() {
             s.load_entitlement();
             let backend = Backend::start(h2.clone(), s.prefs.clone(), hw, dirs.clone());
             backend.save_prefs(s.prefs.clone());
+            // The backend checks for updates itself: soon after launch, then daily (if enabled).
             backend.send(Cmd::Open);
-            if s.prefs.check_updates {
-                backend.send(Cmd::CheckUpdates { manual: false });
-            }
             s.devices = waxseal_audio::capture::input_devices();
             s.backend = Some(backend);
             s

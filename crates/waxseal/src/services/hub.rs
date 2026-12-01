@@ -87,11 +87,24 @@ impl Hub {
             super::keystore::write_trial(&t);
             self.emit(Event::Trial(t));
         }
-        for cmd in rx {
-            if matches!(cmd, Cmd::Shutdown) {
-                break;
+        // The window asks for the first update check at launch; after that, once a day for as
+        // long as the app keeps running (in the menu bar for days, say).
+        let mut last_auto_check: Option<std::time::Instant> = None;
+        loop {
+            match rx.recv_timeout(Duration::from_secs(3600)) {
+                Ok(Cmd::Shutdown) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Ok(cmd) => {
+                    if matches!(cmd, Cmd::CheckUpdates { manual: false }) {
+                        last_auto_check = Some(std::time::Instant::now());
+                    }
+                    self.handle_cmd(cmd);
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             }
-            self.handle_cmd(cmd);
+            if self.prefs.check_updates && last_auto_check.is_none_or(|t| t.elapsed() >= Duration::from_secs(86_400)) {
+                last_auto_check = Some(std::time::Instant::now());
+                self.handle_cmd(Cmd::CheckUpdates { manual: false });
+            }
         }
         // Quitting mid-recording: stop, let the audio seal and the transcript catch up, and save
         // the meeting here, since the window won't see `RecordingFinished`.

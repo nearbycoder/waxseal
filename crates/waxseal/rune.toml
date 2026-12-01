@@ -1,4 +1,4 @@
 [dev]
-patch = ["src/view.rs", "src/ui/**/*.rs"]
+patch = ["src/ui/**/*.rs", "src/theme.rs"]
 features = []
 bin = "waxseal"

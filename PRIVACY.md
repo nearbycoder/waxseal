@@ -125,8 +125,8 @@ They are public files and contain nothing about you.
 - **A meeting:** delete it in the library. Its meeting file and its audio file are deleted.
 - **Only the audio:** *Delete audio* on a meeting keeps the transcript and notes and deletes the
   recording. *Settings → Privacy & security → Delete audio after transcription* does this for
-  every new recording as soon as its transcript is complete. It doesn't apply to the copy of the
-  audio kept when you import a file; delete that one by hand.
+  every new recording, and for the copy of the audio kept when you import a file, as soon as its
+  transcript is complete.
 - **Everything:** quit Waxseal, then delete the library folder, the preferences file and the
   models folder (locations above), and the two keychain items (in Keychain Access on macOS,
   Credential Manager on Windows, or your keyring manager on Linux). Removing the app on its own
@@ -142,7 +142,7 @@ The app makes these requests, and no others:
 | Request | When | To | What it sends | How to stop it |
 | --- | --- | --- | --- | --- |
 | **Model download** | When you click *Continue* on the model step of setup, or *Download* or *Retry* for a model in setup or Settings. Each model is downloaded once; an interrupted download resumes. | Fixed addresses on `huggingface.co`, pinned to exact file versions. Hugging Face may redirect the download to its own download servers. | An ordinary web request: your IP address, a user agent naming the app and its version (`Waxseal/1.0.0-beta.1`), and, when resuming, how much has already been downloaded. Nothing about you or your meetings. | Don't download models. Waxseal can't transcribe or write notes without them. |
-| **Update check** | When the app starts, if *Check for updates once a day* is on (it is by default), and when you click *Check now*. | `https://nearbycoder.github.io/waxseal-site/updates/latest.json`, a static file on the Waxseal website, hosted by GitHub Pages. | An ordinary web request: your IP address and the same user agent, which includes your Waxseal version. | Turn off *Check for updates once a day* in setup or in *Settings → Updates*. |
+| **Update check** | Soon after the app starts and then once a day while it keeps running, if *Check for updates once a day* is on (it is by default), and when you click *Check now*. | `https://nearbycoder.github.io/waxseal-site/updates/latest.json`, a static file on the Waxseal website, hosted by GitHub Pages. | An ordinary web request: your IP address and the same user agent, which includes your Waxseal version. | Turn off *Check for updates once a day* in setup or in *Settings → Updates*. |
 
 Each downloaded model is checked against a SHA-256 checksum before use, and the update file must
 carry Waxseal's digital signature, or it is ignored. When an update is available, Waxseal shows

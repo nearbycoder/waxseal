@@ -417,7 +417,7 @@ async function dev() {
   watch(SRC, { recursive: true }, (_e, f) => f && !f.split(sep).some((s) => s.startsWith('.')) && rebuild(`src/${f}`));
   watch(join(SITE, 'lib'), { recursive: true }, (_e, f) => rebuild(`lib/${f}`));
   watch(fileURLToPath(import.meta.url), () => rebuild('build.mjs'));
-  for (const rel of ['CHANGELOG.md', 'docs/legal/consent-guide.md']) {
+  for (const rel of ['CHANGELOG.md', 'docs/legal/consent-guide.md', 'THIRD_PARTY_NOTICES.md']) {
     watchFile(join(REPO, rel), { interval: 1000 }, (cur, prev) => {
       if (cur.mtimeMs !== prev.mtimeMs) rebuild(rel);
     });

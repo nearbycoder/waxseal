@@ -436,7 +436,7 @@ function privacy(ctx, fig) {
     <div class="privacy-cols">
       <div>
         <h3>Encrypted at rest</h3>
-        <p>Your library is encrypted with XChaCha20-Poly1305. The key is kept in your operating system’s keychain, or, if you prefer, derived from a passcode of your own with Argon2id. Audio can be deleted automatically as soon as it has been transcribed.</p>
+        <p>Your library is encrypted with XChaCha20-Poly1305. The key is kept in your operating system’s keychain or, if you set a passcode, locked with one derived from it using Argon2id. Audio can be deleted automatically as soon as it has been transcribed.</p>
       </div>
       <div>
         <h3>No account. No telemetry.</h3>
