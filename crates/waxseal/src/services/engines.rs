@@ -138,17 +138,24 @@ impl Engines {
         Ok(())
     }
 
-    /// Transcribes 16 kHz mono PCM. Retries once on a fresh worker if the engine died.
+    /// Whether the slot's engine runs on the GPU (or would, once started).
+    fn on_gpu(&self, slot: &Slot) -> bool {
+        !slot.cpu_only && self.gpu.lock().map(|g| *g).unwrap_or(false)
+    }
+
+    /// Transcribes 16 kHz mono PCM. Retries once, on the CPU, if the engine died, or if it hung
+    /// on the GPU (a driver that can't keep up shouldn't stall a recording's transcript).
     pub fn transcribe(&self, pcm: &[i16], offset_ms: u64, language: &str, prompt: &str) -> Result<(String, Vec<TranscribedSegment>), String> {
         let mut slot = self.stt.lock().map_err(|e| e.to_string())?;
         for attempt in 0..2 {
             self.ensure(&mut slot, ModelKind::Speech)?;
             slot.last_used = Instant::now();
+            let on_gpu = self.on_gpu(&slot);
             let w = slot.worker.as_mut().expect("ensured");
             match w.transcribe(pcm, offset_ms, language, prompt) {
                 Ok(r) => return Ok(r),
-                Err(WorkerError::Exited(e)) if attempt == 0 => {
-                    eprintln!("waxseal: speech engine exited ({e}); restarting");
+                Err(e @ (WorkerError::Exited(_) | WorkerError::Timeout)) if attempt == 0 && (on_gpu || matches!(e, WorkerError::Exited(_))) => {
+                    eprintln!("waxseal: speech engine failed ({e}); restarting on the CPU");
                     slot.worker = None;
                     slot.cpu_only = true;
                 }
@@ -163,13 +170,23 @@ impl Engines {
         self.ensure(&mut slot, ModelKind::Notes)?;
         slot.last_used = Instant::now();
         let model_name = slot.model.map(|m| m.name.to_owned()).unwrap_or_default();
+        let on_gpu = self.on_gpu(&slot);
         let w = slot.worker.as_mut().expect("ensured");
         let mut tokens = |_n: u32| {};
         let mut llm = LlmWorker { worker: w, cancel, temperature: 0.3, on_tokens: &mut tokens };
         let result = summarize::summarize(&mut llm, meeting, template, &model_name, progress, cancel);
         slot.last_used = Instant::now();
-        if result.is_err() && !slot.worker.as_mut().is_some_and(|w| w.is_alive()) {
-            slot.worker = None;
+        match &result {
+            Err(summarize::SummarizeError::Cancelled) | Ok(_) => {}
+            // The engine failed on the GPU (stalled, crashed or errored): the next try uses the
+            // CPU. A model answer that can't be read isn't the GPU's fault and changes nothing.
+            Err(summarize::SummarizeError::Model(_)) if on_gpu => {
+                eprintln!("waxseal: notes on the GPU failed; using the CPU from now on");
+                slot.worker = None;
+                slot.cpu_only = true;
+            }
+            Err(_) if !slot.worker.as_mut().is_some_and(|w| w.is_alive()) => slot.worker = None,
+            Err(_) => {}
         }
         result.map_err(|e| e.to_string())
     }
