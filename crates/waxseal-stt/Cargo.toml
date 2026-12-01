@@ -17,6 +17,8 @@ default = []
 metal = ["whisper-rs/metal"]
 vulkan = ["whisper-rs/vulkan"]
 cuda = ["whisper-rs/cuda"]
+# OpenMP threads instead of ggml's own pool (Windows and Linux).
+openmp = ["whisper-rs/openmp"]
 
 [dependencies]
 waxseal-core = { workspace = true }
