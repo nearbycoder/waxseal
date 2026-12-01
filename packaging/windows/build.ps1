@@ -25,9 +25,13 @@ function Invoke-Checked([string]$exe, [string[]]$arguments) {
 # Portable CPU code for the engines (see packaging/engine-cpu.sh): an AVX2 baseline instead of
 # the build machine's own instruction set. The engines' build scripts don't rebuild when these
 # change, so a stamp file per target directory triggers a clean when they differ.
+# Also name MSVC's optimization flags: the Rust-to-CMake glue sets the Release flag variables
+# itself and drops CMake's /O2, which left whisper.cpp unoptimized (15 times slower than on
+# Linux on the same CPU). Both engine crates pass CMAKE_* variables through to CMake.
 function Set-EngineCpu([string]$dir) {
   $env:GGML_NATIVE = 'OFF'; $env:GGML_AVX = 'ON'; $env:GGML_AVX2 = 'ON'; $env:GGML_FMA = 'ON'; $env:GGML_F16C = 'ON'; $env:GGML_BMI2 = 'ON'
-  $flags = 'native=OFF avx=ON avx2=ON fma=ON f16c=ON bmi2=ON'
+  $env:CMAKE_C_FLAGS_RELEASE = '/O2 /Ob2 /DNDEBUG'; $env:CMAKE_CXX_FLAGS_RELEASE = '/O2 /Ob2 /DNDEBUG'
+  $flags = 'native=OFF avx=ON avx2=ON fma=ON f16c=ON bmi2=ON release=/O2/Ob2/DNDEBUG'
   $stamp = Join-Path $dir 'engine-cpu-host.txt'
   if (-not (Test-Path $stamp) -or (Get-Content $stamp -Raw).Trim() -ne $flags) {
     $env:CARGO_TARGET_DIR = $dir
