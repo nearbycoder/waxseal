@@ -143,13 +143,15 @@ impl Store {
             if path.extension().and_then(|e| e.to_str()) != Some("wxs") {
                 continue;
             }
-            let Some(id) = path.file_stem().and_then(|s| s.to_str()).map(str::to_owned) else { continue };
+            let Some(id) = path.file_stem().and_then(|s| s.to_str()).map(str::to_owned) else {
+                continue;
+            };
             match self.load_meeting(&id) {
                 Ok(m) => meetings.push(m),
                 Err(e) => failures.push(LoadFailure { file: path, error: e.to_string() }),
             }
         }
-        meetings.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        meetings.sort_by_key(|m| std::cmp::Reverse(m.created_at));
         (meetings, failures)
     }
 
@@ -226,7 +228,14 @@ mod tests {
         let vault = Vault::create(dir.path(), &MemoryKeyStore::default()).unwrap();
         let store = Store::new(&vault).unwrap();
         let mut m = Meeting::new("Privileged call", MeetingSource::Recorded { app: None, mic: true, system: true }, "legal_memo", Utc::now());
-        m.segments.push(Segment { id: 0, speaker: "them".into(), start_ms: 0, end_ms: 900, text: "The settlement offer is confidential.".into(), edited: false });
+        m.segments.push(Segment {
+            id: 0,
+            speaker: "them".into(),
+            start_ms: 0,
+            end_ms: 900,
+            text: "The settlement offer is confidential.".into(),
+            edited: false,
+        });
         store.save_meeting(&m).unwrap();
 
         // The plaintext never touches the disk.

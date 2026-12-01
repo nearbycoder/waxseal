@@ -26,7 +26,8 @@ const KNOWN: &[Known] = &[
     Known { name: "Phone Link", processes: &["phoneexperiencehost"], in_call: false },
 ];
 
-const BROWSERS: &[&str] = &["google chrome", "chrome", "chromium", "safari", "firefox", "microsoft edge", "msedge", "brave browser", "brave", "arc", "opera", "vivaldi"];
+const BROWSERS: &[&str] =
+    &["google chrome", "chrome", "chromium", "safari", "firefox", "microsoft edge", "msedge", "brave browser", "brave", "arc", "opera", "vivaldi"];
 
 /// What the platform reports right now.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -67,7 +68,9 @@ pub fn detect(sig: &Signals) -> Option<&'static str> {
 
 /// Running process names, cheaply.
 pub fn running_processes() -> Vec<String> {
-    let Ok(mut sys) = sysinfo::System::new() else { return Vec::new() };
+    let Ok(mut sys) = sysinfo::System::new() else {
+        return Vec::new();
+    };
     sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing());
     let mut names: Vec<String> = sys.processes().values().map(|p| p.name().to_string_lossy().into_owned()).collect();
     names.sort();
@@ -81,7 +84,10 @@ pub fn running_processes() -> Vec<String> {
 pub enum Detector {
     #[default]
     Idle,
-    Offered { app: &'static str, last_seen: f64 },
+    Offered {
+        app: &'static str,
+        last_seen: f64,
+    },
 }
 
 impl Detector {

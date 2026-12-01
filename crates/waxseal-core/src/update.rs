@@ -126,11 +126,8 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
 
 /// Fetches and verifies the manifest; `Ok(Some)` when it names a newer version.
 pub fn check(current: &str) -> Result<Option<Manifest>, UpdateError> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(20)))
-        .user_agent(crate::download::user_agent())
-        .build()
-        .into();
+    let agent: ureq::Agent =
+        ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).user_agent(crate::download::user_agent()).build().into();
     let body = agent
         .get(MANIFEST_URL)
         .call()

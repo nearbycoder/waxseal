@@ -144,7 +144,7 @@ impl Engine {
             }
             out.extend_from_slice(&vocab.token_to_piece(token, false, None));
             generated += 1;
-            if generated % 32 == 0 {
+            if generated.is_multiple_of(32) {
                 ipc::write_reply(&mut stdout, &Reply::Progress { id, tokens: generated })?;
             }
             batch.clear();

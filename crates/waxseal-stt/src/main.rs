@@ -112,9 +112,7 @@ fn run() -> Result<()> {
         whisper_rs::install_logging_hooks();
     }
     let started = Instant::now();
-    let mut ctx_params = WhisperContextParameters::default();
-    ctx_params.use_gpu = args.gpu;
-    ctx_params.flash_attn = args.gpu;
+    let ctx_params = WhisperContextParameters { use_gpu: args.gpu, flash_attn: args.gpu, ..Default::default() };
     let ctx = WhisperContext::new_with_params(&args.model, ctx_params).with_context(|| format!("loading {}", args.model))?;
     let mut state = ctx.create_state().context("creating the whisper state")?;
     let name = std::path::Path::new(&args.model).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();

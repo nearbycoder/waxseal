@@ -123,7 +123,13 @@ fn doc_for(m: &Meeting) -> Doc {
         }
     }
     for s in &m.segments {
-        units.push(Unit { field: Field::Transcript, original: s.text.clone(), folded: fold(&s.text), at_ms: Some(s.start_ms), speaker: Some(m.speaker_label(&s.speaker).to_owned()) });
+        units.push(Unit {
+            field: Field::Transcript,
+            original: s.text.clone(),
+            folded: fold(&s.text),
+            at_ms: Some(s.start_ms),
+            speaker: Some(m.speaker_label(&s.speaker).to_owned()),
+        });
     }
     Doc { meeting_id: m.id.clone(), created_at: m.created_at.timestamp(), units }
 }
@@ -224,13 +230,19 @@ impl Index {
     /// Every transcript segment in one meeting that matches, as `(at_ms, snippet, highlights)`.
     pub fn matches_in(&self, meeting_id: &str, query: &str) -> Vec<(u64, String, Vec<Range<usize>>)> {
         let terms = terms(query);
-        let Some(doc) = self.docs.iter().find(|d| d.meeting_id == meeting_id) else { return Vec::new() };
+        let Some(doc) = self.docs.iter().find(|d| d.meeting_id == meeting_id) else {
+            return Vec::new();
+        };
         doc.units
             .iter()
             .filter(|u| u.field == Field::Transcript && terms.iter().any(|t| u.folded.text.contains(t.as_str())))
             .map(|u| {
                 let (s, h) = snippet(u, &terms, 120);
-                (u.at_ms.unwrap_or(0), format!("{} {}", fmt_ts(u.at_ms.unwrap_or(0)), s), h.into_iter().map(|r| r.start + fmt_ts(u.at_ms.unwrap_or(0)).len() + 1..r.end + fmt_ts(u.at_ms.unwrap_or(0)).len() + 1).collect())
+                (
+                    u.at_ms.unwrap_or(0),
+                    format!("{} {}", fmt_ts(u.at_ms.unwrap_or(0)), s),
+                    h.into_iter().map(|r| r.start + fmt_ts(u.at_ms.unwrap_or(0)).len() + 1..r.end + fmt_ts(u.at_ms.unwrap_or(0)).len() + 1).collect(),
+                )
             })
             .collect()
     }
@@ -266,20 +278,16 @@ fn snippet(u: &Unit, terms: &[String], width: usize) -> (String, Vec<Range<usize
     while !orig.is_char_boundary(end) {
         end += 1;
     }
-    if end < orig.len() {
-        if let Some(sp) = orig[first.max(start)..end].rfind(' ') {
-            end = first.max(start) + sp;
-        }
+    if end < orig.len()
+        && let Some(sp) = orig[first.max(start)..end].rfind(' ')
+    {
+        end = first.max(start) + sp;
     }
     let prefix = if start > 0 { "…" } else { "" };
     let suffix = if end < orig.len() { "…" } else { "" };
     let body = &orig[start..end];
     let shift = prefix.len();
-    let highlights = ranges
-        .into_iter()
-        .filter(|r| r.start >= start && r.end <= end)
-        .map(|r| r.start - start + shift..r.end - start + shift)
-        .collect();
+    let highlights = ranges.into_iter().filter(|r| r.start >= start && r.end <= end).map(|r| r.start - start + shift..r.end - start + shift).collect();
     (format!("{prefix}{body}{suffix}"), highlights)
 }
 
@@ -292,7 +300,14 @@ mod tests {
     fn meeting(title: &str, lines: &[&str], days_ago: i64) -> Meeting {
         let mut m = Meeting::new(title, MeetingSource::Recorded { app: None, mic: true, system: true }, "general", Utc::now() - Duration::days(days_ago));
         for (i, l) in lines.iter().enumerate() {
-            m.segments.push(Segment { id: i as u32, speaker: if i % 2 == 0 { "me".into() } else { "them".into() }, start_ms: i as u64 * 10_000, end_ms: i as u64 * 10_000 + 5000, text: (*l).into(), edited: false });
+            m.segments.push(Segment {
+                id: i as u32,
+                speaker: if i % 2 == 0 { "me".into() } else { "them".into() },
+                start_ms: i as u64 * 10_000,
+                end_ms: i as u64 * 10_000 + 5000,
+                text: (*l).into(),
+                edited: false,
+            });
         }
         m
     }
@@ -345,7 +360,7 @@ mod tests {
     #[test]
     fn works_without_spaces_and_updates() {
         let m = meeting("会議", &["来週の火曜日に契約書を送ります。"], 0);
-        let mut idx = Index::build(&[m.clone()]);
+        let mut idx = Index::build(std::slice::from_ref(&m));
         assert_eq!(idx.search("契約書", 10).len(), 1);
         let mut m2 = m.clone();
         m2.segments[0].text = "No match here.".into();

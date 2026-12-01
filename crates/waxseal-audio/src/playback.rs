@@ -1,9 +1,9 @@
 //! Playing a recording back from memory. The audio is decrypted into memory and streamed to
 //! the default output with cpal, so a decrypted copy never touches the disk.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -83,7 +83,9 @@ impl Playback {
                 };
                 let stream_config: cpal::StreamConfig = config.config();
                 let stream = match config.sample_format() {
-                    cpal::SampleFormat::F32 => device.build_output_stream::<f32, _, _>(stream_config, move |out: &mut [f32], _| render(out), |_| {}, Some(Duration::from_secs(5))),
+                    cpal::SampleFormat::F32 => {
+                        device.build_output_stream::<f32, _, _>(stream_config, move |out: &mut [f32], _| render(out), |_| {}, Some(Duration::from_secs(5)))
+                    }
                     cpal::SampleFormat::I16 => {
                         let mut buf = Vec::new();
                         device.build_output_stream::<i16, _, _>(

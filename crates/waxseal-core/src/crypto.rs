@@ -79,10 +79,7 @@ pub fn random_array<const N: usize>() -> Result<[u8; N], CryptoError> {
 /// Seals `plaintext` with a fresh random nonce: `nonce || ciphertext`.
 pub fn seal(key: &DataKey, aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
     let nonce: [u8; NONCE_LEN] = random_array()?;
-    let ct = key
-        .cipher()
-        .encrypt(&XNonce::from(nonce), Payload { msg: plaintext, aad })
-        .map_err(|_| CryptoError::Decrypt)?;
+    let ct = key.cipher().encrypt(&XNonce::from(nonce), Payload { msg: plaintext, aad }).map_err(|_| CryptoError::Decrypt)?;
     let mut out = Vec::with_capacity(NONCE_LEN + ct.len());
     out.extend_from_slice(&nonce);
     out.extend_from_slice(&ct);
@@ -287,11 +284,9 @@ pub fn open_stream(key: &DataKey, context: &str, file: &[u8]) -> Result<OpenedSt
         pos += 4 + len;
         let at_end = pos == file.len();
         // Try as a final chunk first when it is the last one in the file.
-        if at_end {
-            if let Ok(pt) = cipher.decrypt(&stream_nonce(&prefix, counter, true), Payload { msg: ct, aad: &aad }) {
-                data.extend_from_slice(&pt);
-                return Ok(OpenedStream { info, data, complete: true });
-            }
+        if at_end && let Ok(pt) = cipher.decrypt(&stream_nonce(&prefix, counter, true), Payload { msg: ct, aad: &aad }) {
+            data.extend_from_slice(&pt);
+            return Ok(OpenedStream { info, data, complete: true });
         }
         match cipher.decrypt(&stream_nonce(&prefix, counter, false), Payload { msg: ct, aad: &aad }) {
             Ok(pt) => data.extend_from_slice(&pt),

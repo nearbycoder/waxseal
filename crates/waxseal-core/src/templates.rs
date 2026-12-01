@@ -43,7 +43,11 @@ pub fn builtin() -> Vec<Template> {
             "Clear, neutral meeting notes. Prefer short paragraphs and bullet lists. Attribute statements to speakers when it matters.",
             "",
             vec![
-                section("discussion", "Discussion", "The main topics discussed, in order. One short paragraph or a few bullets per topic, with who raised what."),
+                section(
+                    "discussion",
+                    "Discussion",
+                    "The main topics discussed, in order. One short paragraph or a few bullets per topic, with who raised what.",
+                ),
                 section("details", "Key details", "Names, numbers, dates, prices and commitments mentioned, as bullets. Leave empty if none."),
             ],
             (true, true, true),
@@ -56,11 +60,27 @@ pub fn builtin() -> Vec<Template> {
             "Write as an attorney's file memorandum: formal, precise, third person. Attribute every statement of fact or position to the person who made it. Do not add legal analysis, conclusions or citations that were not stated in the conversation. Mark anything uncertain or inaudible as such.",
             "Privileged & confidential — attorney work product",
             vec![
-                section("matter", "Matter and participants", "The client, the matter or case if named, and each participant with their role (client, opposing counsel, witness, colleague)."),
-                section("facts", "Facts as stated", "Relevant facts in the order they came up, each attributed to who stated it. Keep facts separate from opinions and characterisations."),
+                section(
+                    "matter",
+                    "Matter and participants",
+                    "The client, the matter or case if named, and each participant with their role (client, opposing counsel, witness, colleague).",
+                ),
+                section(
+                    "facts",
+                    "Facts as stated",
+                    "Relevant facts in the order they came up, each attributed to who stated it. Keep facts separate from opinions and characterisations.",
+                ),
                 section("issues", "Issues", "Legal or practical issues raised or plainly implied by the discussion. Do not resolve them."),
-                section("advice", "Advice and positions", "Advice given, options discussed and positions taken, attributed to the speaker, including any caveats they stated."),
-                section("deadlines", "Dates and deadlines", "Every date, deadline, hearing, filing or limitation period mentioned, with what it applies to. Leave empty if none."),
+                section(
+                    "advice",
+                    "Advice and positions",
+                    "Advice given, options discussed and positions taken, attributed to the speaker, including any caveats they stated.",
+                ),
+                section(
+                    "deadlines",
+                    "Dates and deadlines",
+                    "Every date, deadline, hearing, filing or limitation period mentioned, with what it applies to. Leave empty if none.",
+                ),
                 section("open_questions", "Open questions", "Information still needed and questions left unanswered."),
             ],
             (true, true, true),
@@ -73,10 +93,26 @@ pub fn builtin() -> Vec<Template> {
             "Write a clinical progress note in professional, objective language. Refer to the client as \"the client\" and never invent names, diagnoses or scores. Record only what was said or observed in the session; do not add clinical judgments the clinician did not state. Note any discussion of risk or safety exactly. Write \"Not discussed.\" for a section the session did not cover.",
             "Confidential clinical record",
             vec![
-                section("subjective", "Subjective", "The client's reported concerns, mood, symptoms, functioning and events since the last session, in the client's own words where useful."),
-                section("objective", "Objective", "The clinician's stated observations: affect, appearance, behaviour, engagement, and any measures or scores mentioned."),
-                section("assessment", "Assessment", "The clinician's stated impressions, progress toward treatment goals, and any risk factors or safety concerns discussed."),
-                section("plan", "Plan", "Interventions used, between-session tasks, referrals, changes to the treatment plan, and the timing of the next session."),
+                section(
+                    "subjective",
+                    "Subjective",
+                    "The client's reported concerns, mood, symptoms, functioning and events since the last session, in the client's own words where useful.",
+                ),
+                section(
+                    "objective",
+                    "Objective",
+                    "The clinician's stated observations: affect, appearance, behaviour, engagement, and any measures or scores mentioned.",
+                ),
+                section(
+                    "assessment",
+                    "Assessment",
+                    "The clinician's stated impressions, progress toward treatment goals, and any risk factors or safety concerns discussed.",
+                ),
+                section(
+                    "plan",
+                    "Plan",
+                    "Interventions used, between-session tasks, referrals, changes to the treatment plan, and the timing of the next session.",
+                ),
             ],
             (true, false, true),
         ),
@@ -89,7 +125,11 @@ pub fn builtin() -> Vec<Template> {
             "Confidential clinical record",
             vec![
                 section("data", "Data", "What the client reported and what the clinician observed: concerns, mood, symptoms, events, affect and engagement."),
-                section("assessment", "Assessment", "The clinician's stated impressions, progress toward goals, and any risk factors or safety concerns discussed."),
+                section(
+                    "assessment",
+                    "Assessment",
+                    "The clinician's stated impressions, progress toward goals, and any risk factors or safety concerns discussed.",
+                ),
                 section("plan", "Plan", "Interventions, between-session tasks, referrals, plan changes and the next session."),
             ],
             (true, false, true),
@@ -119,7 +159,11 @@ pub fn builtin() -> Vec<Template> {
             vec![
                 section("prospect", "Prospect", "Company, attendees and their roles, and the prospect's current situation or tools."),
                 section("needs", "Needs and pain points", "Problems and goals the prospect described, in their words where useful."),
-                section("qualification", "Budget, authority, need, timeline", "What was learned about budget, decision makers, urgency and timeline. Write \"Unknown\" for anything not covered."),
+                section(
+                    "qualification",
+                    "Budget, authority, need, timeline",
+                    "What was learned about budget, decision makers, urgency and timeline. Write \"Unknown\" for anything not covered.",
+                ),
                 section("objections", "Objections", "Concerns or objections raised and how they were answered."),
                 section("alternatives", "Alternatives considered", "Other options or vendors the prospect mentioned. Leave empty if none."),
             ],
@@ -149,7 +193,11 @@ pub fn builtin() -> Vec<Template> {
             "Confidential client record",
             vec![
                 section("client", "Client and purpose", "The client, other attendees and the purpose of the meeting."),
-                section("situation", "Situation and changes", "The client's circumstances and any changes since the last review — goals, income, family, time horizon, risk tolerance — as stated."),
+                section(
+                    "situation",
+                    "Situation and changes",
+                    "The client's circumstances and any changes since the last review — goals, income, family, time horizon, risk tolerance — as stated.",
+                ),
                 section("recommendations", "Recommendations", "Recommendations discussed and the rationale given."),
                 section("instructions", "Client instructions", "Decisions, approvals or instructions the client gave."),
                 section("disclosures", "Risks, fees and disclosures", "Risks, costs, fees and disclosures discussed. Leave empty if none."),

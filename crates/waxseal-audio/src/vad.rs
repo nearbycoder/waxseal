@@ -175,7 +175,8 @@ impl Segmenter {
                     let cut_sample = cut_frame * FRAME;
                     let rest_samples = a.samples.split_off(cut_sample.min(a.samples.len()));
                     let rest_energies = a.energies.split_off(cut_frame.min(a.energies.len()));
-                    let head = Active { start: a.start, samples: std::mem::take(&mut a.samples), energies: Vec::new(), quiet_run: 0, speech_frames: a.speech_frames };
+                    let head =
+                        Active { start: a.start, samples: std::mem::take(&mut a.samples), energies: Vec::new(), quiet_run: 0, speech_frames: a.speech_frames };
                     a.start += cut_sample as u64;
                     a.samples = rest_samples;
                     a.energies = rest_energies;

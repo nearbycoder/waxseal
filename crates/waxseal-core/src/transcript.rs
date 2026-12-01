@@ -28,7 +28,23 @@ pub fn fmt_duration(ms: u64) -> String {
     }
 }
 
-const MARKERS: &[&str] = &["[blank_audio]", "[silence]", "[music]", "(music)", "[applause]", "(applause)", "[laughter]", "(laughs)", "[noise]", "(noise)", "[inaudible]", "♪", "*music*", "[ music ]", "(silence)"];
+const MARKERS: &[&str] = &[
+    "[blank_audio]",
+    "[silence]",
+    "[music]",
+    "(music)",
+    "[applause]",
+    "(applause)",
+    "[laughter]",
+    "(laughs)",
+    "[noise]",
+    "(noise)",
+    "[inaudible]",
+    "♪",
+    "*music*",
+    "[ music ]",
+    "(silence)",
+];
 
 const HALLUCINATIONS: &[&str] = &[
     "thank you.",

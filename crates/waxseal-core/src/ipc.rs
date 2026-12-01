@@ -79,11 +79,28 @@ pub enum Reply {
         /// Seconds the model took to load.
         load_secs: f32,
     },
-    Transcribed { id: u64, language: String, segments: Vec<TranscribedSegment>, secs: f32 },
+    Transcribed {
+        id: u64,
+        language: String,
+        segments: Vec<TranscribedSegment>,
+        secs: f32,
+    },
     /// LLM progress: tokens generated so far.
-    Progress { id: u64, tokens: u32 },
-    Completed { id: u64, text: String, prompt_tokens: u32, completion_tokens: u32, secs: f32 },
-    Error { id: Option<u64>, message: String },
+    Progress {
+        id: u64,
+        tokens: u32,
+    },
+    Completed {
+        id: u64,
+        text: String,
+        prompt_tokens: u32,
+        completion_tokens: u32,
+        secs: f32,
+    },
+    Error {
+        id: Option<u64>,
+        message: String,
+    },
 }
 
 pub fn write_request(w: &mut impl Write, req: &Request, pcm: Option<&[i16]>) -> io::Result<()> {
@@ -120,7 +137,7 @@ pub fn read_request(r: &mut impl BufRead) -> io::Result<Option<(Request, Vec<i16
             }
             let mut bytes = vec![0u8; *pcm_bytes];
             r.read_exact(&mut bytes)?;
-            bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect()
+            bytes.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes([b[0], b[1]])).collect()
         }
         _ => Vec::new(),
     };
@@ -146,7 +163,12 @@ mod tests {
     fn requests_round_trip_with_pcm() {
         let mut buf = Vec::new();
         let pcm: Vec<i16> = vec![0, 1, -1, i16::MAX, i16::MIN];
-        write_request(&mut buf, &Request::Transcribe { id: 7, offset_ms: 1000, language: "auto".into(), prompt: "Okonkwo".into(), pcm_bytes: pcm.len() * 2 }, Some(&pcm)).unwrap();
+        write_request(
+            &mut buf,
+            &Request::Transcribe { id: 7, offset_ms: 1000, language: "auto".into(), prompt: "Okonkwo".into(), pcm_bytes: pcm.len() * 2 },
+            Some(&pcm),
+        )
+        .unwrap();
         write_request(&mut buf, &Request::Shutdown, None).unwrap();
         let mut r = io::BufReader::new(&buf[..]);
         let (req, got) = read_request(&mut r).unwrap().unwrap();

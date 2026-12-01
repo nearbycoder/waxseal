@@ -262,10 +262,7 @@ impl Vault {
         let salt: [u8; 16] = crypto::random_array()?;
         let kek = crypto::derive_key(passcode, &salt, kdf)?;
         let wrapped = crypto::seal(&kek, self.meta.vault_id.as_bytes(), key.as_bytes())?;
-        let previous = std::mem::replace(
-            &mut self.meta.protection,
-            Protection::Passcode { kdf, salt: B64.encode(salt), wrapped_key: B64.encode(wrapped) },
-        );
+        let previous = std::mem::replace(&mut self.meta.protection, Protection::Passcode { kdf, salt: B64.encode(salt), wrapped_key: B64.encode(wrapped) });
         self.save_meta()?;
         match previous {
             Protection::Keychain => {

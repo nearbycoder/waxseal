@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use crate::gbnf::{self, Shape};
 use crate::ipc::ChatMessage;
-use crate::model::{ActionItem, Meeting, NoteSection, Notes, Template};
+use crate::model::{ActionItem, Channel, Meeting, NoteSection, Notes, Speaker, Template};
 use crate::transcript;
 
 pub trait Llm {
@@ -135,8 +135,9 @@ fn map_shape(t: &Template) -> Shape {
 
 /// The shape of the final notes.
 fn final_shape(t: &Template) -> Shape {
+    // The short lists come before the long sections, so a section that runs long can't crowd
+    // the action items out of the token budget.
     let mut fields = vec![("summary".into(), Shape::Str)];
-    fields.push(("sections".into(), Shape::Obj(t.sections.iter().map(|s| (s.id.clone(), Shape::Str)).collect())));
     if t.action_items {
         fields.push(("action_items".into(), Shape::List { item: Box::new(action_item_shape()), max: 25 }));
     }
@@ -146,6 +147,7 @@ fn final_shape(t: &Template) -> Shape {
     if t.follow_ups {
         fields.push(("follow_ups".into(), Shape::StrList { max: 20 }));
     }
+    fields.push(("sections".into(), Shape::Obj(t.sections.iter().map(|s| (s.id.clone(), Shape::Str)).collect())));
     Shape::Obj(fields)
 }
 
@@ -178,7 +180,55 @@ fn header(meeting: &Meeting) -> String {
     )
 }
 
-const GROUND_RULES: &str = "Use only what is in the source text. Never invent names, numbers, dates or facts. Refer to people by the speaker labels or the names they use. \"Me\" is the person taking these notes. If something is unclear or inaudible, say so rather than guessing.";
+const GROUND_RULES: &str = "Use only what is in the source text. Never invent names, numbers, dates or facts. Refer to people by the names they use or by their speaker labels; \"Note-taker\" is the person taking these notes, \"Other party\" is whoever is on the other end of the call, and \"Participants\" is everyone heard through one room microphone. If something is unclear or inaudible, say so rather than guessing.";
+
+/// What the model calls the default speakers. A small model treats the labels "Me" and "Them"
+/// as names ("Them requested a review…"), so it sees role names instead, and action-item owners
+/// are mapped back to the meeting's own labels afterwards.
+fn role_name(channel: Channel) -> &'static str {
+    match channel {
+        Channel::Me => "Note-taker",
+        Channel::Them => "Other party",
+        Channel::Room => "Participants",
+    }
+}
+
+fn channel_of_id(id: &str) -> Option<Channel> {
+    match id {
+        "me" => Some(Channel::Me),
+        "them" => Some(Channel::Them),
+        "room" => Some(Channel::Room),
+        _ => None,
+    }
+}
+
+/// The meeting as the model sees it: default speaker labels replaced by role names.
+fn prompt_view(meeting: &Meeting) -> Meeting {
+    let mut m = meeting.clone();
+    for s in &mut m.speakers {
+        if s.label.eq_ignore_ascii_case(s.channel.default_label()) {
+            s.label = role_name(s.channel).into();
+        }
+    }
+    for id in ["me", "them", "room"] {
+        if m.segments.iter().any(|x| x.speaker == id) && !m.speakers.iter().any(|s| s.id == id) {
+            let channel = channel_of_id(id).expect("known id");
+            m.speakers.push(Speaker { id: id.into(), label: role_name(channel).into(), channel });
+        }
+    }
+    m
+}
+
+/// An owner the model gave by role name, as the meeting labels that speaker.
+fn restore_owner(owner: String, meeting: &Meeting) -> String {
+    let bare = owner.trim().trim_start_matches("the ").trim_start_matches("The ");
+    for channel in [Channel::Me, Channel::Them, Channel::Room] {
+        if bare.eq_ignore_ascii_case(role_name(channel)) {
+            return meeting.speakers.iter().find(|s| s.channel == channel).map(|s| s.label.clone()).unwrap_or_else(|| channel.default_label().into());
+        }
+    }
+    owner
+}
 
 fn map_messages(meeting: &Meeting, t: &Template, part: usize, parts: usize, lines: &str) -> Vec<ChatMessage> {
     let system = format!(
@@ -196,10 +246,14 @@ fn map_messages(meeting: &Meeting, t: &Template, part: usize, parts: usize, line
 
 fn final_system(meeting: &Meeting, t: &Template, from_parts: bool) -> String {
     format!(
-        "You are a meticulous note-taker writing {name} notes{for_whom}. {source}\nStyle: {style}\n{rules}\n{lang}\nReturn JSON. \"summary\": a 3–6 sentence overview. \"sections\": one entry per key below, each written as Markdown (short paragraphs, or lines starting with \"- \"); write \"Not discussed.\" when the meeting didn't cover it.\n{sections}\n{lists}",
+        "You are a meticulous note-taker writing {name} notes{for_whom}. {source}\nStyle: {style}\n{rules}\n{lang}\nReturn JSON. \"summary\": a 3–6 sentence overview. {lists}\n\"sections\": one entry per key below, each written as Markdown (short paragraphs, or lines starting with \"- \"). Keep each section brief: at most six points or about 100 words, fewer for a short meeting. Write \"Not discussed.\" when the meeting didn't cover it, rather than listing what wasn't said.\n{sections}",
         name = t.name,
         for_whom = if t.audience.is_empty() { String::new() } else { format!(" for {}", t.audience.to_lowercase()) },
-        source = if from_parts { "You are given notes taken from each part of a long meeting, in order; combine them into one coherent set of notes without repeating yourself." } else { "You are given the meeting's transcript." },
+        source = if from_parts {
+            "You are given notes taken from each part of a long meeting, in order; combine them into one coherent set of notes without repeating yourself."
+        } else {
+            "You are given the meeting's transcript."
+        },
         style = t.style,
         rules = GROUND_RULES,
         lang = language_rule(meeting),
@@ -247,10 +301,7 @@ fn render_part(label: &str, v: &Value, t: &Template) -> String {
 }
 
 fn parse_json(text: &str) -> Option<Value> {
-    serde_json::from_str::<Value>(text.trim())
-        .ok()
-        .or_else(|| serde_json::from_str::<Value>(&gbnf::repair_json(text)).ok())
-        .filter(Value::is_object)
+    serde_json::from_str::<Value>(text.trim()).ok().or_else(|| serde_json::from_str::<Value>(&gbnf::repair_json(text)).ok()).filter(Value::is_object)
 }
 
 fn opt(s: &str) -> Option<String> {
@@ -301,11 +352,16 @@ pub fn summarize(
     progress: &mut dyn FnMut(Progress),
     cancel: &AtomicBool,
 ) -> Result<Notes, SummarizeError> {
+    let original = meeting;
+    let view = prompt_view(meeting);
+    let meeting = &view;
     let lines = transcript::lines(meeting);
     if lines.is_empty() {
         return Err(SummarizeError::Empty);
     }
-    let check = || if cancel.load(Ordering::Relaxed) { Err(SummarizeError::Cancelled) } else { Ok(()) };
+    let check = || {
+        if cancel.load(Ordering::Relaxed) { Err(SummarizeError::Cancelled) } else { Ok(()) }
+    };
     let n_ctx = llm.n_ctx().max(2048);
     let head = header(meeting);
     let final_sys = final_system(meeting, template, false);
@@ -388,7 +444,11 @@ pub fn summarize(
     let out = llm.complete(&msgs, Some(&final_grammar), FINAL_MAX_TOKENS).map_err(SummarizeError::Model)?;
     let v = parse_json(&out).ok_or(SummarizeError::Unreadable)?;
     progress(Progress { stage: Stage::Writing, done: 1, total: 1 });
-    Ok(notes_from_value(&v, template, model_name))
+    let mut notes = notes_from_value(&v, template, model_name);
+    for item in &mut notes.action_items {
+        item.owner = item.owner.take().map(|o| restore_owner(o, original));
+    }
+    Ok(notes)
 }
 
 fn span_of(chunk: &str) -> String {
@@ -507,7 +567,8 @@ mod tests {
                 speaker: speaker.into(),
                 start_ms: i * 15_000,
                 end_ms: i * 15_000 + 14_000,
-                text: "The contract was signed in March and delivery was six weeks late, which is the heart of the dispute we discussed at length today.".into(),
+                text: "The contract was signed in March and delivery was six weeks late, which is the heart of the dispute we discussed at length today."
+                    .into(),
                 edited: false,
             });
         }
@@ -533,6 +594,47 @@ mod tests {
         assert_eq!(notes.follow_ups, vec!["Check invoices".to_string()], "n/a is dropped");
         assert_eq!(notes.model.as_deref(), Some("Fake 1B"));
         assert!(stages.contains(&Stage::Writing));
+    }
+
+    /// Records the prompt and names the other party as an action-item owner.
+    struct Roles {
+        prompt: String,
+    }
+
+    impl Llm for Roles {
+        fn complete(&mut self, messages: &[ChatMessage], _grammar: Option<&str>, _max_tokens: u32) -> Result<String, String> {
+            self.prompt = messages.iter().map(|m| m.content.as_str()).collect::<Vec<_>>().join("\n");
+            Ok(r#"{"summary":"The other party asked for a draft.","sections":{},"action_items":[{"task":"Send the draft","owner":"Other party","due":"Friday"},{"task":"Review it","owner":"the note-taker","due":""},{"task":"File it","owner":"Dana","due":""}],"decisions":[],"follow_ups":[]}"#.into())
+        }
+        fn n_ctx(&self) -> u32 {
+            8192
+        }
+    }
+
+    #[test]
+    fn default_speakers_are_roles_to_the_model() {
+        let mut m = meeting(2);
+        m.speakers = vec![
+            Speaker { id: "me".into(), label: "Me".into(), channel: Channel::Me },
+            Speaker { id: "them".into(), label: "Them".into(), channel: Channel::Them },
+        ];
+        let mut llm = Roles { prompt: String::new() };
+        let notes = summarize(&mut llm, &m, &legal(), "Fake", &mut |_| {}, &AtomicBool::new(false)).unwrap();
+        assert!(llm.prompt.contains("] Other party: ") && llm.prompt.contains("] Note-taker: "), "{}", llm.prompt);
+        assert!(!llm.prompt.contains("] Them: ") && !llm.prompt.contains("] Me: "));
+        assert!(llm.prompt.contains("Speakers: Note-taker, Other party"));
+        let owners: Vec<_> = notes.action_items.iter().map(|a| a.owner.clone().unwrap_or_default()).collect();
+        assert_eq!(owners, ["Them", "Me", "Dana"], "owners come back as the meeting's labels");
+
+        // A renamed speaker keeps its name, and owners map to it.
+        m.speakers[1].label = "Ms. Rivera".into();
+        let notes = summarize(&mut llm, &m, &legal(), "Fake", &mut |_| {}, &AtomicBool::new(false)).unwrap();
+        assert!(llm.prompt.contains("] Ms. Rivera: "));
+        assert_eq!(notes.action_items[0].owner.as_deref(), Some("Ms. Rivera"));
+        // Segments without speaker records (imported audio) get role names too.
+        m.speakers.clear();
+        summarize(&mut llm, &m, &legal(), "Fake", &mut |_| {}, &AtomicBool::new(false)).unwrap();
+        assert!(llm.prompt.contains("] Other party: "));
     }
 
     #[test]

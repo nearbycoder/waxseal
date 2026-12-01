@@ -83,8 +83,14 @@ pub enum MeetingSource {
 pub enum AudioState {
     None,
     /// Encrypted audio in `audio/<meeting id>.wxa`: 16 kHz, `channels` channels (2 = me/them).
-    Stored { sample_rate: u32, channels: u8, duration_ms: u64 },
-    Deleted { at: DateTime<Utc> },
+    Stored {
+        sample_rate: u32,
+        channels: u8,
+        duration_ms: u64,
+    },
+    Deleted {
+        at: DateTime<Utc>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -97,7 +103,9 @@ pub enum MeetingStatus {
     Summarizing,
     Ready,
     /// Something failed; the meeting and whatever was captured are kept.
-    Failed { message: String },
+    Failed {
+        message: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

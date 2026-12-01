@@ -122,7 +122,7 @@ impl Decoded {
 pub fn read(path: &Path, key: &DataKey, context: &str) -> io::Result<Decoded> {
     let bytes = std::fs::read(path)?;
     let opened = crypto::open_stream(key, context, &bytes).map_err(io::Error::other)?;
-    let samples = opened.data.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    let samples = opened.data.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
     Ok(Decoded { sample_rate: opened.info.sample_rate, channels: opened.info.channels, samples, complete: opened.complete })
 }
 

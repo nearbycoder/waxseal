@@ -256,7 +256,8 @@ mod tests {
     fn tolerates_whitespace_and_prefix_case() {
         let v = vector();
         let key = v["license_key"].as_str().unwrap();
-        let messy = format!("  wax1-{}\n", key[5..].chars().collect::<Vec<_>>().chunks(40).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>().join("\n  "));
+        let messy =
+            format!("  wax1-{}\n", key[5..].chars().collect::<Vec<_>>().chunks(40).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>().join("\n  "));
         assert!(verify(&messy, &vector_key()).is_ok());
     }
 

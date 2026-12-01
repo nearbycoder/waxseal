@@ -87,10 +87,10 @@ impl Worker {
             .spawn(move || {
                 for line in BufReader::new(stdout).lines() {
                     let Ok(line) = line else { break };
-                    if let Some(reply) = ipc::parse_reply(&line) {
-                        if tx.send(reply).is_err() {
-                            break;
-                        }
+                    if let Some(reply) = ipc::parse_reply(&line)
+                        && tx.send(reply).is_err()
+                    {
+                        break;
                     }
                 }
             })
@@ -169,7 +169,9 @@ impl Worker {
                 Ok(Reply::Error { id: Some(eid), message }) if eid == id => return Err(WorkerError::Engine(message)),
                 Ok(Reply::Error { id: None, message }) => return Err(WorkerError::Engine(message)),
                 Ok(r @ (Reply::Transcribed { .. } | Reply::Completed { .. })) => match &r {
-                    Reply::Transcribed { id: rid, .. } | Reply::Completed { id: rid, .. } if *rid == id => return Ok(r),
+                    Reply::Transcribed { id: rid, .. } | Reply::Completed { id: rid, .. } if *rid == id => {
+                        return Ok(r);
+                    }
                     _ => {}
                 },
                 Ok(_) => {}

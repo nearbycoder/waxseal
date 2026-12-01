@@ -42,9 +42,8 @@ pub fn decode_to_speech(path: &Path, progress: &mut dyn FnMut(f32)) -> Result<Ve
     let track = format.default_track().ok_or(ImportError::NoTrack)?;
     let track_id = track.id;
     let total_frames = track.codec_params.n_frames;
-    let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
-        .map_err(|e| ImportError::Unsupported(e.to_string()))?;
+    let mut decoder =
+        symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).map_err(|e| ImportError::Unsupported(e.to_string()))?;
     let mut out = Vec::new();
     let mut conv: Option<ToSpeech> = None;
     let mut frames_done = 0u64;

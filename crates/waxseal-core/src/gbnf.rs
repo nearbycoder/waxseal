@@ -7,11 +7,16 @@
 pub enum Shape {
     Str,
     /// An array of strings with at most `max` items.
-    StrList { max: u32 },
+    StrList {
+        max: u32,
+    },
     /// An object with these keys, in this order, all required.
     Obj(Vec<(String, Shape)>),
     /// An array of objects with at most `max` items.
-    List { item: Box<Shape>, max: u32 },
+    List {
+        item: Box<Shape>,
+        max: u32,
+    },
 }
 
 struct Gen {

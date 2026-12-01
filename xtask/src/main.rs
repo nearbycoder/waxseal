@@ -193,12 +193,17 @@ fn fetch_model(args: &[String]) -> Result<()> {
         let spec = waxseal_core::engines::find(id).with_context(|| format!("unknown model {id}"))?;
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let mut last = 0u64;
-        let path = waxseal_core::download::download(&dir, spec, |done, total| {
-            if done - last >= 50 << 20 || done == total {
-                last = done;
-                eprintln!("{id}: {} / {}", waxseal_core::engines::human_bytes(done), waxseal_core::engines::human_bytes(total));
-            }
-        }, &cancel)?;
+        let path = waxseal_core::download::download(
+            &dir,
+            spec,
+            |done, total| {
+                if done - last >= 50 << 20 || done == total {
+                    last = done;
+                    eprintln!("{id}: {} / {}", waxseal_core::engines::human_bytes(done), waxseal_core::engines::human_bytes(total));
+                }
+            },
+            &cancel,
+        )?;
         println!("{id}: {}", path.display());
     }
     Ok(())
@@ -235,7 +240,10 @@ fn demo_notes(args: &[String]) -> Result<()> {
         m.language.get_or_insert(lang);
         for s in segs {
             if let Some(text) = transcript::clean_text(&s.text, s.no_speech) {
-                transcript::insert_segment(&mut m, model::Segment { id: 0, speaker: "them".into(), start_ms: s.start_ms, end_ms: s.end_ms, text, edited: false });
+                transcript::insert_segment(
+                    &mut m,
+                    model::Segment { id: 0, speaker: "them".into(), start_ms: s.start_ms, end_ms: s.end_ms, text, edited: false },
+                );
             }
         }
     }
@@ -243,7 +251,11 @@ fn demo_notes(args: &[String]) -> Result<()> {
     eprintln!("transcribed {:.0}s of audio into {} segments in {:.1}s", pcm.len() as f32 / 16_000.0, m.segments.len(), t.elapsed().as_secs_f32());
 
     let t = std::time::Instant::now();
-    let mut llm = worker::Worker::spawn(&bin.join("waxseal-llm"), &["--model".into(), llm_model.display().to_string(), "--ctx".into(), ctx.to_string()], std::time::Duration::from_secs(300))?;
+    let mut llm = worker::Worker::spawn(
+        &bin.join("waxseal-llm"),
+        &["--model".into(), llm_model.display().to_string(), "--ctx".into(), ctx.to_string()],
+        std::time::Duration::from_secs(300),
+    )?;
     eprintln!("notes engine ready: {} on {} ({} ctx) in {:.1}s", llm.ready.model, llm.ready.backend, llm.ready.n_ctx, llm.ready.load_secs);
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let mut tokens = 0u32;

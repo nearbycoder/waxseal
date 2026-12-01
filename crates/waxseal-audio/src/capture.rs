@@ -115,10 +115,8 @@ fn device_key(d: &cpal::Device) -> String {
 /// Microphones the user can choose from (display names).
 pub fn input_devices() -> Vec<String> {
     let host = host();
-    let mut out: Vec<String> = host
-        .input_devices()
-        .map(|it| it.filter(|d| !device_key(d).ends_with(".monitor")).map(|d| device_name(&d)).collect())
-        .unwrap_or_default();
+    let mut out: Vec<String> =
+        host.input_devices().map(|it| it.filter(|d| !device_key(d).ends_with(".monitor")).map(|d| device_name(&d)).collect()).unwrap_or_default();
     out.dedup();
     out
 }
@@ -128,12 +126,11 @@ pub fn default_input_name() -> Option<String> {
 }
 
 fn find_mic(host: &cpal::Host, name: Option<&str>) -> Option<cpal::Device> {
-    if let Some(name) = name {
-        if let Ok(mut it) = host.input_devices() {
-            if let Some(d) = it.find(|d| device_name(d) == name) {
-                return Some(d);
-            }
-        }
+    if let Some(name) = name
+        && let Ok(mut it) = host.input_devices()
+        && let Some(d) = it.find(|d| device_name(d) == name)
+    {
+        return Some(d);
     }
     host.default_input_device()
 }
@@ -243,7 +240,14 @@ fn start_source(
     };
     let rate = config.sample_rate();
     let channels = config.channels();
-    let conv = Converter { source, to_speech: ToSpeech::new(rate, channels), scratch: Vec::with_capacity(8192), out: Vec::with_capacity(4096), tx: tx.clone(), levels: levels.clone() };
+    let conv = Converter {
+        source,
+        to_speech: ToSpeech::new(rate, channels),
+        scratch: Vec::with_capacity(8192),
+        out: Vec::with_capacity(4096),
+        tx: tx.clone(),
+        levels: levels.clone(),
+    };
     let stream = build(&device, &config, conv, errors.clone())?;
     stream.play().map_err(|e| e.to_string())?;
     Ok((stream, SourceState::Running { device: device_name(&device), rate, channels }))
