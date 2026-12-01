@@ -9,6 +9,8 @@
 //!   update manifest (see `waxseal_core::update`).
 //! - `sha256 <file>...` — prints `<hex>  <name>` lines.
 //! - `icons` — rasterises `assets/brand/*.svg` into packaging icons (see `icons.rs`).
+//! - `notices [--out <file>] [--check]` — regenerates `THIRD_PARTY_NOTICES.md` from Cargo.lock,
+//!   the packages' own license files and the vendored native code (see `notices.rs`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,13 +22,14 @@ use ed25519_dalek::{Signer, SigningKey};
 use sha2::{Digest, Sha256};
 
 mod icons;
+mod notices;
 
 const LICENSE_CONTEXT: &[u8] = b"waxseal-license-v1\n";
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = args.first() else {
-        bail!("usage: cargo xtask <keygen|mint-license|sign-manifest|sha256|icons> ...");
+        bail!("usage: cargo xtask <keygen|mint-license|sign-manifest|sha256|icons|notices> ...");
     };
     let rest = &args[1..];
     match cmd.as_str() {
@@ -40,6 +43,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         "icons" => icons::run(&workspace_root()),
+        "notices" => notices::run(&workspace_root(), rest),
         "fetch-model" => fetch_model(rest),
         "demo-notes" => demo_notes(rest),
         other => bail!("unknown command {other}"),
