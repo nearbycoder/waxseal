@@ -104,6 +104,7 @@ function footer(page, ctx) {
           ${link(repoUrl(ctx, 'blob/main/docs/BUILDING.md'), 'Build from source')}
           ${link(repoUrl(ctx, 'blob/main/ARCHITECTURE.md'), 'Architecture')}
           ${link(releasePage(ctx), 'Releases &amp; checksums')}
+          ${link('https://buymeacoffee.com/nearbycoder', `${icon('coffee', { size: 15 })} Buy me a coffee`)}
         </ul>
       </nav>
       <nav class="footer-col" aria-label="Trust and legal">
