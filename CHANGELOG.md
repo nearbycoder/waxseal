@@ -2,6 +2,28 @@
 
 All notable changes to Waxseal. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.1 — 2026-12-12
+
+Performance, reliability, and dependency maintenance release across the core library, audio pipeline, local AI workers, desktop UI, and website.
+
+### Performance & architecture
+- **Crypto & vault hardening:** single-allocation in-place XChaCha20-Poly1305 encryption/decryption, cached stream cipher state, zeroized plaintext and key buffers (`Zeroizing`), durable `sync_all()` + temp-file cleanup on atomic writes, and path-traversal guards on all audio store lookups.
+- **Search & meeting detection:** zero-allocation ASCII folding, compact index offset maps (~89% smaller index memory on ASCII transcripts), O(1) index upsert/remove/lookup, merged overlapping highlights, zero-allocation case-insensitive process matching, and persistent `sysinfo::System` reuse in the call watcher.
+- **Audio pipeline & local engines:** precomputed polyphase Blackman-windowed sinc resampler (fast integer-ratio path + 256-phase LUT), zero-copy `F32` capture callbacks, event-driven capture shutdown, zeroized/reused sealed audio scratch buffers, streaming 16 KiB IPC PCM framing, proper child reaping to prevent zombie workers, and persistent `LlamaContext`/`LlamaBatch` KV-cache reuse across summarization passes in `waxseal-llm`.
+- **Transcript, notes & export engines:** UTF-8-safe zero-allocation marker stripping and echo detection, zero-clone LLM prompt speaker views, CJK-aware token chunking, cached built-in templates, streaming HTML/DOCX XML escaping with cached static OOXML parts, cached bundled PDF fonts, reused `rustybuzz` buffers, and single-pass table shaping.
+- **Desktop UI, services & website:** cached light/dark `Ink` and `Kit` palettes, cached tray icon bitmaps, off-thread PDF/DOCX exports and audio device enumeration, atomic state-version checks in the recorder loop, streaming SHA-256 hashing in `xtask` and `packaging/release.sh`, parallelized website builds and WebP encoding, and layout-thrash-free scroll/reveal scripts.
+
+### Bug fixes
+- **Playback scrubber:** fixed the playback clock thread failing to restart after pausing and resuming or seeking a recording.
+- **Passcode idle auto-lock:** scheduled wakeups in the UI event loop so idle locking fires reliably even when the window receives no input.
+- **Template editor:** preserved section IDs when reordering or removing sections in custom or edited templates.
+- **Playback seek race:** guarded concurrent playback seeks with a generation counter.
+- **Summarization & JSON repair:** replaced fragile transcript string matching for map-reduce detection, bounded overlong CJK lines within the context token budget, and repaired truncated `\uXXXX` escapes and dangling object keys.
+- **Bookmark persistence:** persisted live recording bookmarks immediately instead of waiting for recording end.
+
+### Dependencies
+- Updated Rune (`rune`, `rune-kit`, `rune-notify`, `rune-mac`, and patches) to `0d44733c`, `symphonia` to `0.6` (with SIMD and AIFF/CAF support), `base64` to `0.23`, `getrandom` to `0.4`, `windows-registry` to `0.101`, `resvg` to `0.50`, `html-validate` to `11.28.0`, and refreshed `Cargo.lock` and `THIRD_PARTY_NOTICES.md`.
+
 ## 1.0.0 — 2026-12-01
 
 First stable release — **100% free and open source under the MIT License**.

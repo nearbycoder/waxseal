@@ -15,7 +15,7 @@ members = [
 default-members = ["crates/waxseal", "crates/waxseal-core", "crates/waxseal-audio", "xtask"]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
