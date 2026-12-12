@@ -3,13 +3,12 @@
 use std::fs::File;
 use std::path::Path;
 
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::DecoderOptions;
+use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::errors::Error as SymError;
-use symphonia::core::formats::FormatOptions;
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
 
 use crate::resample::ToSpeech;
 
@@ -35,26 +34,29 @@ pub fn decode_to_speech(path: &Path, progress: &mut dyn FnMut(f32)) -> Result<Ve
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
     }
-    let probed = symphonia::default::get_probe()
-        .format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default())
+    let mut format = symphonia::default::get_probe()
+        .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
         .map_err(|e| ImportError::Unsupported(e.to_string()))?;
-    let mut format = probed.format;
-    let track = format.default_track().ok_or(ImportError::NoTrack)?;
+    let track = format.default_track(TrackType::Audio).ok_or(ImportError::NoTrack)?;
     let track_id = track.id;
-    let total_frames = track.codec_params.n_frames;
-    let mut decoder =
-        symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).map_err(|e| ImportError::Unsupported(e.to_string()))?;
+    let total_frames = track.num_frames;
+    let audio_params = track.codec_params.as_ref().and_then(|p| p.audio()).ok_or(ImportError::NoTrack)?;
+    let mut decoder = symphonia::default::get_codecs()
+        .make_audio_decoder(audio_params, &AudioDecoderOptions::default())
+        .map_err(|e| ImportError::Unsupported(e.to_string()))?;
     let mut out = Vec::new();
+    let mut buf: Vec<f32> = Vec::new();
     let mut conv: Option<ToSpeech> = None;
     let mut frames_done = 0u64;
     loop {
         let packet = match format.next_packet() {
-            Ok(p) => p,
+            Ok(Some(p)) => p,
+            Ok(None) => break,
             Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
             Err(SymError::ResetRequired) => break,
             Err(e) => return Err(ImportError::Decode(e.to_string())),
         };
-        if packet.track_id() != track_id {
+        if packet.track_id != track_id {
             continue;
         }
         let decoded = match decoder.decode(&packet) {
@@ -62,12 +64,12 @@ pub fn decode_to_speech(path: &Path, progress: &mut dyn FnMut(f32)) -> Result<Ve
             Err(SymError::DecodeError(_)) => continue, // skip a corrupt packet
             Err(e) => return Err(ImportError::Decode(e.to_string())),
         };
-        let spec = *decoded.spec();
+        let spec = decoded.spec().clone();
         let frames = decoded.frames();
-        let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
-        buf.copy_interleaved_ref(decoded);
-        let c = conv.get_or_insert_with(|| ToSpeech::new(spec.rate, spec.channels.count() as u16));
-        c.process(buf.samples(), &mut out);
+        buf.clear();
+        decoded.copy_to_vec_interleaved(&mut buf);
+        let c = conv.get_or_insert_with(|| ToSpeech::new(spec.rate(), spec.channels().count() as u16));
+        c.process(&buf, &mut out);
         frames_done += frames as u64;
         if let Some(total) = total_frames.filter(|t| *t > 0) {
             progress((frames_done as f32 / total as f32).min(1.0));

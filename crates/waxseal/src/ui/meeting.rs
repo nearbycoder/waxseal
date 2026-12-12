@@ -129,7 +129,7 @@ fn export_menu(s: &App, ink: &Ink, k: &Kit, layer: &mut Vec<El>) {
             .hover_fill(ink.paper3)
             .focus_highlight(ink.paper3)
             .cursor(rune::Cursor::Pointer)
-            .on_press_tx(f)
+            .on_press(f)
             .child(text(label.to_owned()).font(theme::UI).color(ink.ink))
     };
     let notes_only = Include { notes: true, transcript: false };

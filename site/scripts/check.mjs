@@ -130,7 +130,7 @@ if (process.argv.includes('--validate')) {
   try {
     await promisify(execFile)(
       'npx',
-      ['--yes', 'html-validate@11.24.0', '--config', join(SITE, 'scripts/html-validate.json'), join(DIST, '**/*.html')],
+      ['--yes', 'html-validate@11.28.0', '--config', join(SITE, 'scripts/html-validate.json'), join(DIST, '**/*.html')],
       { maxBuffer: 16 * 1024 * 1024 },
     );
     console.log('html-validate: no problems');

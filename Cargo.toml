@@ -26,21 +26,21 @@ publish = false
 
 [workspace.dependencies]
 # Rune — pinned to one `dev` revision; every Rune line uses the same URL and rev.
-rune = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
-rune-notify = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
-rune-mac = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "0d44733ce9b0e345f991afca745373a445ff5479" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "0d44733ce9b0e345f991afca745373a445ff5479" }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "0d44733ce9b0e345f991afca745373a445ff5479" }
+rune-mac = { git = "https://github.com/anomalyco/rune", rev = "0d44733ce9b0e345f991afca745373a445ff5479" }
 
 waxseal-core = { path = "crates/waxseal-core" }
 waxseal-audio = { path = "crates/waxseal-audio" }
 
 anyhow = "1"
 argon2 = "0.6"
-base64 = "0.22"
+base64 = "0.23"
 chacha20poly1305 = "0.11"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 ed25519-dalek = { version = "3", features = ["rand_core"] }
-getrandom = "0.3"
+getrandom = "0.4"
 hex = "0.4"
 hound = "3"
 libloading = "0.9"
@@ -65,14 +65,11 @@ todo = "warn"
 # Cargo does not inherit [patch.crates-io] from dependencies; these are Rune's list at the same
 # URL and rev as `rune` above (README "Depending on Rune"). `rune check` verifies them.
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "0d44733ce9b0e345f991afca745373a445ff5479" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "0d44733ce9b0e345f991afca745373a445ff5479" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "0d44733ce9b0e345f991afca745373a445ff5479" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "0d44733ce9b0e345f991afca745373a445ff5479" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "0d44733ce9b0e345f991afca745373a445ff5479" }
 
 [profile.release]
 lto = "thin"

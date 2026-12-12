@@ -73,7 +73,7 @@ pub fn wax_button(key: &str, label: &str, ic: Option<&'static Icon>, ink: &Ink, 
         .fill(if enabled { ink.wax } else { ink.paper3 })
         .focus_ring(2.0, 2.0, ink.wax_ink.alpha(0.55));
     if enabled {
-        b = b.hover_fill(ink.wax2).press_fill(ink.wax.mix(Color::BLACK, 0.15)).cursor(rune::Cursor::Pointer).on_press_tx(f);
+        b = b.hover_fill(ink.wax2).press_fill(ink.wax.mix(Color::BLACK, 0.15)).cursor(rune::Cursor::Pointer).on_press(f);
     } else {
         b = b.border(1.0, ink.rule).disabled(true);
     }
@@ -99,7 +99,7 @@ pub fn quiet_button(key: &str, label: &str, ic: Option<&'static Icon>, ink: &Ink
         .hover_fill(ink.paper3)
         .cursor(rune::Cursor::Pointer)
         .focus_ring(2.0, 2.0, ink.wax.alpha(0.45))
-        .on_press_tx(f);
+        .on_press(f);
     if let Some(i) = ic {
         b = b.child(icon(i, 14.0).color(ink.ink2));
     }
@@ -108,7 +108,7 @@ pub fn quiet_button(key: &str, label: &str, ic: Option<&'static Icon>, ink: &Ink
 
 /// A text link.
 pub fn link(key: &str, label: &str, ink: &Ink, f: impl Fn(&mut App, &mut Tx) + 'static) -> El {
-    text(label.to_owned()).key(key.to_owned()).role("link").focusable(true).font(theme::UI).color(ink.link).cursor(rune::Cursor::Pointer).on_press_tx(f)
+    text(label.to_owned()).key(key.to_owned()).role("link").focusable(true).font(theme::UI).color(ink.link).cursor(rune::Cursor::Pointer).on_press(f)
 }
 
 /// A horizontal level meter `METER_W` points wide. The fill slides in from the left on a live

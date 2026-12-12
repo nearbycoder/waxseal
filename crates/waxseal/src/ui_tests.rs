@@ -73,7 +73,7 @@ fn shown(rt: &Runtime<App>, key: &str) -> bool {
 fn on_screen_point(rt: &Runtime<App>, e: &ElementInfo) -> Option<(f32, f32)> {
     let [x, y, w, h] = e.visible;
     let (x0, y0) = (x.max(0.0), y.max(0.0));
-    let (x1, y1) = ((x + w).min(rt.viewport.0), (y + h).min(rt.viewport.1));
+    let (x1, y1) = ((x + w).min(rt.viewport().0), (y + h).min(rt.viewport().1));
     (x1 - x0 >= 1.0 && y1 - y0 >= 1.0).then(|| ((x0 + x1) / 2.0, (y0 + y1) / 2.0))
 }
 
@@ -311,7 +311,7 @@ fn unnamed_controls(rt: &Runtime<App>) -> Vec<String> {
 fn controls_out_of_reach(rt: &Runtime<App>) -> Vec<String> {
     let all = rt.elements();
     let by_path: std::collections::HashMap<&str, &ElementInfo> = all.iter().map(|e| (e.path.as_str(), e)).collect();
-    let (w, h) = rt.viewport;
+    let (w, h) = rt.viewport();
     let mut out = Vec::new();
     for e in all.iter().filter(|e| e.focusable && !e.inert && !e.exiting) {
         let mut scrolls = [false; 2];

@@ -291,7 +291,9 @@ fn main() {
     #[cfg(feature = "autopilot")]
     if let Ok(plan) = std::env::var("WAXSEAL_AUTOPILOT") {
         // Float the test window so it keeps drawing (and can be captured) behind other apps.
-        app = app.window_options(rune::WindowOptions { always_on_top: true, ..Default::default() });
+        let mut opts = rune::WindowOptions::default();
+        opts.always_on_top = true;
+        app = app.window_options(opts);
         autopilot::start(handle.clone(), plan);
     }
     app.run();

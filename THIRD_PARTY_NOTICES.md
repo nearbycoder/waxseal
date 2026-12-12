@@ -24,41 +24,37 @@ In the *Used in* columns, **app** is `waxseal`, **stt** is `waxseal-stt` and **l
 
 For the maintainers, before each release. This section is generated: an item disappears when its list is empty. None of these stops Waxseal from being sold as a closed-source app, but the MPL-2.0 and copyleft items need the steps described.
 
-### MPL-2.0 components (16)
+### MPL-2.0 components (15)
 
 The Mozilla Public License is copyleft per file. These crates are used unmodified, and shipping them in a closed-source app is allowed if: (1) this file includes the MPL-2.0 text (it does, under License texts); (2) people who get the app are told where to get the source code of these files — each is published on crates.io, linked below; (3) Waxseal's own terms don't restrict their rights to those files — `EULA.md` says open-source components are licensed under their own terms; and (4) any change made to these files is published under the MPL-2.0 (there are none).
 
-- [opuscule 0.2.2](https://crates.io/crates/opuscule/0.2.2) (used in app · macOS) — Opus audio decoding in Rune's media playback (macOS); ported from Xiph.Org's libopus, whose BSD-3-Clause license it ships
-- [symphonia 0.5.5](https://crates.io/crates/symphonia/0.5.5), [symphonia-bundle-flac 0.5.5](https://crates.io/crates/symphonia-bundle-flac/0.5.5), [symphonia-bundle-mp3 0.5.5](https://crates.io/crates/symphonia-bundle-mp3/0.5.5), [symphonia-codec-aac 0.5.5](https://crates.io/crates/symphonia-codec-aac/0.5.5), [symphonia-codec-alac 0.5.5](https://crates.io/crates/symphonia-codec-alac/0.5.5), [symphonia-codec-pcm 0.5.5](https://crates.io/crates/symphonia-codec-pcm/0.5.5), [symphonia-codec-vorbis 0.5.5](https://crates.io/crates/symphonia-codec-vorbis/0.5.5), [symphonia-core 0.5.5](https://crates.io/crates/symphonia-core/0.5.5), [symphonia-format-isomp4 0.5.5](https://crates.io/crates/symphonia-format-isomp4/0.5.5), [symphonia-format-mkv 0.5.5](https://crates.io/crates/symphonia-format-mkv/0.5.5), [symphonia-format-ogg 0.5.5](https://crates.io/crates/symphonia-format-ogg/0.5.5), [symphonia-format-riff 0.5.5](https://crates.io/crates/symphonia-format-riff/0.5.5), [symphonia-metadata 0.5.5](https://crates.io/crates/symphonia-metadata/0.5.5), [symphonia-utils-xiph 0.5.5](https://crates.io/crates/symphonia-utils-xiph/0.5.5) (used in app) — imports audio files (waxseal-audio); also Ogg and WebM audio in Rune's media playback on macOS
+- [symphonia 0.6.1](https://crates.io/crates/symphonia/0.6.1), [symphonia-bundle-flac 0.6.1](https://crates.io/crates/symphonia-bundle-flac/0.6.1), [symphonia-bundle-mp3 0.6.1](https://crates.io/crates/symphonia-bundle-mp3/0.6.1), [symphonia-codec-aac 0.6.1](https://crates.io/crates/symphonia-codec-aac/0.6.1), [symphonia-codec-alac 0.6.1](https://crates.io/crates/symphonia-codec-alac/0.6.1), [symphonia-codec-pcm 0.6.1](https://crates.io/crates/symphonia-codec-pcm/0.6.1), [symphonia-codec-vorbis 0.6.1](https://crates.io/crates/symphonia-codec-vorbis/0.6.1), [symphonia-common 0.6.1](https://crates.io/crates/symphonia-common/0.6.1), [symphonia-core 0.6.1](https://crates.io/crates/symphonia-core/0.6.1), [symphonia-format-caf 0.6.1](https://crates.io/crates/symphonia-format-caf/0.6.1), [symphonia-format-isomp4 0.6.1](https://crates.io/crates/symphonia-format-isomp4/0.6.1), [symphonia-format-ogg 0.6.1](https://crates.io/crates/symphonia-format-ogg/0.6.1), [symphonia-format-riff 0.6.1](https://crates.io/crates/symphonia-format-riff/0.6.1), [symphonia-metadata 0.6.1](https://crates.io/crates/symphonia-metadata/0.6.1) (used in app) — imports audio files (waxseal-audio); also Ogg and WebM audio in Rune's media playback on macOS
 - [spellbook 0.4.2](https://crates.io/crates/spellbook/0.4.2) (used in app · Linux) — spell checking in Rune's text fields (Linux)
 
 ### Copyleft licenses (1)
 
 - **wayland-protocols-plasma 0.3.12** (used in app · Linux): `plasma-wayland-protocols/COPYING.LIB` (LGPL-2.1); `plasma-wayland-protocols/LICENSES/BSD-3-Clause.txt` (BSD-3-Clause); `plasma-wayland-protocols/LICENSES/CC0-1.0.txt` (CC0-1.0); `plasma-wayland-protocols/LICENSES/LGPL-2.1-or-later.txt` (LGPL-2.1); `plasma-wayland-protocols/LICENSES/MIT-CMU.txt` (MIT-CMU). Linux only, through Rune's fork of winit. The crate itself is MIT, but at build time it generates Rust bindings from KDE Plasma's Wayland protocol files, several of which are LGPL-2.1-or-later (the file headers say so; the LGPL text is under Additional notices). Waxseal is MIT-licensed open source, and the full LGPL-2.1 text is preserved here for transparency.
 
-### License texts the package metadata doesn't declare (4)
+### License texts the package metadata doesn't declare (3)
 
 Usually code a package bundles from elsewhere. Each file is reproduced under Additional notices; check that nothing more than attribution is needed.
 
 - krilla 0.8.2: `icc/LICENSE` (CC0-1.0) — the ICC colour profiles it embeds in exported PDFs are CC0 (public domain)
-- opuscule 0.2.2: `LICENSE-XIPH` (BSD-3-Clause) — Opus audio decoding in Rune's media playback (macOS); ported from Xiph.Org's libopus, whose BSD-3-Clause license it ships
 - ring 0.17.14: `src/polyfill/once_cell/LICENSE-MIT` (MIT) — bundles code from once_cell (MIT or Apache-2.0) and fiat-crypto (Apache-2.0)
 - subsetter 0.2.6: `NOTICE` (OFL-1.1) — its NOTICE covers code adapted from ttf-parser and fontTools (MIT) and fonts its tests use (OFL), which aren't compiled in
 
-### Packages that publish no license file (58)
+### Packages that publish no license file (43)
 
 These packages contain no license text. This file uses the standard text of the license they declare and, where a copyright line is needed, credits the authors named in Cargo.toml. Confirm the copyright lines against each project's repository.
 
-- (no repository listed): zune-core 0.4.12
 - http://github.com/SSheldon/rust-dispatch: dispatch 0.2.0
-- https://github.com/AccessKit/accesskit: accesskit 0.25.2, accesskit_atspi_common 0.21.1, accesskit_consumer 0.39.2, accesskit_macos 0.27.2, accesskit_unix 0.24.1, accesskit_windows 0.35.2
+- https://github.com/AccessKit/accesskit: accesskit 0.25.2, accesskit_consumer 0.39.3, rune-accesskit-atspi-common 0.21.1, rune-accesskit-macos 0.27.2, rune-accesskit-unix 0.24.1, rune-accesskit-windows 0.35.2
 - https://github.com/DioxusLabs/taffy: taffy 0.15.1
-- https://github.com/DoumanAsh/clipboard-win: clipboard-win 5.4.3
+- https://github.com/DoumanAsh/clipboard-win: clipboard-win 5.5.0
 - https://github.com/LaurenzV/krilla: krilla 0.8.2
 - https://github.com/aclysma/profiling: profiling 1.0.18
 - https://github.com/gfx-rs/rspirv: spirv 0.4.0+sdk-1.4.341.0
 - https://github.com/madsmtm/objc2: block2 0.5.1, block2 0.6.2, dispatch2 0.3.1, objc-sys 0.3.5, objc2 0.5.3, objc2 0.6.5, objc2-app-kit 0.2.2, objc2-app-kit 0.3.2, objc2-audio-toolbox 0.3.2, objc2-av-foundation 0.3.2, objc2-core-audio 0.3.2, objc2-core-audio-types 0.3.2, objc2-core-data 0.2.2, objc2-core-foundation 0.3.2, objc2-core-graphics 0.3.2, objc2-core-image 0.2.2, objc2-core-media 0.3.2, objc2-core-text 0.3.2, objc2-core-video 0.3.2, objc2-encode 4.1.0, objc2-foundation 0.2.2, objc2-foundation 0.3.2, objc2-io-kit 0.3.2, objc2-io-surface 0.3.2, objc2-metal 0.2.2, objc2-metal 0.3.2, objc2-quartz-core 0.2.2, objc2-quartz-core 0.3.2
-- https://github.com/pdeljanov/Symphonia: symphonia 0.5.5, symphonia-bundle-flac 0.5.5, symphonia-bundle-mp3 0.5.5, symphonia-codec-aac 0.5.5, symphonia-codec-alac 0.5.5, symphonia-codec-pcm 0.5.5, symphonia-codec-vorbis 0.5.5, symphonia-core 0.5.5, symphonia-format-isomp4 0.5.5, symphonia-format-mkv 0.5.5, symphonia-format-ogg 0.5.5, symphonia-format-riff 0.5.5, symphonia-metadata 0.5.5, symphonia-utils-xiph 0.5.5
 - https://github.com/rustaudio/sample.git: dasp_sample 0.11.0
 - https://github.com/utilityai/llama-cpp-rs: llama-cpp-2 0.1.161, llama-cpp-sys-2 0.1.161
 
@@ -73,14 +69,14 @@ These packages contain no license text. This file uses the standard text of the 
 
 | License used | Rust crates | Other components |
 | --- | ---: | ---: |
-| `MIT` | 371 | 7 |
+| `MIT` | 384 | 7 |
 | `Unicode-3.0` | 19 | 0 |
 | `Apache-2.0` | 17 | 1 |
-| `MPL-2.0` | 16 | 0 |
-| `BSD-3-Clause` | 7 | 1 |
+| `MPL-2.0` | 15 | 0 |
+| `BSD-3-Clause` | 8 | 1 |
 | `OFL-1.1` | 0 | 5 |
+| `ISC` | 4 | 0 |
 | `Zlib` | 4 | 0 |
-| `ISC` | 3 | 0 |
 | `MIT AND Unicode-3.0` | 3 | 0 |
 | `Unlicense` | 2 | 1 |
 | `BSL-1.0` | 2 | 0 |
@@ -88,8 +84,8 @@ These packages contain no license text. This file uses the standard text of the 
 | `Apache-2.0 AND ISC` | 1 | 0 |
 | `BSD-2-Clause` | 1 | 0 |
 | `CDLA-Permissive-2.0` | 1 | 0 |
-| `MIT AND BSD-3-Clause` | 1 | 0 |
-| **Total** | **450** | **15** |
+| `MIT AND Apache-2.0 AND BSD-3-Clause AND ISC` | 1 | 0 |
+| **Total** | **464** | **15** |
 
 ## Native libraries
 
@@ -107,7 +103,7 @@ C and C++ code that `whisper-rs-sys` and `llama-cpp-sys-2` build with CMake and 
 
 ## Rune
 
-Waxseal's user interface is built with [Rune](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) (revision `12223125fde3`), MIT License, Copyright (c) 2026 Anomaly. Its crates are listed under Rust crates. These are the other things Rune compiles into the app:
+Waxseal's user interface is built with [Rune](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) (revision `0d44733ce9b0`), MIT License, Copyright (c) 2026 Anomaly. Its crates are listed under Rust crates. These are the other things Rune compiles into the app:
 
 | Component | Version | License | Copyright | Used in |
 | --- | --- | --- | --- | --- |
@@ -136,21 +132,17 @@ Compiled into every Rust program.
 
 ## Rust crates
 
-450 crates, grouped by the license Waxseal uses them under. *Offered under* is the license each crate declares; where it offers a choice, the license used is the first in this order that the crate ships a text for: `MIT`, `Apache-2.0`, `BSD-3-Clause`, `BSD-2-Clause`, `ISC`, `Zlib`, `Unicode-3.0`, `Unicode-DFS-2016`, `BSL-1.0`, `MIT-0`, `0BSD`, `Unlicense`, `CC0-1.0`, `Apache-2.0 WITH LLVM-exception`, `CDLA-Permissive-2.0`, `OFL-1.1`, `MPL-2.0`.
+464 crates, grouped by the license Waxseal uses them under. *Offered under* is the license each crate declares; where it offers a choice, the license used is the first in this order that the crate ships a text for: `MIT`, `Apache-2.0`, `BSD-3-Clause`, `BSD-2-Clause`, `ISC`, `Zlib`, `Unicode-3.0`, `Unicode-DFS-2016`, `BSL-1.0`, `MIT-0`, `0BSD`, `Unlicense`, `CC0-1.0`, `Apache-2.0 WITH LLVM-exception`, `CDLA-Permissive-2.0`, `OFL-1.1`, `MPL-2.0`.
 
-### MIT License (371)
+### MIT License (384)
 
 | Crate | Version | Offered under | Copyright | Used in |
 | --- | --- | --- | --- | --- |
 | [accesskit](https://crates.io/crates/accesskit/0.25.2) | 0.25.2 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app |
-| [accesskit_atspi_common](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.21.1 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · Linux |
-| [accesskit_consumer](https://crates.io/crates/accesskit_consumer/0.39.2) | 0.39.2 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app |
-| [accesskit_macos](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.27.2 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · macOS |
-| [accesskit_unix](https://crates.io/crates/accesskit_unix/0.24.1) | 0.24.1 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · Linux |
-| [accesskit_windows](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.35.2 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · Windows |
+| [accesskit_consumer](https://crates.io/crates/accesskit_consumer/0.39.3) | 0.39.3 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app |
 | [adler2](https://crates.io/crates/adler2/2.0.1) | 2.0.1 | `0BSD OR MIT OR Apache-2.0` | *no copyright line in its license file; authors: Jonas Schievink, oyvindln* | all |
 | [aead](https://crates.io/crates/aead/0.6.1) | 0.6.1 | `MIT OR Apache-2.0` | Copyright (c) 2019-2026 The RustCrypto Project Developers<br>Copyright (c) 2019 MobileCoin, LLC | all |
-| [ahash](https://crates.io/crates/ahash/0.8.15) | 0.8.15 | `MIT OR Apache-2.0` | Copyright (c) 2018 Tom Kaitchuck | app · Linux |
+| [ahash](https://crates.io/crates/ahash/0.8.17) | 0.8.17 | `MIT OR Apache-2.0` | Copyright (c) 2018 Tom Kaitchuck | app · Linux |
 | [allocator-api2](https://crates.io/crates/allocator-api2/0.2.22) | 0.2.22 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Zakarum* | app |
 | [alsa](https://crates.io/crates/alsa/0.11.0) | 0.11.0 | `Apache-2.0/MIT` | Copyright (c) 2015-2021 David Henningsson, and other contributors. | app · Linux |
 | [alsa-sys](https://crates.io/crates/alsa-sys/0.4.0) | 0.4.0 | `MIT` | Copyright (c) 2018 diwic | app · Linux |
@@ -165,9 +157,9 @@ Compiled into every Rust program.
 | [async-executor](https://crates.io/crates/async-executor/1.14.1) | 1.14.1 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: Stjepan Glavina, John Nunley* | app · Linux |
 | [async-io](https://crates.io/crates/async-io/2.6.0) | 2.6.0 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: Stjepan Glavina* | app · Linux |
 | [async-lock](https://crates.io/crates/async-lock/3.5.0) | 3.5.0 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: Stjepan Glavina* | app · Linux |
-| [async-process](https://crates.io/crates/async-process/2.5.0) | 2.5.0 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: Stjepan Glavina* | app · Linux |
-| [async-signal](https://crates.io/crates/async-signal/0.2.14) | 0.2.14 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: John Nunley* | app · Linux |
-| [async-task](https://crates.io/crates/async-task/4.7.1) | 4.7.1 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: Stjepan Glavina* | app · Linux |
+| [async-process](https://crates.io/crates/async-process/2.6.0) | 2.6.0 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: Stjepan Glavina* | app · Linux |
+| [async-signal](https://crates.io/crates/async-signal/0.2.15) | 0.2.15 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: John Nunley* | app · Linux |
+| [async-task](https://crates.io/crates/async-task/4.8.0) | 4.8.0 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: Stjepan Glavina* | app · Linux |
 | [atomic-waker](https://crates.io/crates/atomic-waker/1.1.2) | 1.1.2 | `Apache-2.0 OR MIT` | Copyright (c) 2016 Alex Crichton (`LICENSE-THIRD-PARTY`)<br>Copyright (c) 2017 The Tokio Authors (`LICENSE-THIRD-PARTY`) | app · Linux |
 | [atspi](https://crates.io/crates/atspi/0.29.0) | 0.29.0 | `Apache-2.0 OR MIT` | Copyright (c) 2022 Tait Hoyem &lt;tait@tait.tech&gt; | app · Linux |
 | [atspi-common](https://crates.io/crates/atspi-common/0.13.0) | 0.13.0 | `Apache-2.0 OR MIT` | Copyright (c) 2022 Tait Hoyem &lt;tait@tait.tech&gt; | app · Linux |
@@ -177,16 +169,16 @@ Compiled into every Rust program.
 | [base64ct](https://crates.io/crates/base64ct/1.8.3) | 1.8.3 | `Apache-2.0 OR MIT` | Copyright (c) 2014 Steve "Sc00bz" Thomas (steve at tobtu dot com)<br>Copyright (c) 2021-2025 The RustCrypto Project Developers | all |
 | [bit-set](https://crates.io/crates/bit-set/0.10.0) | 0.10.0 | `Apache-2.0 OR MIT` | Copyright (c) 2026 The Rust Project Developers | app |
 | [bit-vec](https://crates.io/crates/bit-vec/0.9.1) | 0.9.1 | `Apache-2.0 OR MIT` | Copyright (c) 2023 The Rust Project Developers | app |
-| [bitflags](https://crates.io/crates/bitflags/1.3.2) | 1.3.2 | `MIT/Apache-2.0` | Copyright (c) 2014 The Rust Project Developers | app |
+| [bitflags](https://crates.io/crates/bitflags/1.3.2) | 1.3.2 | `MIT/Apache-2.0` | Copyright (c) 2014 The Rust Project Developers | app · macOS |
 | [bitflags](https://crates.io/crates/bitflags/2.13.2) | 2.13.2 | `MIT OR Apache-2.0` | Copyright (c) 2014 The Rust Project Developers | all |
 | [blake2](https://crates.io/crates/blake2/0.11.0) | 0.11.0 | `MIT OR Apache-2.0` | Copyright (c) 2017-2026 The RustCrypto Project Developers<br>Copyright (c) 2017 Artyom Pavlov<br>Copyright (c) 2015-2016 The blake2-rfc Developers, Cesar Barros | all |
-| [block-buffer](https://crates.io/crates/block-buffer/0.12.1) | 0.12.1 | `MIT OR Apache-2.0` | Copyright (c) 2018-2025 The RustCrypto Project Developers | all |
+| [block-buffer](https://crates.io/crates/block-buffer/0.12.2) | 0.12.2 | `MIT OR Apache-2.0` | Copyright (c) 2018-2025 The RustCrypto Project Developers | all |
 | [block2](https://crates.io/crates/block2/0.5.1) | 0.5.1 | `MIT` | *no license file in the package; authors: Steven Sheldon, Mads Marquart* | app · macOS |
 | [block2](https://crates.io/crates/block2/0.6.2) | 0.6.2 | `MIT` | *no license file in the package; authors: Mads Marquart* | app, stt, llm · macOS |
 | [blocking](https://crates.io/crates/blocking/1.7.0) | 1.7.0 | `Apache-2.0 OR MIT` | *no copyright line in its license file* | app · Linux |
 | [bumpalo](https://crates.io/crates/bumpalo/3.20.4) | 3.20.4 | `MIT OR Apache-2.0` | Copyright (c) 2019 Nick Fitzgerald | all |
 | [bytemuck](https://crates.io/crates/bytemuck/1.25.2) | 1.25.2 | `Zlib OR Apache-2.0 OR MIT` | Copyright (c) 2019 Daniel "Lokathor" Gee. | all |
-| [byteorder](https://crates.io/crates/byteorder/1.5.0) | 1.5.0 | `Unlicense OR MIT` | Copyright (c) 2015 Andrew Gallant | app · Linux |
+| [byteorder](https://crates.io/crates/byteorder/1.5.1) | 1.5.1 | `Unlicense OR MIT` | Copyright (c) 2015 Andrew Gallant | app · Linux |
 | [byteorder-lite](https://crates.io/crates/byteorder-lite/0.1.0) | 0.1.0 | `Unlicense OR MIT` | Copyright (c) 2015 Andrew Gallant | app |
 | [bytes](https://crates.io/crates/bytes/1.12.2) | 1.12.2 | `MIT` | Copyright (c) 2018 Carl Lerche | all |
 | [calloop](https://crates.io/crates/calloop/0.13.0) | 0.13.0 | `MIT` | Copyright (c) 2018 Victor Berger | app · Linux |
@@ -194,7 +186,7 @@ Compiled into every Rust program.
 | [cfg-if](https://crates.io/crates/cfg-if/1.0.5) | 1.0.5 | `MIT OR Apache-2.0` | Copyright (c) 2014 Alex Crichton | all |
 | [chacha20](https://crates.io/crates/chacha20/0.10.2) | 0.10.2 | `MIT OR Apache-2.0` | Copyright (c) 2019-2026 The RustCrypto Project Developers | all |
 | [chacha20poly1305](https://crates.io/crates/chacha20poly1305/0.11.0) | 0.11.0 | `Apache-2.0 OR MIT` | Copyright (c) 2019-2026 The RustCrypto Project Developers | all |
-| [chrono](https://crates.io/crates/chrono/0.4.45) | 0.4.45 | `MIT OR Apache-2.0` | Copyright (c) 2014, Kang Seonghoon. | all |
+| [chrono](https://crates.io/crates/chrono/0.4.46) | 0.4.46 | `MIT OR Apache-2.0` | Copyright (c) 2014, Kang Seonghoon. | all |
 | [cipher](https://crates.io/crates/cipher/0.5.2) | 0.5.2 | `MIT OR Apache-2.0` | Copyright (c) 2016-2025 RustCrypto Developers | all |
 | [cmov](https://crates.io/crates/cmov/0.5.4) | 0.5.4 | `Apache-2.0 OR MIT` | Copyright (c) 2022-2026 The RustCrypto Project Developers | all |
 | [color_quant](https://crates.io/crates/color_quant/1.1.0) | 1.1.0 | `MIT` | Copyright (c) 2016 PistonDevelopers | app |
@@ -204,14 +196,13 @@ Compiled into every Rust program.
 | [core-foundation-sys](https://crates.io/crates/core-foundation-sys/0.8.7) | 0.8.7 | `MIT OR Apache-2.0` | Copyright (c) 2012-2013 Mozilla Foundation | app, stt, llm · macOS |
 | [core-graphics](https://crates.io/crates/core-graphics/0.23.2) | 0.23.2 | `MIT OR Apache-2.0` | Copyright (c) 2012-2013 Mozilla Foundation | app · macOS |
 | [core-graphics-types](https://crates.io/crates/core-graphics-types/0.1.3) | 0.1.3 | `MIT OR Apache-2.0` | Copyright (c) 2012-2013 Mozilla Foundation | app · macOS |
-| [core_detect](https://crates.io/crates/core_detect/1.0.0) | 1.0.0 | `MIT/Apache-2.0` | Copyright (c) 2017-2020 The Rust Project Developers | app |
 | [core_maths](https://crates.io/crates/core_maths/0.1.1) | 0.1.1 | `MIT` | Copyright (c) 2024 Robert Bastian | all |
 | [coreaudio-rs](https://crates.io/crates/coreaudio-rs/0.14.2) | 0.14.2 | `MIT/Apache-2.0` | Copyright (c) 2015 | app · macOS |
-| [cpufeatures](https://crates.io/crates/cpufeatures/0.3.1) | 0.3.1 | `MIT OR Apache-2.0` | Copyright (c) 2020-2026 The RustCrypto Project Developers | all |
+| [cpufeatures](https://crates.io/crates/cpufeatures/0.3.2) | 0.3.2 | `MIT OR Apache-2.0` | Copyright (c) 2020-2026 The RustCrypto Project Developers | all |
 | [crc32fast](https://crates.io/crates/crc32fast/1.5.6) | 1.5.6 | `MIT OR Apache-2.0` | Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors | all |
 | [crossbeam-utils](https://crates.io/crates/crossbeam-utils/0.8.23) | 0.8.23 | `MIT OR Apache-2.0` | Copyright (c) 2019 The Crossbeam Project Developers | app · Linux |
 | [crypto-common](https://crates.io/crates/crypto-common/0.2.2) | 0.2.2 | `MIT OR Apache-2.0` | Copyright (c) 2021-2026 RustCrypto Developers | all |
-| [ctutils](https://crates.io/crates/ctutils/0.4.8) | 0.4.8 | `Apache-2.0 OR MIT` | Copyright (c) 2025-2026 The RustCrypto Project Developers | all |
+| [ctutils](https://crates.io/crates/ctutils/0.4.9) | 0.4.9 | `Apache-2.0 OR MIT` | Copyright (c) 2025-2026 The RustCrypto Project Developers | all |
 | [cursor-icon](https://crates.io/crates/cursor-icon/1.2.0) | 1.2.0 | `MIT OR Apache-2.0 OR Zlib` | Copyright (c) 2023 Kirill Chibisov | app |
 | [dasp_sample](https://crates.io/crates/dasp_sample/0.11.0) | 0.11.0 | `MIT OR Apache-2.0` | *no license file in the package; authors: mitchmindtree* | app |
 | [data-url](https://crates.io/crates/data-url/0.3.2) | 0.3.2 | `MIT OR Apache-2.0` | Copyright (c) 2013-2025 The rust-url developers | app |
@@ -237,8 +228,8 @@ Compiled into every Rust program.
 | [float-cmp](https://crates.io/crates/float-cmp/0.9.0) | 0.9.0 | `MIT` | Copyright (c) 2014-2020 Optimal Computing (NZ) Ltd | all |
 | [font-types](https://crates.io/crates/font-types/0.11.3) | 0.11.3 | `MIT OR Apache-2.0` | Copyright (c) 2019 Colin Rothfels | all |
 | [font-types](https://crates.io/crates/font-types/0.12.7) | 0.12.7 | `MIT OR Apache-2.0` | Copyright (c) 2019 Fontations Developers | app |
-| [fontconfig-parser](https://crates.io/crates/fontconfig-parser/0.5.8) | 0.5.8 | `MIT` | Copyright (c) 2021 Riey | app · Linux |
-| [fontdb](https://crates.io/crates/fontdb/0.23.0) | 0.23.0 | `MIT` | Copyright (c) 2020 Yevhenii Reizner | app |
+| [fontconfig-parser](https://crates.io/crates/fontconfig-parser/0.5.9) | 0.5.9 | `MIT` | Copyright (c) 2021 Riey | app · Linux |
+| [fontdb](https://crates.io/crates/fontdb/0.24.0) | 0.24.0 | `MIT` | Copyright (c) 2020 Yevhenii Reizner | app |
 | [fontique](https://crates.io/crates/fontique/0.12.0) | 0.12.0 | `Apache-2.0 OR MIT` | Copyright 2024 the Parley Authors | app |
 | [foreign-types](https://crates.io/crates/foreign-types/0.5.0) | 0.5.0 | `MIT/Apache-2.0` | Copyright (c) 2017 The foreign-types Developers | app · macOS |
 | [foreign-types-shared](https://crates.io/crates/foreign-types-shared/0.3.1) | 0.3.1 | `MIT/Apache-2.0` | Copyright (c) 2017 The foreign-types Developers | app · macOS |
@@ -247,36 +238,35 @@ Compiled into every Rust program.
 | [futures-core](https://crates.io/crates/futures-core/0.3.34) | 0.3.34 | `MIT OR Apache-2.0` | Copyright (c) 2016 Alex Crichton<br>Copyright (c) 2017 The Tokio Authors | app · Linux |
 | [futures-executor](https://crates.io/crates/futures-executor/0.3.34) | 0.3.34 | `MIT OR Apache-2.0` | Copyright (c) 2016 Alex Crichton<br>Copyright (c) 2017 The Tokio Authors | app · Linux |
 | [futures-io](https://crates.io/crates/futures-io/0.3.34) | 0.3.34 | `MIT OR Apache-2.0` | Copyright (c) 2016 Alex Crichton<br>Copyright (c) 2017 The Tokio Authors | app · Linux |
-| [futures-lite](https://crates.io/crates/futures-lite/2.6.1) | 2.6.1 | `Apache-2.0 OR MIT` | Copyright (c) 2016 Alex Crichton (`LICENSE-THIRD-PARTY`)<br>Copyright (c) 2017 The Tokio Authors (`LICENSE-THIRD-PARTY`) | app · Linux |
+| [futures-lite](https://crates.io/crates/futures-lite/2.7.0) | 2.7.0 | `Apache-2.0 OR MIT` | Copyright (c) 2016 Alex Crichton (`LICENSE-THIRD-PARTY`)<br>Copyright (c) 2017 The Tokio Authors (`LICENSE-THIRD-PARTY`) | app · Linux |
 | [futures-sink](https://crates.io/crates/futures-sink/0.3.34) | 0.3.34 | `MIT OR Apache-2.0` | Copyright (c) 2016 Alex Crichton<br>Copyright (c) 2017 The Tokio Authors | app · Linux |
 | [futures-task](https://crates.io/crates/futures-task/0.3.34) | 0.3.34 | `MIT OR Apache-2.0` | Copyright (c) 2016 Alex Crichton<br>Copyright (c) 2017 The Tokio Authors | app · Linux |
 | [futures-util](https://crates.io/crates/futures-util/0.3.34) | 0.3.34 | `MIT OR Apache-2.0` | Copyright (c) 2016 Alex Crichton<br>Copyright (c) 2017 The Tokio Authors | app · Linux |
 | [getrandom](https://crates.io/crates/getrandom/0.2.17) | 0.2.17 | `MIT OR Apache-2.0` | Copyright (c) 2018-2024 The rust-random Project Developers<br>Copyright (c) 2014 The Rust Project Developers | all |
-| [getrandom](https://crates.io/crates/getrandom/0.3.4) | 0.3.4 | `MIT OR Apache-2.0` | Copyright (c) 2018-2025 The rust-random Project Developers<br>Copyright (c) 2014 The Rust Project Developers | all |
-| [getrandom](https://crates.io/crates/getrandom/0.4.3) | 0.4.3 | `MIT OR Apache-2.0` | Copyright (c) 2018-2026 The rust-random Project Developers<br>Copyright (c) 2014 The Rust Project Developers | all |
-| [gif](https://crates.io/crates/gif/0.13.3) | 0.13.3 | `MIT OR Apache-2.0` | Copyright (c) 2015 nwin | app |
+| [getrandom](https://crates.io/crates/getrandom/0.4.4) | 0.4.4 | `MIT OR Apache-2.0` | Copyright (c) 2018-2026 The rust-random Project Developers<br>Copyright (c) 2014 The Rust Project Developers | all |
 | [gif](https://crates.io/crates/gif/0.14.2) | 0.14.2 | `MIT OR Apache-2.0` | Copyright (c) 2015 nwin | app |
 | [glow](https://crates.io/crates/glow/0.17.0) | 0.17.0 | `MIT OR Apache-2.0 OR Zlib` | *no copyright line in its license file; authors: Joshua Groves, Dzmitry Malyshau* | app |
 | [gpu-allocator](https://crates.io/crates/gpu-allocator/0.28.0) | 0.28.0 | `MIT OR Apache-2.0` | Copyright (c) 2021 Traverse Research B.V. | app |
 | [half](https://crates.io/crates/half/2.7.1) | 2.7.1 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Kathryn Long* | app |
 | [harfrust](https://crates.io/crates/harfrust/0.12.0) | 0.12.0 | `MIT` | Copyright (c) HarfBuzz developers<br>Copyright (c) 2020 Yevhenii Reizner | app |
+| [harfrust](https://crates.io/crates/harfrust/0.15.0) | 0.15.0 | `MIT` | Copyright (c) HarfBuzz developers<br>Copyright (c) 2020 Yevhenii Reizner | app |
 | [hashbrown](https://crates.io/crates/hashbrown/0.15.5) | 0.15.5 | `MIT OR Apache-2.0` | Copyright (c) 2016 Amanieu d'Antras | app · Linux |
 | [hashbrown](https://crates.io/crates/hashbrown/0.16.1) | 0.16.1 | `MIT OR Apache-2.0` | Copyright (c) 2016 Amanieu d'Antras | app |
 | [hashbrown](https://crates.io/crates/hashbrown/0.17.2) | 0.17.2 | `MIT OR Apache-2.0` | Copyright (c) 2016 Amanieu d'Antras | all |
 | [hex](https://crates.io/crates/hex/0.4.3) | 0.4.3 | `MIT OR Apache-2.0` | Copyright (c) 2013-2014 The Rust Project Developers.<br>Copyright (c) 2015-2020 The rust-hex Developers | all |
-| [http](https://crates.io/crates/http/1.5.0) | 1.5.0 | `MIT OR Apache-2.0` | Copyright (c) 2017 http-rs authors | all |
+| [http](https://crates.io/crates/http/1.6.0) | 1.6.0 | `MIT OR Apache-2.0` | Copyright (c) 2017 http-rs authors | all |
 | [httparse](https://crates.io/crates/httparse/1.10.1) | 1.10.1 | `MIT OR Apache-2.0` | Copyright (c) 2015-2025 Sean McArthur | all |
-| [hybrid-array](https://crates.io/crates/hybrid-array/0.4.15) | 0.4.15 | `MIT OR Apache-2.0` | Copyright (c) 2022-2026 The RustCrypto Project Developers | all |
+| [hybrid-array](https://crates.io/crates/hybrid-array/0.4.16) | 0.4.16 | `MIT OR Apache-2.0` | Copyright (c) 2022-2026 The RustCrypto Project Developers | all |
 | [iana-time-zone](https://crates.io/crates/iana-time-zone/0.1.65) | 0.1.65 | `MIT OR Apache-2.0` | Copyright (c) 2020 Andrew D. Straw | app, stt, llm · macOS, Linux |
 | [image](https://crates.io/crates/image/0.25.10) | 0.25.10 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: The image-rs Developers* | app |
-| [image-webp](https://crates.io/crates/image-webp/0.2.4) | 0.2.4 | `MIT OR Apache-2.0` | *no copyright line in its license file* | app |
-| [imagesize](https://crates.io/crates/imagesize/0.13.0) | 0.13.0 | `MIT` | Copyright (c) 2017 Maiddog | app |
-| [indexmap](https://crates.io/crates/indexmap/2.14.2) | 2.14.2 | `Apache-2.0 OR MIT` | Copyright (c) 2016--2017 | all |
+| [image-webp](https://crates.io/crates/image-webp/0.2.5) | 0.2.5 | `MIT OR Apache-2.0` | *no copyright line in its license file* | app |
+| [imagesize](https://crates.io/crates/imagesize/0.15.0) | 0.15.0 | `MIT` | Copyright (c) 2017 Maiddog | app |
+| [indexmap](https://crates.io/crates/indexmap/2.15.0) | 2.15.0 | `Apache-2.0 OR MIT` | Copyright (c) 2016--2017 | all |
 | [inout](https://crates.io/crates/inout/0.2.6) | 0.2.6 | `MIT OR Apache-2.0` | Copyright (c) 2022-2025 The RustCrypto Project Developers<br>Copyright (c) 2022 Artyom Pavlov | all |
 | [itoa](https://crates.io/crates/itoa/1.0.19) | 1.0.19 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: David Tolnay* | all |
+| [jpeg-decoder](https://crates.io/crates/jpeg-decoder/0.3.2) | 0.3.2 | `MIT OR Apache-2.0` | Copyright (c) 2016 The jpeg-decoder Developers | app |
 | [khronos-egl](https://crates.io/crates/khronos-egl/6.0.0) | 6.0.0 | `MIT/Apache-2.0` | *no copyright line in its license file; authors: Timothée Haudebourg, Sean Kerr* | app |
 | [krilla](https://crates.io/crates/krilla/0.8.2) | 0.8.2 | `MIT OR Apache-2.0` | *no license file in the package; authors: Laurenz Stampfl* | all |
-| [kurbo](https://crates.io/crates/kurbo/0.11.3) | 0.11.3 | `Apache-2.0 OR MIT` | Copyright (c) 2018 Raph Levien | app |
 | [kurbo](https://crates.io/crates/kurbo/0.13.1) | 0.13.1 | `Apache-2.0 OR MIT` | Copyright (c) 2018 Raph Levien | all |
 | [lazy_static](https://crates.io/crates/lazy_static/1.5.1) | 1.5.1 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Marvin Löbel* | app |
 | [libc](https://crates.io/crates/libc/0.2.191) | 0.2.191 | `MIT OR Apache-2.0` | Copyright (c) The Rust Project Developers | all |
@@ -289,16 +279,18 @@ Compiled into every Rust program.
 | [lock_api](https://crates.io/crates/lock_api/0.4.14) | 0.4.14 | `MIT OR Apache-2.0` | Copyright (c) 2016 The Rust Project Developers | app |
 | [log](https://crates.io/crates/log/0.4.35) | 0.4.35 | `MIT OR Apache-2.0` | Copyright (c) 2014 The Rust Project Developers | all |
 | [mach2](https://crates.io/crates/mach2/0.6.0) | 0.6.0 | `BSD-2-Clause OR MIT OR Apache-2.0` | Copyright (c) 2019 Nick Fitzgerald, 2021 Yuki Okushi | app · macOS |
-| [memchr](https://crates.io/crates/memchr/2.8.3) | 2.8.3 | `Unlicense OR MIT` | Copyright (c) 2015 Andrew Gallant | all |
+| [memchr](https://crates.io/crates/memchr/2.8.4) | 2.8.4 | `Unlicense OR MIT` | Copyright (c) 2015 Andrew Gallant | all |
 | [memmap2](https://crates.io/crates/memmap2/0.9.12) | 0.9.12 | `MIT OR Apache-2.0` | Copyright (c) 2020 Yevhenii Reizner<br>Copyright (c) 2015 Dan Burkert | app |
 | [miniz_oxide](https://crates.io/crates/miniz_oxide/0.8.9) | 0.8.9 | `MIT OR Zlib OR Apache-2.0` | Copyright 2013-2014 RAD Game Tools and Valve Software<br>Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC<br>Copyright (c) 2017 Frommi<br>Copyright (c) 2017-2024 oyvindln | app |
 | [miniz_oxide](https://crates.io/crates/miniz_oxide/0.9.1) | 0.9.1 | `MIT OR Zlib OR Apache-2.0` | Copyright 2013-2014 RAD Game Tools and Valve Software<br>Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC<br>Copyright (c) 2017 Frommi<br>Copyright (c) 2017-2024 oyvindln | all |
-| [mio](https://crates.io/crates/mio/1.2.5) | 1.2.5 | `MIT` | Copyright (c) 2014 Carl Lerche and other MIO contributors | app · Linux |
-| [naga](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 30.0.1 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
+| [mio](https://crates.io/crates/mio/1.2.6) | 1.2.6 | `MIT` | Copyright (c) 2014 Carl Lerche and other MIO contributors | app · Linux |
+| [naga](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 30.0.1 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
 | [naga-types](https://crates.io/crates/naga-types/30.0.2) | 30.0.2 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
 | [nix](https://crates.io/crates/nix/0.32.0) | 0.32.0 | `MIT` | Copyright (c) 2015 Carl Lerche + nix-rust Authors | app, stt, llm · macOS |
 | [nom](https://crates.io/crates/nom/8.0.0) | 8.0.0 | `MIT` | Copyright (c) 2014-2019 Geoffroy Couprie | app · Linux |
 | [ntapi](https://crates.io/crates/ntapi/0.4.3) | 0.4.3 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: MSxDOS* | app, stt, llm · Windows |
+| [num-complex](https://crates.io/crates/num-complex/0.4.6) | 0.4.6 | `MIT OR Apache-2.0` | Copyright (c) 2014 The Rust Project Developers | app |
+| [num-integer](https://crates.io/crates/num-integer/0.1.47) | 0.1.47 | `MIT OR Apache-2.0` | Copyright (c) 2014 The Rust Project Developers | app |
 | [num-traits](https://crates.io/crates/num-traits/0.2.19) | 0.2.19 | `MIT OR Apache-2.0` | Copyright (c) 2014 The Rust Project Developers | all |
 | [objc-sys](https://crates.io/crates/objc-sys/0.3.5) | 0.3.5 | `MIT` | *no license file in the package; authors: Mads Marquart* | app · macOS |
 | [objc2](https://crates.io/crates/objc2/0.5.3) | 0.5.3 | `MIT` | *no license file in the package; authors: Steven Sheldon, Mads Marquart* | app · macOS |
@@ -328,15 +320,15 @@ Compiled into every Rust program.
 | [once_cell](https://crates.io/crates/once_cell/1.21.4) | 1.21.4 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Aleksey Kladov* | all |
 | [ordered-float](https://crates.io/crates/ordered-float/5.5.1) | 5.5.1 | `MIT` | Copyright (c) 2015 Jonathan Reem | app |
 | [ordered-stream](https://crates.io/crates/ordered-stream/0.2.0) | 0.2.0 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Daniel De Graaf, Zeeshan Ali Khan* | app · Linux |
-| [os_pipe](https://crates.io/crates/os_pipe/1.2.3) | 1.2.3 | `MIT` | *no copyright line in its license file; authors: Jack O'Connor* | app · Linux |
+| [os_pipe](https://crates.io/crates/os_pipe/1.2.4) | 1.2.4 | `MIT` | *no copyright line in its license file; authors: Jack O'Connor* | app · Linux |
 | [parking](https://crates.io/crates/parking/2.2.1) | 2.2.1 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: Stjepan Glavina, The Rust Project Developers* | app · Linux |
 | [parking_lot](https://crates.io/crates/parking_lot/0.12.5) | 0.12.5 | `MIT OR Apache-2.0` | Copyright (c) 2016 The Rust Project Developers | app |
 | [parking_lot_core](https://crates.io/crates/parking_lot_core/0.9.12) | 0.9.12 | `MIT OR Apache-2.0` | Copyright (c) 2016 The Rust Project Developers | app |
-| [parlance](https://crates.io/crates/parlance/0.1.1) | 0.1.1 | `Apache-2.0 OR MIT` | Copyright 2020 the Parley Authors | app |
+| [parlance](https://crates.io/crates/parlance/0.1.2) | 0.1.2 | `Apache-2.0 OR MIT` | Copyright 2020 the Parley Authors | app |
 | [parley](https://crates.io/crates/parley/0.12.0) | 0.12.0 | `Apache-2.0 OR MIT` | Copyright 2020 the Parley Authors | app |
 | [parley_data](https://crates.io/crates/parley_data/0.12.0) | 0.12.0 | `Apache-2.0 OR MIT` | Copyright 2020 the Parley Authors | app |
 | [parley_emoji](https://crates.io/crates/parley_emoji/0.12.0) | 0.12.0 | `MIT` | Copyright 2020 the Parley Authors<br>Copyright (c) 2026 Christian Hansen &lt;chansen@cpan.org&gt; | app |
-| [parley_engine](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.12.0 | `Apache-2.0 OR MIT` | Copyright 2025 the Parley Authors | app |
+| [parley_engine](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.12.0 | `Apache-2.0 OR MIT` | Copyright 2025 the Parley Authors | app |
 | [password-hash](https://crates.io/crates/password-hash/0.6.1) | 0.6.1 | `MIT OR Apache-2.0` | Copyright (c) 2020-2026 RustCrypto Developers | all |
 | [pdf-writer](https://crates.io/crates/pdf-writer/0.15.0) | 0.15.0 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Laurenz, Martin Haug* | all |
 | [percent-encoding](https://crates.io/crates/percent-encoding/2.3.2) | 2.3.2 | `MIT OR Apache-2.0` | Copyright (c) 2013-2025 The rust-url developers | all |
@@ -345,17 +337,18 @@ Compiled into every Rust program.
 | [phf](https://crates.io/crates/phf/0.14.0) | 0.14.0 | `MIT` | Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi | app · Linux |
 | [phf_shared](https://crates.io/crates/phf_shared/0.14.0) | 0.14.0 | `MIT` | Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi | app · Linux |
 | [pico-args](https://crates.io/crates/pico-args/0.5.0) | 0.5.0 | `MIT` | Copyright (c) 2019 Yevhenii Reizner | app |
-| [pin-project-lite](https://crates.io/crates/pin-project-lite/0.2.18) | 0.2.18 | `Apache-2.0 OR MIT` | *no copyright line in its license file* | app, llm |
+| [pin-project-lite](https://crates.io/crates/pin-project-lite/0.2.19) | 0.2.19 | `Apache-2.0 OR MIT` | *no copyright line in its license file* | app, llm |
 | [piper](https://crates.io/crates/piper/0.2.5) | 0.2.5 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Stjepan Glavina, John Nunley* | app · Linux |
-| [png](https://crates.io/crates/png/0.17.16) | 0.17.16 | `MIT OR Apache-2.0` | Copyright (c) 2015 nwin | app |
 | [png](https://crates.io/crates/png/0.18.1) | 0.18.1 | `MIT OR Apache-2.0` | Copyright (c) 2015 nwin | app |
-| [polling](https://crates.io/crates/polling/3.11.0) | 3.11.0 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: Stjepan Glavina, John Nunley* | app · Linux |
+| [polling](https://crates.io/crates/polling/3.12.0) | 3.12.0 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: Stjepan Glavina, John Nunley* | app · Linux |
 | [pollster](https://crates.io/crates/pollster/1.0.3) | 1.0.3 | `MIT OR Apache-2.0` | Copyright (c) 2020-2021 Joshua Barretto | app |
 | [poly1305](https://crates.io/crates/poly1305/0.9.1) | 0.9.1 | `Apache-2.0 OR MIT` | Copyright (c) 2015-2026 The RustCrypto Project Developers | all |
 | [polycool](https://crates.io/crates/polycool/0.4.0) | 0.4.0 | `MIT OR Apache-2.0` | Copyright (c) 2018 Raph Levien | all |
 | [portable-atomic](https://crates.io/crates/portable-atomic/1.15.0) | 1.15.0 | `Apache-2.0 OR MIT` | *no copyright line in its license file* | app |
 | [presser](https://crates.io/crates/presser/0.3.1) | 0.3.1 | `MIT OR Apache-2.0` | Copyright (c) 2019 Embark Studios | app |
+| [primal-check](https://crates.io/crates/primal-check/0.3.4) | 0.3.4 | `MIT OR Apache-2.0` | Copyright (c) 2014 Huon Wilson | app |
 | [proc-macro2](https://crates.io/crates/proc-macro2/1.0.107) | 1.0.107 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: David Tolnay, Alex Crichton* | app · Linux |
+| [procwatch](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.1.0 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
 | [profiling](https://crates.io/crates/profiling/1.0.18) | 1.0.18 | `MIT OR Apache-2.0` | *no license file in the package; authors: Philip Degarmo* | app |
 | [psm](https://crates.io/crates/psm/0.1.32) | 0.1.32 | `MIT OR Apache-2.0` | Copyright © 2018, Simonas Kazlauskas | app |
 | [pulldown-cmark](https://crates.io/crates/pulldown-cmark/0.13.6) | 0.13.6 | `MIT` | Copyright 2015 Google Inc. All rights reserved. | all |
@@ -368,48 +361,63 @@ Compiled into every Rust program.
 | [raw-window-metal](https://crates.io/crates/raw-window-metal/1.1.0) | 1.1.0 | `MIT OR Apache-2.0` | *no copyright line in its license file* | app · macOS |
 | [read-fonts](https://crates.io/crates/read-fonts/0.39.2) | 0.39.2 | `MIT OR Apache-2.0` | Copyright (c) 2019 Colin Rothfels | all |
 | [read-fonts](https://crates.io/crates/read-fonts/0.41.0) | 0.41.0 | `MIT OR Apache-2.0` | Copyright (c) 2019 Fontations Developers | app |
+| [read-fonts](https://crates.io/crates/read-fonts/0.46.0) | 0.46.0 | `MIT OR Apache-2.0` | Copyright (c) 2019 Fontations Developers | app |
+| [regex-lite](https://crates.io/crates/regex-lite/0.1.9) | 0.1.9 | `MIT OR Apache-2.0` | Copyright (c) 2014 The Rust Project Developers | app |
 | [renderdoc-sys](https://crates.io/crates/renderdoc-sys/1.1.0) | 1.1.0 | `MIT OR Apache-2.0` | Copyright (c) 2022 Eyal Kalderon | app |
-| [resvg](https://crates.io/crates/resvg/0.45.1) | 0.45.1 | `Apache-2.0 OR MIT` | Copyright 2017 the Resvg Authors | app |
-| [rfd](https://crates.io/crates/rfd/0.17.2) | 0.17.2 | `MIT` | Copyright (c) 2022 Bartłomiej Maryńczak<br>Copyright (c) 2020 Bilal Elmoussaoui (`src/backend/xdg_desktop_portal/window_identifier/LICENSE`) | app · macOS, Windows |
+| [resvg](https://crates.io/crates/resvg/0.50.0) | 0.50.0 | `Apache-2.0 OR MIT` | Copyright 2017 the Resvg Authors | app |
+| [rfd](https://crates.io/crates/rfd/0.17.2) | 0.17.2 | `MIT` | Copyright (c) 2022 Bartłomiej Maryńczak<br>Copyright (c) 2020 Bilal Elmoussaoui (`src/backend/xdg_desktop_portal/window_identifier/LICENSE`) | app · macOS |
 | [rgb](https://crates.io/crates/rgb/0.8.53) | 0.8.53 | `MIT` | Copyright (c) 2019 Kornel | app |
-| [roxmltree](https://crates.io/crates/roxmltree/0.20.0) | 0.20.0 | `MIT OR Apache-2.0` | Copyright (c) 2018 Yevhenii Reizner | app |
-| [rune](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-core](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-edit](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-gpu](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-image](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-kit](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-mac](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-media](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-motion](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.1.0 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-notify](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-spell](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-staging](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-taffy](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-text](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [roxmltree](https://crates.io/crates/roxmltree/0.21.3) | 0.21.3 | `MIT OR Apache-2.0` | Copyright (c) 2018 Yevhenii Reizner | app |
+| [rune](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-accesskit-atspi-common](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.21.1 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · Linux |
+| [rune-accesskit-macos](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.27.2 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · macOS |
+| [rune-accesskit-unix](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.24.1 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · Linux |
+| [rune-accesskit-windows](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.35.2 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · Windows |
+| [rune-core](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-edit](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-gpu](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-headless](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-image](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-justify](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.1.0 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-kit](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-kit-core](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-mac](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-media](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-motion](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.1.0 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-notify](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-paint](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-present](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-preview](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-render](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-spell](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-staging](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-taffy](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-text](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-transfer](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
 | [rustc-demangle](https://crates.io/crates/rustc-demangle/0.1.28) | 0.1.28 | `MIT/Apache-2.0` | Copyright (c) 2014 Alex Crichton | app · macOS |
 | [rustc-hash](https://crates.io/crates/rustc-hash/1.1.0) | 1.1.0 | `Apache-2.0/MIT` | *no copyright line in its license file; authors: The Rust Project Developers* | app |
-| [rustc-hash](https://crates.io/crates/rustc-hash/2.1.3) | 2.1.3 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: The Rust Project Developers* | all |
+| [rustc-hash](https://crates.io/crates/rustc-hash/2.1.4) | 2.1.4 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: The Rust Project Developers* | all |
+| [rustfft](https://crates.io/crates/rustfft/6.4.1) | 6.4.1 | `MIT OR Apache-2.0` | Copyright (c) 2015 The RustFFT Developers | app |
 | [rustix](https://crates.io/crates/rustix/0.38.44) | 0.38.44 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | *no copyright line in its license file; authors: Dan Gohman, Jakub Konka* | app · Linux |
 | [rustix](https://crates.io/crates/rustix/1.1.6) | 1.1.6 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | *no copyright line in its license file; authors: Dan Gohman, Jakub Konka* | app · Linux |
-| [rustls](https://crates.io/crates/rustls/0.23.46) | 0.23.46 | `Apache-2.0 OR ISC OR MIT` | Copyright (c) 2016 Joseph Birr-Pixton &lt;jpixton@gmail.com&gt; | all |
+| [rustls](https://crates.io/crates/rustls/0.23.49) | 0.23.49 | `Apache-2.0 OR ISC OR MIT` | Copyright (c) 2016 Joseph Birr-Pixton &lt;jpixton@gmail.com&gt; | all |
 | [rustls-pki-types](https://crates.io/crates/rustls-pki-types/1.16.0) | 1.16.0 | `MIT OR Apache-2.0` | Copyright (c) 2023 Dirkjan Ochtman &lt;dirkjan@ochtman.nl&gt; | all |
 | [rustybuzz](https://crates.io/crates/rustybuzz/0.20.1) | 0.20.1 | `MIT` | Copyright (c) HarfBuzz developers<br>Copyright (c) 2020 Yevhenii Reizner | all |
 | [scoped-tls](https://crates.io/crates/scoped-tls/1.0.1) | 1.0.1 | `MIT/Apache-2.0` | Copyright (c) 2014 Alex Crichton | app · Linux |
 | [scopeguard](https://crates.io/crates/scopeguard/1.2.0) | 1.2.0 | `MIT OR Apache-2.0` | Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers | app |
-| [sctk-adwaita](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.10.1 | `MIT` | Copyright (c) 2022 Bartłomiej Maryńczak | app · Linux |
-| [serde](https://crates.io/crates/serde/1.0.229) | 1.0.229 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Erick Tryzelaar, David Tolnay* | all |
-| [serde_core](https://crates.io/crates/serde_core/1.0.229) | 1.0.229 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Erick Tryzelaar, David Tolnay* | all |
-| [serde_json](https://crates.io/crates/serde_json/1.0.154) | 1.0.154 | `MIT OR Apache-2.0` | *no copyright line in its license file* | all |
+| [sctk-adwaita](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.10.1 | `MIT` | Copyright (c) 2022 Bartłomiej Maryńczak | app · Linux |
+| [serde](https://crates.io/crates/serde/1.0.230) | 1.0.230 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Erick Tryzelaar, David Tolnay* | all |
+| [serde_core](https://crates.io/crates/serde_core/1.0.230) | 1.0.230 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Erick Tryzelaar, David Tolnay* | all |
+| [serde_json](https://crates.io/crates/serde_json/1.0.157) | 1.0.157 | `MIT OR Apache-2.0` | *no copyright line in its license file* | all |
 | [sha2](https://crates.io/crates/sha2/0.11.3) | 0.11.3 | `MIT OR Apache-2.0` | Copyright (c) 2016-2026 The RustCrypto Project Developers<br>Copyright (c) 2016 Artyom Pavlov<br>Copyright (c) 2009-2013 Mozilla Foundation<br>Copyright (c) 2006-2009 Graydon Hoare | all |
-| [signal-hook-registry](https://crates.io/crates/signal-hook-registry/1.4.8) | 1.4.8 | `MIT OR Apache-2.0` | Copyright (c) 2017 tokio-jsonrpc developers | app · Linux |
+| [signal-hook-registry](https://crates.io/crates/signal-hook-registry/1.4.9) | 1.4.9 | `MIT OR Apache-2.0` | Copyright (c) 2017 tokio-jsonrpc developers | app · Linux |
 | [signature](https://crates.io/crates/signature/3.0.0) | 3.0.0 | `Apache-2.0 OR MIT` | Copyright (c) 2018-2026 RustCrypto Developers | all |
 | [simd-adler32](https://crates.io/crates/simd-adler32/0.3.10) | 0.3.10 | `MIT` | Copyright (c) [2021] [Marvin Countryman] | all |
-| [simdutf8](https://crates.io/crates/simdutf8/0.1.5) | 0.1.5 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Hans Kratz* | app |
 | [simplecss](https://crates.io/crates/simplecss/0.2.2) | 0.2.2 | `Apache-2.0 OR MIT` | Copyright (c) 2018 Reizner Evgeniy | app |
-| [siphasher](https://crates.io/crates/siphasher/1.0.4) | 1.0.4 | `MIT OR Apache-2.0` | Copyright 2012-2016 The Rust Project Developers.<br>Copyright 2016-2026 Frank Denis. | all |
+| [siphasher](https://crates.io/crates/siphasher/1.0.5) | 1.0.5 | `MIT OR Apache-2.0` | Copyright 2012-2016 The Rust Project Developers.<br>Copyright 2016-2026 Frank Denis. | all |
 | [skrifa](https://crates.io/crates/skrifa/0.42.1) | 0.42.1 | `MIT OR Apache-2.0` | Copyright (c) 2019 Colin Rothfels | all |
 | [skrifa](https://crates.io/crates/skrifa/0.44.0) | 0.44.0 | `MIT OR Apache-2.0` | Copyright (c) 2019 Fontations Developers | app |
+| [skrifa](https://crates.io/crates/skrifa/0.49.0) | 0.49.0 | `MIT OR Apache-2.0` | Copyright (c) 2019 Fontations Developers | app |
 | [slab](https://crates.io/crates/slab/0.4.12) | 0.4.12 | `MIT` | Copyright (c) 2019 Carl Lerche | app · Linux |
 | [smallvec](https://crates.io/crates/smallvec/1.16.6) | 1.16.6 | `MIT OR Apache-2.0` | Copyright (c) 2018 The Servo Project Developers | all |
 | [smithay-client-toolkit](https://crates.io/crates/smithay-client-toolkit/0.19.2) | 0.19.2 | `MIT` | Copyright (c) 2018 Victor Berger | app · Linux |
@@ -417,10 +425,10 @@ Compiled into every Rust program.
 | [stable_deref_trait](https://crates.io/crates/stable_deref_trait/1.2.1) | 1.2.1 | `MIT OR Apache-2.0` | Copyright (c) 2017 Robert Grosse | all |
 | [stacker](https://crates.io/crates/stacker/0.1.25) | 0.1.25 | `MIT OR Apache-2.0` | Copyright (c) 2014 Alex Crichton | app |
 | [static_assertions](https://crates.io/crates/static_assertions/1.1.0) | 1.1.0 | `MIT OR Apache-2.0` | Copyright (c) 2017 Nikolai Vazquez | app |
+| [strength_reduce](https://crates.io/crates/strength_reduce/0.2.4) | 0.2.4 | `MIT OR Apache-2.0` | Copyright (c) 2015 The RustFFT Developers | app |
 | [strict-num](https://crates.io/crates/strict-num/0.1.1) | 0.1.1 | `MIT` | Copyright (c) 2022 Yevhenii Reizner | all |
 | [subsetter](https://crates.io/crates/subsetter/0.2.6) | 0.2.6 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Laurenz Mädje, Laurenz Stampfl* | all |
-| [svgtypes](https://crates.io/crates/svgtypes/0.15.3) | 0.15.3 | `Apache-2.0 OR MIT` | Copyright (c) 2018 Yevhenii Reizner | app |
-| [swash](https://crates.io/crates/swash/0.2.10) | 0.2.10 | `Apache-2.0 OR MIT` | Copyright (c) 2020 Chad Brokaw | app |
+| [svgtypes](https://crates.io/crates/svgtypes/0.16.2) | 0.16.2 | `Apache-2.0 OR MIT` | Copyright (c) 2018 Yevhenii Reizner | app |
 | [syn](https://crates.io/crates/syn/3.0.10) | 3.0.10 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: David Tolnay* | app · Linux |
 | [sysinfo](https://crates.io/crates/sysinfo/0.40.5) | 0.40.5 | `MIT` | Copyright (c) 2015 Guillaume Gomez | all |
 | [taffy](https://crates.io/crates/taffy/0.15.1) | 0.15.1 | `MIT` | *no license file in the package; authors: Alice Cecile, Johnathan Kelley, Nico Burns* | app |
@@ -430,7 +438,8 @@ Compiled into every Rust program.
 | [tiff](https://crates.io/crates/tiff/0.11.3) | 0.11.3 | `MIT` | Copyright (c) 2018 PistonDevelopers | app |
 | [tinyvec](https://crates.io/crates/tinyvec/1.13.3) | 1.13.3 | `Zlib OR Apache-2.0 OR MIT` | *no copyright line in its license file; authors: Lokathor* | all |
 | [tracing](https://crates.io/crates/tracing/0.1.44) | 0.1.44 | `MIT` | Copyright (c) 2019 Tokio Contributors | app, llm |
-| [tracing-core](https://crates.io/crates/tracing-core/0.1.36) | 0.1.36 | `MIT` | Copyright (c) 2019 Tokio Contributors<br>Copyright (c) 2014 Mathijs van de Nes (`src/spin/LICENSE`) | app, llm |
+| [tracing-core](https://crates.io/crates/tracing-core/0.1.37) | 0.1.37 | `MIT` | Copyright (c) 2019 Tokio Contributors<br>Copyright (c) 2014 Mathijs van de Nes (`src/spin/LICENSE`) | app, llm |
+| [transpose](https://crates.io/crates/transpose/0.2.3) | 0.2.3 | `MIT OR Apache-2.0` | Copyright (c) 2022 The transpose Developers | app |
 | [tree_magic_mini](https://crates.io/crates/tree_magic_mini/3.2.2) | 3.2.2 | `MIT` | Copyright (c) 2017 Aaron Hancock | app · Linux |
 | [ttf-parser](https://crates.io/crates/ttf-parser/0.25.1) | 0.25.1 | `MIT OR Apache-2.0` | Copyright (c) 2018 Yevhenii Reizner | all |
 | [typed-path](https://crates.io/crates/typed-path/0.13.0) | 0.13.0 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Chip Senkbeil* | all |
@@ -440,13 +449,13 @@ Compiled into every Rust program.
 | [unicode-bidi-mirroring](https://crates.io/crates/unicode-bidi-mirroring/0.4.0) | 0.4.0 | `MIT/Apache-2.0` | Copyright (c) 2020 Yevhenii Reizner | all |
 | [unicode-ccc](https://crates.io/crates/unicode-ccc/0.4.0) | 0.4.0 | `MIT/Apache-2.0` | Copyright (c) 2020 Yevhenii Reizner | all |
 | [unicode-script](https://crates.io/crates/unicode-script/0.5.9) | 0.5.9 | `MIT OR Apache-2.0` | Copyright (c) 2019 Manish Goregaokar | all |
-| [unicode-segmentation](https://crates.io/crates/unicode-segmentation/1.13.3) | 1.13.3 | `MIT OR Apache-2.0` | Copyright (c) 2015 The Rust Project Developers | all |
+| [unicode-segmentation](https://crates.io/crates/unicode-segmentation/1.14.0) | 1.14.0 | `MIT OR Apache-2.0` | Copyright (c) 2015 The Rust Project Developers | all |
 | [unicode-vo](https://crates.io/crates/unicode-vo/0.1.0) | 0.1.0 | `MIT/Apache-2.0` | Copyright (c) 2018 Reizner Evgeniy | app |
 | [unicode-width](https://crates.io/crates/unicode-width/0.2.3) | 0.2.3 | `MIT OR Apache-2.0` | Copyright (c) 2015 The Rust Project Developers | app |
 | [universal-hash](https://crates.io/crates/universal-hash/0.6.1) | 0.6.1 | `MIT OR Apache-2.0` | Copyright (c) 2019-2025 RustCrypto Developers | all |
-| [ureq](https://crates.io/crates/ureq/3.5.2) | 3.5.2 | `MIT OR Apache-2.0` | Copyright (c) 2019 Martin Algesten | all |
-| [ureq-proto](https://crates.io/crates/ureq-proto/0.7.1) | 0.7.1 | `MIT OR Apache-2.0` | Copyright 2022 Martin Algesten | all |
-| [usvg](https://crates.io/crates/usvg/0.45.1) | 0.45.1 | `Apache-2.0 OR MIT` | Copyright 2017 the Resvg Authors | app |
+| [ureq](https://crates.io/crates/ureq/3.6.0) | 3.6.0 | `MIT OR Apache-2.0` | Copyright (c) 2019 Martin Algesten | all |
+| [ureq-proto](https://crates.io/crates/ureq-proto/0.7.2) | 0.7.2 | `MIT OR Apache-2.0` | Copyright 2022 Martin Algesten | all |
+| [usvg](https://crates.io/crates/usvg/0.50.0) | 0.50.0 | `Apache-2.0 OR MIT` | Copyright 2017 the Resvg Authors | app |
 | [utf8-zero](https://crates.io/crates/utf8-zero/0.8.1) | 0.8.1 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Simon Sapin, Martin Algesten* | all |
 | [utf8_iter](https://crates.io/crates/utf8_iter/1.1.0) | 1.1.0 | `Apache-2.0 OR MIT` | Copyright Mozilla Foundation | app |
 | [utf_types](https://crates.io/crates/utf_types/1.0.0) | 1.0.0 | `Apache-2.0 OR MIT` | Copyright Mozilla Foundation | app |
@@ -464,7 +473,7 @@ Compiled into every Rust program.
 | [wgpu-core](https://crates.io/crates/wgpu-core/30.0.2) | 30.0.2 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
 | [wgpu-core-deps-apple](https://crates.io/crates/wgpu-core-deps-apple/30.0.2) | 30.0.2 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app · macOS |
 | [wgpu-core-deps-windows-linux-android](https://crates.io/crates/wgpu-core-deps-windows-linux-android/30.0.2) | 30.0.2 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app · Windows, Linux |
-| [wgpu-hal](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 30.0.1 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
+| [wgpu-hal](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 30.0.1 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
 | [wgpu-naga-bridge](https://crates.io/crates/wgpu-naga-bridge/30.0.2) | 30.0.2 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
 | [wgpu-types](https://crates.io/crates/wgpu-types/30.0.2) | 30.0.2 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
 | [winapi](https://crates.io/crates/winapi/0.3.9) | 0.3.9 | `MIT/Apache-2.0` | Copyright (c) 2015-2018 The winapi-rs Developers | app, stt, llm · Windows |
@@ -474,10 +483,14 @@ Compiled into every Rust program.
 | [windows-core](https://crates.io/crates/windows-core/0.62.2) | 0.62.2 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app, stt, llm · Windows |
 | [windows-future](https://crates.io/crates/windows-future/0.3.2) | 0.3.2 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app, stt, llm · Windows |
 | [windows-link](https://crates.io/crates/windows-link/0.2.1) | 0.2.1 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app, stt, llm · Windows |
+| [windows-link](https://crates.io/crates/windows-link/0.101.0) | 0.101.0 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app · Windows |
 | [windows-numerics](https://crates.io/crates/windows-numerics/0.3.1) | 0.3.1 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app, stt, llm · Windows |
 | [windows-registry](https://crates.io/crates/windows-registry/0.6.1) | 0.6.1 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app · Windows |
+| [windows-registry](https://crates.io/crates/windows-registry/0.101.0) | 0.101.0 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app · Windows |
 | [windows-result](https://crates.io/crates/windows-result/0.4.1) | 0.4.1 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app, stt, llm · Windows |
+| [windows-result](https://crates.io/crates/windows-result/0.101.0) | 0.101.0 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app · Windows |
 | [windows-strings](https://crates.io/crates/windows-strings/0.5.1) | 0.5.1 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app, stt, llm · Windows |
+| [windows-strings](https://crates.io/crates/windows-strings/0.101.0) | 0.101.0 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app · Windows |
 | [windows-sys](https://crates.io/crates/windows-sys/0.52.0) | 0.52.0 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app · Windows |
 | [windows-sys](https://crates.io/crates/windows-sys/0.61.2) | 0.61.2 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app, stt, llm · Windows |
 | [windows-targets](https://crates.io/crates/windows-targets/0.52.6) | 0.52.6 | `MIT OR Apache-2.0` | Copyright (c) Microsoft Corporation. | app · Windows |
@@ -489,13 +502,11 @@ Compiled into every Rust program.
 | [x11-dl](https://crates.io/crates/x11-dl/2.21.0) | 2.21.0 | `MIT` | *no copyright line in its license file; authors: daggerbot, Erle Pereira, AltF02* | app · Linux |
 | [x11rb](https://crates.io/crates/x11rb/0.13.2) | 0.13.2 | `MIT OR Apache-2.0` | Copyright 2019 x11rb Contributers | app · Linux |
 | [x11rb-protocol](https://crates.io/crates/x11rb-protocol/0.13.2) | 0.13.2 | `MIT OR Apache-2.0` | Copyright 2019 x11rb Contributers | app · Linux |
-| [xcursor](https://crates.io/crates/xcursor/0.3.11) | 0.3.11 | `MIT` | Copyright (c) 2020 Samuele Esposito | app · Linux |
-| [xkbcommon](https://crates.io/crates/xkbcommon/0.9.0) | 0.9.0 | `MIT` | Copyright (c) 2016 Remi Thebault &lt;remi.thebault@gmail.com&gt; | app · Linux |
+| [xcursor](https://crates.io/crates/xcursor/0.3.12) | 0.3.12 | `MIT` | Copyright (c) 2020 Samuele Esposito | app · Linux |
 | [xkbcommon-dl](https://crates.io/crates/xkbcommon-dl/0.4.2) | 0.4.2 | `MIT` | Copyright (c) 2023 Kirill Chibisov | app · Linux |
 | [xkeysym](https://crates.io/crates/xkeysym/0.2.1) | 0.2.1 | `MIT OR Apache-2.0 OR Zlib` | Copyright (c) 2022-2023 John Nunley | app · Linux |
 | [xmlwriter](https://crates.io/crates/xmlwriter/0.1.0) | 0.1.0 | `MIT` | Copyright (c) 2019 Reizner Evgeniy | app |
 | [xmp-writer](https://crates.io/crates/xmp-writer/0.3.3) | 0.3.3 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Martin Haug* | all |
-| [yazi](https://crates.io/crates/yazi/0.2.2) | 0.2.2 | `Apache-2.0 OR MIT` | Copyright (c) 2020 Chad Brokaw | app |
 | [yeslogic-fontconfig-sys](https://crates.io/crates/yeslogic-fontconfig-sys/6.0.2) | 6.0.2 | `MIT` | Copyright 2019 YesLogic Pty. Ltd.<br>Copyright 2016 Manuel Reinhardt<br>Copyright 2014 Austin Bonander<br>Copyright 2013 The Servo Project Developers. | app · Linux |
 | [zbus](https://crates.io/crates/zbus/5.19.0) | 5.19.0 | `MIT` | Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors | app · Linux |
 | [zbus-lockstep](https://crates.io/crates/zbus-lockstep/0.5.2) | 0.5.2 | `MIT` | *no copyright line in its license file; authors: Luuk van der Duim, Tait Hoyem* | app · Linux |
@@ -507,9 +518,7 @@ Compiled into every Rust program.
 | [zeroize](https://crates.io/crates/zeroize/1.9.2) | 1.9.2 | `Apache-2.0 OR MIT` | Copyright (c) 2018-2026 The RustCrypto Project Developers | all |
 | [zip](https://crates.io/crates/zip/9.9.0) | 9.9.0 | `MIT` | Copyright (c) 2014 Mathijs van de Nes | all |
 | [zmij](https://crates.io/crates/zmij/1.0.23) | 1.0.23 | `MIT` | *no copyright line in its license file; authors: David Tolnay* | all |
-| [zune-core](https://crates.io/crates/zune-core/0.4.12) | 0.4.12 | `MIT OR Apache-2.0 OR Zlib` | *no license file in the package* | app |
 | [zune-core](https://crates.io/crates/zune-core/0.5.4) | 0.5.4 | `MIT OR Apache-2.0 OR Zlib` | Copyright (c) zune-image developers | app |
-| [zune-jpeg](https://crates.io/crates/zune-jpeg/0.4.21) | 0.4.21 | `MIT OR Apache-2.0 OR Zlib` | Copyright (c) zune-image developers<br>*license file: LICENSE-MIT from zune-jpeg 0.5.15, same repository* | app |
 | [zune-jpeg](https://crates.io/crates/zune-jpeg/0.5.15) | 0.5.15 | `MIT OR Apache-2.0 OR Zlib` | Copyright (c) zune-image developers | app |
 | [zvariant](https://crates.io/crates/zvariant/5.15.1) | 5.15.1 | `MIT` | Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors | app · Linux |
 | [zvariant_utils](https://crates.io/crates/zvariant_utils/4.2.0) | 4.2.0 | `MIT` | *no copyright line in its license file; authors: Zeeshan Ali Khan, turbocooler* | app · Linux |
@@ -542,7 +551,7 @@ Compiled into every Rust program.
 
 | Crate | Version | Offered under | Copyright | Used in |
 | --- | --- | --- | --- | --- |
-| [ab_glyph](https://crates.io/crates/ab_glyph/0.2.32) | 0.2.32 | `Apache-2.0` | — | app · Linux |
+| [ab_glyph](https://crates.io/crates/ab_glyph/0.2.33) | 0.2.33 | `Apache-2.0` | — | app · Linux |
 | [ab_glyph_rasterizer](https://crates.io/crates/ab_glyph_rasterizer/0.1.10) | 0.1.10 | `Apache-2.0` | — | app · Linux |
 | [blake3](https://crates.io/crates/blake3/1.8.9) | 1.8.9 | `CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception` | Copyright 2019 Jack O'Connor and Samuel Neves | app |
 | [codespan-reporting](https://crates.io/crates/codespan-reporting/0.13.1) | 0.13.1 | `Apache-2.0` | — | app |
@@ -551,47 +560,56 @@ Compiled into every Rust program.
 | [gethostname](https://crates.io/crates/gethostname/1.1.0) | 1.1.0 | `Apache-2.0` | — | app · Linux |
 | [glutin_wgl_sys](https://crates.io/crates/glutin_wgl_sys/0.6.1) | 0.6.1 | `Apache-2.0` | Copyright 2022 Kirill Chibisov | app · Windows |
 | [hound](https://crates.io/crates/hound/3.5.1) | 3.5.1 | `Apache-2.0` | — | app, stt |
-| [moxcms](https://crates.io/crates/moxcms/0.8.1) | 0.8.1 | `BSD-3-Clause OR Apache-2.0` | Copyright 2024 Radzivon Bartoshyk | app |
-| [owned_ttf_parser](https://crates.io/crates/owned_ttf_parser/0.25.1) | 0.25.1 | `Apache-2.0` | — | app · Linux |
-| [pxfm](https://crates.io/crates/pxfm/0.1.30) | 0.1.30 | `BSD-3-Clause OR Apache-2.0` | Copyright 2024 Radzivon Bartoshyk | app |
+| [moxcms](https://crates.io/crates/moxcms/0.8.2) | 0.8.2 | `BSD-3-Clause OR Apache-2.0` | Copyright 2024 Radzivon Bartoshyk | app |
+| [owned_ttf_parser](https://crates.io/crates/owned_ttf_parser/0.25.3) | 0.25.3 | `Apache-2.0` | — | app · Linux |
+| [pxfm](https://crates.io/crates/pxfm/0.2.1) | 0.2.1 | `BSD-3-Clause OR Apache-2.0` | Copyright 2024 Radzivon Bartoshyk | app |
 | [ryu](https://crates.io/crates/ryu/1.0.23) | 1.0.23 | `Apache-2.0 OR BSL-1.0` | — | all |
 | [spirv](https://crates.io/crates/spirv/0.4.0+sdk-1.4.341.0) | 0.4.0+sdk-1.4.341.0 | `Apache-2.0` | *no license file in the package* | app |
 | [unicode-linebreak](https://crates.io/crates/unicode-linebreak/0.1.5) | 0.1.5 | `Apache-2.0` | — | all |
-| [winit](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.30.13 | `Apache-2.0` | — | app |
+| [winit](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.30.13 | `Apache-2.0` | — | app |
 | [zopfli](https://crates.io/crates/zopfli/0.8.4) | 0.8.4 | `Apache-2.0` | Copyright 2011 Google Inc. | all |
 
-### Mozilla Public License 2.0 (16)
+### Mozilla Public License 2.0 (15)
 
 | Crate | Version | Offered under | Copyright | Used in |
 | --- | --- | --- | --- | --- |
-| [opuscule](https://crates.io/crates/opuscule/0.2.2) | 0.2.2 | `MPL-2.0` | Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo, Mozilla, Amazon (`LICENSE-XIPH`) | app · macOS |
 | [spellbook](https://crates.io/crates/spellbook/0.4.2) | 0.4.2 | `MPL-2.0` | — | app · Linux |
-| [symphonia](https://crates.io/crates/symphonia/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
-| [symphonia-bundle-flac](https://crates.io/crates/symphonia-bundle-flac/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
-| [symphonia-bundle-mp3](https://crates.io/crates/symphonia-bundle-mp3/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
-| [symphonia-codec-aac](https://crates.io/crates/symphonia-codec-aac/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
-| [symphonia-codec-alac](https://crates.io/crates/symphonia-codec-alac/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
-| [symphonia-codec-pcm](https://crates.io/crates/symphonia-codec-pcm/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
-| [symphonia-codec-vorbis](https://crates.io/crates/symphonia-codec-vorbis/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
-| [symphonia-core](https://crates.io/crates/symphonia-core/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
-| [symphonia-format-isomp4](https://crates.io/crates/symphonia-format-isomp4/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
-| [symphonia-format-mkv](https://crates.io/crates/symphonia-format-mkv/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
-| [symphonia-format-ogg](https://crates.io/crates/symphonia-format-ogg/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
-| [symphonia-format-riff](https://crates.io/crates/symphonia-format-riff/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
-| [symphonia-metadata](https://crates.io/crates/symphonia-metadata/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
-| [symphonia-utils-xiph](https://crates.io/crates/symphonia-utils-xiph/0.5.5) | 0.5.5 | `MPL-2.0` | *no license file in the package* | app |
+| [symphonia](https://crates.io/crates/symphonia/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
+| [symphonia-bundle-flac](https://crates.io/crates/symphonia-bundle-flac/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
+| [symphonia-bundle-mp3](https://crates.io/crates/symphonia-bundle-mp3/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
+| [symphonia-codec-aac](https://crates.io/crates/symphonia-codec-aac/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
+| [symphonia-codec-alac](https://crates.io/crates/symphonia-codec-alac/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
+| [symphonia-codec-pcm](https://crates.io/crates/symphonia-codec-pcm/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
+| [symphonia-codec-vorbis](https://crates.io/crates/symphonia-codec-vorbis/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
+| [symphonia-common](https://crates.io/crates/symphonia-common/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
+| [symphonia-core](https://crates.io/crates/symphonia-core/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
+| [symphonia-format-caf](https://crates.io/crates/symphonia-format-caf/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
+| [symphonia-format-isomp4](https://crates.io/crates/symphonia-format-isomp4/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
+| [symphonia-format-ogg](https://crates.io/crates/symphonia-format-ogg/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
+| [symphonia-format-riff](https://crates.io/crates/symphonia-format-riff/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
+| [symphonia-metadata](https://crates.io/crates/symphonia-metadata/0.6.1) | 0.6.1 | `MPL-2.0` | — | app |
 
-### BSD 3-Clause License (7)
+### BSD 3-Clause License (8)
 
 | Crate | Version | Offered under | Copyright | Used in |
 | --- | --- | --- | --- | --- |
 | [curve25519-dalek](https://crates.io/crates/curve25519-dalek/5.1.0) | 5.1.0 | `BSD-3-Clause` | Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.<br>Copyright (c) 2016-2021 Henry de Valence. All rights reserved.<br>Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved. | all |
 | [ed25519-dalek](https://crates.io/crates/ed25519-dalek/3.0.0) | 3.0.0 | `BSD-3-Clause` | Copyright (c) 2017-2019 isis agora lovecruft. All rights reserved. | all |
-| [rune-tiny-skia-path](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.11.4 | `BSD-3-Clause` | Copyright (c) 2011 Google Inc. All rights reserved.<br>Copyright (c) 2020 Yevhenii Reizner All rights reserved. | app |
+| [rune-tiny-skia-path](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.11.4 | `BSD-3-Clause` | Copyright (c) 2011 Google Inc. All rights reserved.<br>Copyright (c) 2020 Yevhenii Reizner All rights reserved. | app |
 | [subtle](https://crates.io/crates/subtle/2.6.1) | 2.6.1 | `BSD-3-Clause` | Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.<br>Copyright (c) 2016-2024 Isis Agora Lovecruft. All rights reserved. | all |
-| [tiny-skia](https://crates.io/crates/tiny-skia/0.11.4) | 0.11.4 | `BSD-3-Clause` | Copyright (c) 2011 Google Inc. All rights reserved.<br>Copyright (c) 2020 Yevhenii Reizner All rights reserved. | app |
-| [tiny-skia-path](https://crates.io/crates/tiny-skia-path/0.11.4) | 0.11.4 | `BSD-3-Clause` | Copyright (c) 2011 Google Inc. All rights reserved.<br>Copyright (c) 2020 Yevhenii Reizner All rights reserved. | app |
+| [tiny-skia](https://crates.io/crates/tiny-skia/0.11.4) | 0.11.4 | `BSD-3-Clause` | Copyright (c) 2011 Google Inc. All rights reserved.<br>Copyright (c) 2020 Yevhenii Reizner All rights reserved. | app · Linux |
+| [tiny-skia](https://crates.io/crates/tiny-skia/0.12.0) | 0.12.0 | `BSD-3-Clause` | Copyright (c) 2011 Google Inc. All rights reserved.<br>Copyright (c) 2020 Yevhenii Reizner All rights reserved. | app |
+| [tiny-skia-path](https://crates.io/crates/tiny-skia-path/0.11.4) | 0.11.4 | `BSD-3-Clause` | Copyright (c) 2011 Google Inc. All rights reserved.<br>Copyright (c) 2020 Yevhenii Reizner All rights reserved. | app · Linux |
 | [tiny-skia-path](https://crates.io/crates/tiny-skia-path/0.12.0) | 0.12.0 | `BSD-3-Clause` | Copyright (c) 2011 Google Inc. All rights reserved.<br>Copyright (c) 2020 Yevhenii Reizner All rights reserved. | all |
+
+### ISC License (4)
+
+| Crate | Version | Offered under | Copyright | Used in |
+| --- | --- | --- | --- | --- |
+| [aws-lc-rs](https://crates.io/crates/aws-lc-rs/1.20.0) | 1.20.0 | `ISC AND (Apache-2.0 OR ISC)` | Copyright Amazon.com, Inc. or its affiliates. | all |
+| [libloading](https://crates.io/crates/libloading/0.8.9) | 0.8.9 | `ISC` | Copyright © 2015, Simonas Kazlauskas | app |
+| [rustls-webpki](https://crates.io/crates/rustls-webpki/0.103.17) | 0.103.17 | `ISC` | Copyright 2015 Brian Smith. | all |
+| [untrusted](https://crates.io/crates/untrusted/0.9.0) | 0.9.0 | `ISC` | Copyright 2015-2016 Brian Smith. | all |
 
 ### zlib License (4)
 
@@ -601,14 +619,6 @@ Compiled into every Rust program.
 | [foldhash](https://crates.io/crates/foldhash/0.2.0) | 0.2.0 | `Zlib` | Copyright (c) 2024 Orson Peters | all |
 | [slotmap](https://crates.io/crates/slotmap/1.1.1) | 1.1.1 | `Zlib` | Copyright (c) 2021 Orson Peters &lt;orsonpeters@gmail.com&gt; | app |
 | [zlib-rs](https://crates.io/crates/zlib-rs/0.6.9) | 0.6.9 | `Zlib` | (C) 2024 Trifecta Tech Foundation | all |
-
-### ISC License (3)
-
-| Crate | Version | Offered under | Copyright | Used in |
-| --- | --- | --- | --- | --- |
-| [libloading](https://crates.io/crates/libloading/0.8.9) | 0.8.9 | `ISC` | Copyright © 2015, Simonas Kazlauskas | app |
-| [rustls-webpki](https://crates.io/crates/rustls-webpki/0.103.17) | 0.103.17 | `ISC` | Copyright 2015 Brian Smith. | all |
-| [untrusted](https://crates.io/crates/untrusted/0.9.0) | 0.9.0 | `ISC` | Copyright 2015-2016 Brian Smith. | all |
 
 ### MIT License and Unicode License v3 (3)
 
@@ -622,7 +632,7 @@ Compiled into every Rust program.
 
 | Crate | Version | Offered under | Copyright | Used in |
 | --- | --- | --- | --- | --- |
-| [clipboard-win](https://crates.io/crates/clipboard-win/5.4.3) | 5.4.3 | `BSL-1.0` | *no license file in the package* | app · Windows |
+| [clipboard-win](https://crates.io/crates/clipboard-win/5.5.0) | 5.5.0 | `BSL-1.0` | *no license file in the package* | app · Windows |
 | [error-code](https://crates.io/crates/error-code/3.4.0) | 3.4.0 | `BSL-1.0` | — | app · Windows |
 
 ### MIT License and Apache License 2.0 (2)
@@ -630,7 +640,7 @@ Compiled into every Rust program.
 | Crate | Version | Offered under | Copyright | Used in |
 | --- | --- | --- | --- | --- |
 | [dpi](https://crates.io/crates/dpi/0.1.2) | 0.1.2 | `Apache-2.0 AND MIT` | Copyright (c) 2018 Jorge Aparicio<br>Copyright © 2005-2020 Rich Felker, et al.<br>Copyright © 1993,2004 Sun Microsystems or<br>Copyright © 2003-2011 David Schultz or<br>Copyright © 2003-2009 Steven G. Kargl or<br>Copyright © 2003-2009 Bruce D. Evans or<br>Copyright © 2008 Stephen L. Moshier or<br>Copyright © 2017-2018 Arm Limited | app |
-| [rune-highlights](https://github.com/anomalyco/rune/tree/12223125fde3e2bc0b7ea8a5a0eb8bbe8f78bd40) | 0.0.1 | `MIT AND Apache-2.0` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE; no Apache-2.0 text in the package* | app |
+| [rune-highlights](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT AND Apache-2.0` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE; no Apache-2.0 text in the package* | app |
 
 ### The Unlicense (2)
 
@@ -657,11 +667,11 @@ Compiled into every Rust program.
 | --- | --- | --- | --- | --- |
 | [webpki-roots](https://crates.io/crates/webpki-roots/1.0.12) | 1.0.12 | `CDLA-Permissive-2.0` | — | all |
 
-### MIT License and BSD 3-Clause License (1)
+### MIT License and Apache License 2.0 and BSD 3-Clause License and ISC License (1)
 
 | Crate | Version | Offered under | Copyright | Used in |
 | --- | --- | --- | --- | --- |
-| [encoding_rs](https://crates.io/crates/encoding_rs/0.8.44) | 0.8.44 | `(Apache-2.0 OR MIT) AND BSD-3-Clause` | Copyright Mozilla Foundation<br>Copyright © WHATWG (Apple, Google, Mozilla, Microsoft). | app |
+| [aws-lc-sys](https://crates.io/crates/aws-lc-sys/0.48.0) | 0.48.0 | `ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)` | Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.<br>Copyright (c) 2014-2024 Google Inc.<br>Copyright (c) 2025-2026 Google Inc.<br>Copyright (c) 1998-2011 The OpenSSL Project. All rights reserved.<br>Copyright (c) 1995-1998 Eric Young (eay@cryptsoft.com). All rights reserved.<br>Copyright (c) The mlkem-native project authors.<br>Copyright (c) The mldsa-native project authors.<br>Copyright (c) 2015-2020 the fiat-crypto authors.<br>Copyright (C) 2017 - 2025, Stephan Mueller &lt;smueller@chronox.de&gt;.<br>Copyright 2008 Google Inc.<br>Copyright (c) The Go Authors. All rights reserved.<br>Copyright (c) 2015-2020 the fiat-crypto authors (see (`aws-lc/third_party/fiat/LICENSE`) | all |
 
 ## Models (downloaded, not bundled)
 
@@ -682,7 +692,7 @@ Each distinct license text appears once, reproduced from a component's own licen
 
 ### MIT License (`MIT`), text 1 of 7
 
-Used by (365): JSON for Modern C++ 3.12.0, Rust standard library 1.99.1, YaRN RoPE scaling (in ggml), accesskit 0.25.2, accesskit_atspi_common 0.21.1, accesskit_consumer 0.39.2, accesskit_macos 0.27.2, accesskit_unix 0.24.1, accesskit_windows 0.35.2, adler2 2.0.1, aead 0.6.1, ahash 0.8.15, allocator-api2 0.2.22, alsa 0.11.0, alsa-sys 0.4.0, anyhow 1.0.105, arboard 3.7.0, argon2 0.6.0, arrayvec 0.7.9, as-raw-xcb-connection 1.0.1, ash 0.38.0+1.3.281, async-broadcast 0.7.2, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.5.0, async-signal 0.2.14, async-task 4.7.1, atomic-waker 1.1.2, atspi 0.29.0, atspi-common 0.13.0, atspi-proxies 0.13.0, base64 0.22.1, base64 0.23.1, base64ct 1.8.3, bit-set 0.10.0, bit-vec 0.9.1, bitflags 1.3.2, bitflags 2.13.2, blake2 0.11.0, block-buffer 0.12.1, block2 0.5.1, block2 0.6.2, blocking 1.7.0, bumpalo 3.20.4, byteorder 1.5.0, byteorder-lite 0.1.0, bytes 1.12.2, calloop 0.13.0, calloop-wayland-source 0.3.0, cfg-if 1.0.5, chacha20 0.10.2, chacha20poly1305 0.11.0, cipher 0.5.2, cmov 0.5.4, color_quant 1.1.0, concurrent-queue 2.5.0, const-oid 0.10.3, core-foundation 0.9.4, core-foundation-sys 0.8.7, core-graphics 0.23.2, core-graphics-types 0.1.3, core_detect 1.0.0, core_maths 0.1.1, coreaudio-rs 0.14.2, cpp-httplib 0.59.0, cpufeatures 0.3.1, crc32fast 1.5.6, crossbeam-utils 0.8.23, crypto-common 0.2.2, ctutils 0.4.8, cursor-icon 1.2.0, dasp_sample 0.11.0, data-url 0.3.2, digest 0.11.3, dispatch 0.2.0, dispatch2 0.3.1, dlib 0.5.3, downcast-rs 1.2.1, ed25519 3.0.0, encoding_rs 0.8.44, endi 1.1.1, enumflags2 0.7.12, equivalent 1.0.3, errno 0.3.15, euclid 0.22.14, event-listener 5.4.2, event-listener-strategy 0.5.4, extended 0.1.0, fastrand 2.5.0, fax 0.2.7, fdeflate 0.3.7, fixedbitset 0.5.9, flate2 1.1.11, float-cmp 0.9.0, font-types 0.11.3, font-types 0.12.7, fontconfig-parser 0.5.8, fontdb 0.23.0, fontique 0.12.0, foreign-types 0.5.0, foreign-types-shared 0.3.1, futures 0.3.34, futures-channel 0.3.34, futures-core 0.3.34, futures-executor 0.3.34, futures-io 0.3.34, futures-lite 2.6.1, futures-sink 0.3.34, futures-task 0.3.34, futures-util 0.3.34, getrandom 0.2.17, getrandom 0.3.4, getrandom 0.4.3, gif 0.13.3, gif 0.14.2, glow 0.17.0, gpu-allocator 0.28.0, half 2.7.1, harfrust 0.12.0, hashbrown 0.15.5, hashbrown 0.16.1, hashbrown 0.17.2, hex 0.4.3, http 1.5.0, httparse 1.10.1, hybrid-array 0.4.15, iana-time-zone 0.1.65, image 0.25.10, image-webp 0.2.4, imagesize 0.13.0, indexmap 2.14.2, inout 0.2.6, itoa 1.0.19, khronos-egl 6.0.0, krilla 0.8.2, kurbo 0.11.3, kurbo 0.13.1, lazy_static 1.5.1, libc 0.2.191, linebender_resource_handle 0.1.1, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, llama-cpp-2 0.1.161, llama-cpp-sys-2 0.1.161, llama.cpp, with its copy of ggml and its `common` library, lock_api 0.4.14, log 0.4.35, mach2 0.6.0, memchr 2.8.3, memmap2 0.9.12, miniz_oxide 0.8.9, miniz_oxide 0.9.1, mio 1.2.5, naga 30.0.1, naga-types 30.0.2, nix 0.32.0, nom 8.0.0, num-traits 0.2.19, objc-sys 0.3.5, objc2 0.5.3, objc2 0.6.5, objc2-app-kit 0.2.2, objc2-app-kit 0.3.2, objc2-audio-toolbox 0.3.2, objc2-av-foundation 0.3.2, objc2-core-audio 0.3.2, objc2-core-audio-types 0.3.2, objc2-core-data 0.2.2, objc2-core-foundation 0.3.2, objc2-core-graphics 0.3.2, objc2-core-image 0.2.2, objc2-core-media 0.3.2, objc2-core-text 0.3.2, objc2-core-video 0.3.2, objc2-encode 4.1.0, objc2-foundation 0.2.2, objc2-foundation 0.3.2, objc2-io-kit 0.3.2, objc2-io-surface 0.3.2, objc2-metal 0.2.2, objc2-metal 0.3.2, objc2-quartz-core 0.2.2, objc2-quartz-core 0.3.2, once_cell 1.21.4, ordered-float 5.5.1, ordered-stream 0.2.0, os_pipe 1.2.3, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, parlance 0.1.1, parley 0.12.0, parley_data 0.12.0, parley_emoji 0.12.0, parley_engine 0.12.0, password-hash 0.6.1, pdf-writer 0.15.0, percent-encoding 2.3.2, petgraph 0.8.3, phc 0.6.1, phf 0.14.0, phf_shared 0.14.0, pico-args 0.5.0, pin-project-lite 0.2.18, piper 0.2.5, png 0.17.16, png 0.18.1, polling 3.11.0, pollster 1.0.3, poly1305 0.9.1, polycool 0.4.0, portable-atomic 1.15.0, presser 0.3.1, proc-macro2 1.0.107, profiling 1.0.18, psm 0.1.32, pulldown-cmark 0.13.6, pulseaudio 0.3.2, quick-error 2.0.1, quote 1.0.47, rand_core 0.10.1, range-alloc 0.1.5, raw-window-handle 0.6.2, raw-window-metal 1.1.0, read-fonts 0.39.2, read-fonts 0.41.0, renderdoc-sys 1.1.0, resvg 0.45.1, rfd 0.17.2, rgb 0.8.53, roxmltree 0.20.0, rune 0.0.1, rune-core 0.0.1, rune-edit 0.0.1, rune-gpu 0.0.1, rune-highlights 0.0.1, rune-image 0.0.1, rune-kit 0.0.1, rune-mac 0.0.1, rune-media 0.0.1, rune-motion 0.1.0, rune-notify 0.0.1, rune-spell 0.0.1, rune-staging 0.0.1, rune-taffy 0.0.1, rune-text 0.0.1, rustc-demangle 0.1.28, rustc-hash 1.1.0, rustc-hash 2.1.3, rustix 0.38.44, rustix 1.1.6, rustls 0.23.46, rustls-pki-types 1.16.0, rustybuzz 0.20.1, scoped-tls 1.0.1, scopeguard 1.2.0, sctk-adwaita 0.10.1, serde 1.0.229, serde_core 1.0.229, serde_json 1.0.154, sha2 0.11.3, signal-hook-registry 1.4.8, signature 3.0.0, simd-adler32 0.3.10, simdutf8 0.1.5, simplecss 0.2.2, siphasher 1.0.4, skrifa 0.42.1, skrifa 0.44.0, slab 0.4.12, smallvec 1.16.6, smithay-client-toolkit 0.19.2, smol_str 0.2.2, stable_deref_trait 1.2.1, stacker 0.1.25, static_assertions 1.1.0, strict-num 0.1.1, subsetter 0.2.6, svgtypes 0.15.3, swash 0.2.10, syn 3.0.10, sysinfo 0.40.5, taffy 0.15.1, termcolor 1.4.1, thiserror 1.0.69, thiserror 2.0.21, tiff 0.11.3, tinyBLAS (ggml-cpu/llamafile/sgemm.cpp, in llama.cpp's ggml), tinyvec 1.13.3, tracing 0.1.44, tracing-core 0.1.36, tree_magic_mini 3.2.2, ttf-parser 0.25.1, typed-path 0.13.0, typenum 1.20.1, unicase 2.10.0, unicode-bidi 0.3.18, unicode-bidi-mirroring 0.4.0, unicode-ccc 0.4.0, unicode-ident 1.0.27, unicode-normalization 0.1.26, unicode-properties 0.1.5, unicode-script 0.5.9, unicode-segmentation 1.13.3, unicode-vo 0.1.0, unicode-width 0.2.3, universal-hash 0.6.1, ureq 3.5.2, ureq-proto 0.7.1, usvg 0.45.1, utf8-zero 0.8.1, utf8_iter 1.1.0, utf_types 1.0.0, uuid 1.29.3, wayland-backend 0.3.17, wayland-client 0.31.15, wayland-csd-frame 0.3.0, wayland-cursor 0.31.14, wayland-protocols 0.32.13, wayland-protocols-plasma 0.3.12, wayland-protocols-wlr 0.3.12, wayland-sys 0.31.11, weezl 0.1.12, wgpu 30.0.2, wgpu-core 30.0.2, wgpu-core-deps-apple 30.0.2, wgpu-core-deps-windows-linux-android 30.0.2, wgpu-hal 30.0.1, wgpu-naga-bridge 30.0.2, wgpu-types 30.0.2, whisper.cpp, with its copy of ggml 1.8.3, winapi 0.3.9, winapi-util 0.1.11, winnow 1.0.5, wl-clipboard-rs 0.9.5, write-fonts 0.48.1, x11-dl 2.21.0, x11rb 0.13.2, x11rb-protocol 0.13.2, xcursor 0.3.11, xkbcommon 0.9.0, xkbcommon-dl 0.4.2, xkeysym 0.2.1, xmlwriter 0.1.0, xmp-writer 0.3.3, yazi 0.2.2, yeslogic-fontconfig-sys 6.0.2, zbus 5.19.0, zbus-lockstep 0.5.2, zbus_names 4.3.5, zbus_xml 5.2.1, zcheapstr 1.4.0, zeno 0.3.3, zerocopy 0.8.66, zeroize 1.9.2, zip 9.9.0, zmij 1.0.23, zune-core 0.4.12, zune-core 0.5.4, zune-jpeg 0.4.21, zune-jpeg 0.5.15, zvariant 5.15.1, zvariant_utils 4.2.0
+Used by (374): JSON for Modern C++ 3.12.0, Rust standard library 1.99.1, YaRN RoPE scaling (in ggml), accesskit 0.25.2, accesskit_consumer 0.39.3, adler2 2.0.1, aead 0.6.1, ahash 0.8.17, allocator-api2 0.2.22, alsa 0.11.0, alsa-sys 0.4.0, anyhow 1.0.105, arboard 3.7.0, argon2 0.6.0, arrayvec 0.7.9, as-raw-xcb-connection 1.0.1, ash 0.38.0+1.3.281, async-broadcast 0.7.2, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.6.0, async-signal 0.2.15, async-task 4.8.0, atomic-waker 1.1.2, atspi 0.29.0, atspi-common 0.13.0, atspi-proxies 0.13.0, aws-lc-sys 0.48.0, base64 0.22.1, base64 0.23.1, base64ct 1.8.3, bit-set 0.10.0, bit-vec 0.9.1, bitflags 1.3.2, bitflags 2.13.2, blake2 0.11.0, block-buffer 0.12.2, block2 0.5.1, block2 0.6.2, blocking 1.7.0, bumpalo 3.20.4, byteorder 1.5.1, byteorder-lite 0.1.0, bytes 1.12.2, calloop 0.13.0, calloop-wayland-source 0.3.0, cfg-if 1.0.5, chacha20 0.10.2, chacha20poly1305 0.11.0, cipher 0.5.2, cmov 0.5.4, color_quant 1.1.0, concurrent-queue 2.5.0, const-oid 0.10.3, core-foundation 0.9.4, core-foundation-sys 0.8.7, core-graphics 0.23.2, core-graphics-types 0.1.3, core_maths 0.1.1, coreaudio-rs 0.14.2, cpp-httplib 0.59.0, cpufeatures 0.3.2, crc32fast 1.5.6, crossbeam-utils 0.8.23, crypto-common 0.2.2, ctutils 0.4.9, cursor-icon 1.2.0, dasp_sample 0.11.0, data-url 0.3.2, digest 0.11.3, dispatch 0.2.0, dispatch2 0.3.1, dlib 0.5.3, downcast-rs 1.2.1, ed25519 3.0.0, endi 1.1.1, enumflags2 0.7.12, equivalent 1.0.3, errno 0.3.15, euclid 0.22.14, event-listener 5.4.2, event-listener-strategy 0.5.4, extended 0.1.0, fastrand 2.5.0, fax 0.2.7, fdeflate 0.3.7, fixedbitset 0.5.9, flate2 1.1.11, float-cmp 0.9.0, font-types 0.11.3, font-types 0.12.7, fontconfig-parser 0.5.9, fontdb 0.24.0, fontique 0.12.0, foreign-types 0.5.0, foreign-types-shared 0.3.1, futures 0.3.34, futures-channel 0.3.34, futures-core 0.3.34, futures-executor 0.3.34, futures-io 0.3.34, futures-lite 2.7.0, futures-sink 0.3.34, futures-task 0.3.34, futures-util 0.3.34, getrandom 0.2.17, getrandom 0.4.4, gif 0.14.2, glow 0.17.0, gpu-allocator 0.28.0, half 2.7.1, harfrust 0.12.0, harfrust 0.15.0, hashbrown 0.15.5, hashbrown 0.16.1, hashbrown 0.17.2, hex 0.4.3, http 1.6.0, httparse 1.10.1, hybrid-array 0.4.16, iana-time-zone 0.1.65, image 0.25.10, image-webp 0.2.5, imagesize 0.15.0, indexmap 2.15.0, inout 0.2.6, itoa 1.0.19, jpeg-decoder 0.3.2, khronos-egl 6.0.0, krilla 0.8.2, kurbo 0.13.1, lazy_static 1.5.1, libc 0.2.191, linebender_resource_handle 0.1.1, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, llama-cpp-2 0.1.161, llama-cpp-sys-2 0.1.161, llama.cpp, with its copy of ggml and its `common` library, lock_api 0.4.14, log 0.4.35, mach2 0.6.0, memchr 2.8.4, memmap2 0.9.12, miniz_oxide 0.8.9, miniz_oxide 0.9.1, mio 1.2.6, naga 30.0.1, naga-types 30.0.2, nix 0.32.0, nom 8.0.0, num-complex 0.4.6, num-integer 0.1.47, num-traits 0.2.19, objc-sys 0.3.5, objc2 0.5.3, objc2 0.6.5, objc2-app-kit 0.2.2, objc2-app-kit 0.3.2, objc2-audio-toolbox 0.3.2, objc2-av-foundation 0.3.2, objc2-core-audio 0.3.2, objc2-core-audio-types 0.3.2, objc2-core-data 0.2.2, objc2-core-foundation 0.3.2, objc2-core-graphics 0.3.2, objc2-core-image 0.2.2, objc2-core-media 0.3.2, objc2-core-text 0.3.2, objc2-core-video 0.3.2, objc2-encode 4.1.0, objc2-foundation 0.2.2, objc2-foundation 0.3.2, objc2-io-kit 0.3.2, objc2-io-surface 0.3.2, objc2-metal 0.2.2, objc2-metal 0.3.2, objc2-quartz-core 0.2.2, objc2-quartz-core 0.3.2, once_cell 1.21.4, ordered-float 5.5.1, ordered-stream 0.2.0, os_pipe 1.2.4, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, parlance 0.1.2, parley 0.12.0, parley_data 0.12.0, parley_emoji 0.12.0, parley_engine 0.12.0, password-hash 0.6.1, pdf-writer 0.15.0, percent-encoding 2.3.2, petgraph 0.8.3, phc 0.6.1, phf 0.14.0, phf_shared 0.14.0, pico-args 0.5.0, pin-project-lite 0.2.19, piper 0.2.5, png 0.18.1, polling 3.12.0, pollster 1.0.3, poly1305 0.9.1, polycool 0.4.0, portable-atomic 1.15.0, presser 0.3.1, primal-check 0.3.4, proc-macro2 1.0.107, procwatch 0.1.0, profiling 1.0.18, psm 0.1.32, pulldown-cmark 0.13.6, pulseaudio 0.3.2, quick-error 2.0.1, quote 1.0.47, rand_core 0.10.1, range-alloc 0.1.5, raw-window-handle 0.6.2, raw-window-metal 1.1.0, read-fonts 0.39.2, read-fonts 0.41.0, read-fonts 0.46.0, regex-lite 0.1.9, renderdoc-sys 1.1.0, resvg 0.50.0, rfd 0.17.2, rgb 0.8.53, roxmltree 0.21.3, rune 0.0.1, rune-accesskit-atspi-common 0.21.1, rune-accesskit-macos 0.27.2, rune-accesskit-unix 0.24.1, rune-accesskit-windows 0.35.2, rune-core 0.0.1, rune-edit 0.0.1, rune-gpu 0.0.1, rune-headless 0.0.1, rune-highlights 0.0.1, rune-image 0.0.1, rune-justify 0.1.0, rune-kit 0.0.1, rune-kit-core 0.0.1, rune-mac 0.0.1, rune-media 0.0.1, rune-motion 0.1.0, rune-notify 0.0.1, rune-paint 0.0.1, rune-present 0.0.1, rune-preview 0.0.1, rune-render 0.0.1, rune-spell 0.0.1, rune-staging 0.0.1, rune-taffy 0.0.1, rune-text 0.0.1, rune-transfer 0.0.1, rustc-demangle 0.1.28, rustc-hash 1.1.0, rustc-hash 2.1.4, rustfft 6.4.1, rustix 0.38.44, rustix 1.1.6, rustls 0.23.49, rustls-pki-types 1.16.0, rustybuzz 0.20.1, scoped-tls 1.0.1, scopeguard 1.2.0, sctk-adwaita 0.10.1, serde 1.0.230, serde_core 1.0.230, serde_json 1.0.157, sha2 0.11.3, signal-hook-registry 1.4.9, signature 3.0.0, simd-adler32 0.3.10, simplecss 0.2.2, siphasher 1.0.5, skrifa 0.42.1, skrifa 0.44.0, skrifa 0.49.0, slab 0.4.12, smallvec 1.16.6, smithay-client-toolkit 0.19.2, smol_str 0.2.2, stable_deref_trait 1.2.1, stacker 0.1.25, static_assertions 1.1.0, strength_reduce 0.2.4, strict-num 0.1.1, subsetter 0.2.6, svgtypes 0.16.2, syn 3.0.10, sysinfo 0.40.5, taffy 0.15.1, termcolor 1.4.1, thiserror 1.0.69, thiserror 2.0.21, tiff 0.11.3, tinyBLAS (ggml-cpu/llamafile/sgemm.cpp, in llama.cpp's ggml), tinyvec 1.13.3, tracing 0.1.44, tracing-core 0.1.37, transpose 0.2.3, tree_magic_mini 3.2.2, ttf-parser 0.25.1, typed-path 0.13.0, typenum 1.20.1, unicase 2.10.0, unicode-bidi 0.3.18, unicode-bidi-mirroring 0.4.0, unicode-ccc 0.4.0, unicode-ident 1.0.27, unicode-normalization 0.1.26, unicode-properties 0.1.5, unicode-script 0.5.9, unicode-segmentation 1.14.0, unicode-vo 0.1.0, unicode-width 0.2.3, universal-hash 0.6.1, ureq 3.6.0, ureq-proto 0.7.2, usvg 0.50.0, utf8-zero 0.8.1, utf8_iter 1.1.0, utf_types 1.0.0, uuid 1.29.3, wayland-backend 0.3.17, wayland-client 0.31.15, wayland-csd-frame 0.3.0, wayland-cursor 0.31.14, wayland-protocols 0.32.13, wayland-protocols-plasma 0.3.12, wayland-protocols-wlr 0.3.12, wayland-sys 0.31.11, weezl 0.1.12, wgpu 30.0.2, wgpu-core 30.0.2, wgpu-core-deps-apple 30.0.2, wgpu-core-deps-windows-linux-android 30.0.2, wgpu-hal 30.0.1, wgpu-naga-bridge 30.0.2, wgpu-types 30.0.2, whisper.cpp, with its copy of ggml 1.8.3, winapi 0.3.9, winapi-util 0.1.11, winnow 1.0.5, wl-clipboard-rs 0.9.5, write-fonts 0.48.1, x11-dl 2.21.0, x11rb 0.13.2, x11rb-protocol 0.13.2, xcursor 0.3.12, xkbcommon-dl 0.4.2, xkeysym 0.2.1, xmlwriter 0.1.0, xmp-writer 0.3.3, yeslogic-fontconfig-sys 6.0.2, zbus 5.19.0, zbus-lockstep 0.5.2, zbus_names 4.3.5, zbus_xml 5.2.1, zcheapstr 1.4.0, zeno 0.3.3, zerocopy 0.8.66, zeroize 1.9.2, zip 9.9.0, zmij 1.0.23, zune-core 0.5.4, zune-jpeg 0.5.15, zvariant 5.15.1, zvariant_utils 4.2.0
 
 Text from: adler2 2.0.1, LICENSE-MIT
 
@@ -714,7 +724,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### MIT License (`MIT`), text 2 of 7
 
-Used by (14): windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-link 0.2.1, windows-numerics 0.3.1, windows-registry 0.6.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.61.2, windows-targets 0.52.6, windows-threading 0.2.1, windows_x86_64_msvc 0.52.6
+Used by (18): windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-link 0.101.0, windows-link 0.2.1, windows-numerics 0.3.1, windows-registry 0.101.0, windows-registry 0.6.1, windows-result 0.101.0, windows-result 0.4.1, windows-strings 0.101.0, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.61.2, windows-targets 0.52.6, windows-threading 0.2.1, windows_x86_64_msvc 0.52.6
 
 Text from: windows 0.62.2, license-mit
 
@@ -899,9 +909,9 @@ The above is the version of the MIT "Expat" License used by X.org:
 
 ### Apache License 2.0 (`Apache-2.0`)
 
-Used by (21): @pierre/highlights 0.2.0, ab_glyph 0.2.32, ab_glyph_rasterizer 0.1.10, blake3 1.8.9, codespan-reporting 0.13.1, constant_time_eq 0.6.2, cpal 0.18.2, dpi 0.1.2, gethostname 1.1.0, glutin_wgl_sys 0.6.1, hound 3.5.1, moxcms 0.8.1, owned_ttf_parser 0.25.1, pxfm 0.1.30, ring 0.17.14, rune-highlights 0.0.1, ryu 1.0.23, spirv 0.4.0+sdk-1.4.341.0, unicode-linebreak 0.1.5, winit 0.30.13, zopfli 0.8.4
+Used by (21): @pierre/highlights 0.2.0, ab_glyph 0.2.33, ab_glyph_rasterizer 0.1.10, blake3 1.8.9, codespan-reporting 0.13.1, constant_time_eq 0.6.2, cpal 0.18.2, dpi 0.1.2, gethostname 1.1.0, glutin_wgl_sys 0.6.1, hound 3.5.1, moxcms 0.8.2, owned_ttf_parser 0.25.3, pxfm 0.2.1, ring 0.17.14, rune-highlights 0.0.1, ryu 1.0.23, spirv 0.4.0+sdk-1.4.341.0, unicode-linebreak 0.1.5, winit 0.30.13, zopfli 0.8.4
 
-Text from: ab_glyph 0.2.32, LICENSE
+Text from: ab_glyph 0.2.33, LICENSE
 
 ````text
                                  Apache License
@@ -1354,11 +1364,216 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
+### Apache License 2.0 + ISC License (`Apache-2.0 + ISC`)
+
+Used by (1): aws-lc-rs 1.20.0
+
+Text from: aws-lc-rs 1.20.0, LICENSE
+
+````text
+SPDX-License-Identifier: ISC AND (Apache-2.0 OR ISC)
+
+Apache 2.0 license
+-------------------------------------
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+ISC license
+-------------------------------------
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+````
+
 ### Apache License 2.0 + MIT License (`Apache-2.0 + MIT`), text 1 of 2
 
-Used by (1): chrono 0.4.45
+Used by (1): chrono 0.4.46
 
-Text from: chrono 0.4.45, LICENSE.txt
+Text from: chrono 0.4.46, LICENSE.txt
 
 ````text
 Rust-chrono is dual-licensed under The MIT License [1] and
@@ -1853,44 +2068,317 @@ have been licensed under extremely permissive terms.
 Copyright notices are retained in src/* files where relevant.
 ````
 
-### BSD 3-Clause License (`BSD-3-Clause`), text 1 of 4
+### Apache License 2.0 + MIT License + ISC License + BSD 3-Clause License (`Apache-2.0 + MIT + ISC + BSD-3-Clause`)
 
-Used by (5): curve25519-dalek 5.1.0, ed25519-dalek 3.0.0, encoding_rs 0.8.44, subtle 2.6.1, wayland-protocols-plasma 0.3.12
+Used by (1): aws-lc-sys 0.48.0
 
-Text from: curve25519-dalek 5.1.0, LICENSE
+Text from: aws-lc-sys 0.48.0, LICENSE
 
 ````text
+AWS Libcrypto (AWS-LC)
+
+AWS-LC is a fork of BoringSSL, which is itself a fork of OpenSSL.
+Content from these and other sources retains their original licensing,
+as described below. New files from AWS-LC are made available under the Apache-2.0 license OR the ISC
+license. These licenses are reproduced at the bottom of this file.
+
+```
+SPDX-License-Identifier: Apache-2.0 OR ISC
+```
+
+================================================================================
+BoringSSL
+================================================================================
+
+BoringSSL is a Google-maintained fork of OpenSSL. Historically, code
+authored by Google for BoringSSL was licensed under the ISC License.
+BoringSSL has since relicensed upstream to Apache License 2.0. Existing
+AWS-LC code originating from BoringSSL retains its ISC license, while
+newer code taken from BoringSSL is licensed under Apache License 2.0.
+
+```
+SPDX-License-Identifier: ISC
+```
+
+Additional individual contributions to BoringSSL-derived code are
+covered under the ISC license:
+
+  - Brian Smith (Copyright 2016)
+  - Robert Nagy (Copyright 2022)
+  - Arm Ltd (Copyright 2020)
+
+```
+SPDX-License-Identifier: Apache-2.0
+```
+
+================================================================================
+OpenSSL
+================================================================================
+
+Code derived from the OpenSSL project is licensed under the
+Apache License, Version 2.0.
+
+```
+SPDX-License-Identifier: Apache-2.0
+```
+
+Some OpenSSL-derived files also carry the original SSLeay copyright:
+
+```
+SPDX-License-Identifier: Apache-2.0
+```
+
+Portions of OpenSSL-derived code include contributions from:
+
+  - Sun Microsystems, Inc. (Copyright 2002)
+  - Nokia (Copyright 2005)
+  - Intel Corporation (Copyright 2012-2021)
+
+These contributions are covered under the Apache-2.0 license.
+
+================================================================================
+mlkem-native
+================================================================================
+
+Code from the mlkem-native project is licensed under Apache License 2.0 or MIT or ISC.
+
+```
+SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
+```
+
+================================================================================
+mldsa-native
+================================================================================
+
+Code from the mldsa-native project is licensed under Apache License 2.0 or MIT or ISC
+
+```
+SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
+```
+
+================================================================================
+Third-Party Libraries (compiled into libcrypto/libssl)
+================================================================================
+
+Fiat Cryptography
+-----------------
+Synthesizing Correct-by-Construction Code for Cryptographic Primitives.
+See third_party/fiat/LICENSE.
+
+```
+SPDX-License-Identifier: MIT
+```
+
+s2n-bignum
+----------
+Integer arithmetic routines for cryptography.
+See third_party/s2n-bignum/s2n-bignum-imported/LICENSE.
+
+```
+SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+```
+
+Note: ML-KEM/SHA3 code within s2n-bignum is licensed as
+Apache-2.0 OR ISC OR MIT (with attribution), sourced from the
+mlkem-native project.
+
+Jitter Entropy RNG
+-------------------
+CPU Jitter Random Number Generator Library.
+See third_party/jitterentropy/jitterentropy-library/LICENSE.
+
+The Jitter Entropy library is dual-licensed under a BSD-style license
+and the GNU General Public License Version 2. Amazon expressly elects
+to distribute the package under the 3-Clause BSD License and NOT under
+GNU General Public License Version 2.
+
+```
+SPDX-License-Identifier: BSD-3-Clause
+```
+
+Keccak / AES Reference Implementations
+---------------------------------------
+Public domain (CC0) contributions.
+https://creativecommons.org/public-domain/cc0
+
+Code from sources and by authors listed in comments on top of the respective files.
+
+================================================================================
+Third-Party Libraries (NOT compiled into libcrypto/libssl)
+================================================================================
+
+The following are used for testing and build tooling only. Distributing
+code linked against AWS-LC (libcrypto/libssl) does NOT trigger these
+license obligations.
+
+Google Test
+-----------
+See third_party/googletest/LICENSE.
+
+```
+SPDX-License-Identifier: BSD-3-Clause
+```
+
+Go Standard Library
+-------------------
+Code in ssl/test/runner/ is derived from the Go standard library.
+
+```
+SPDX-License-Identifier: BSD-3-Clause
+```
+
+Wycheproof Test Vectors
+------------------------
+Project Wycheproof is a community managed repository of test vectors that can be used by cryptography library
+developers to test against known attacks, specification inconsistencies, and other various implementation bugs.
+
+See third_party/wycheproof_testvectors/LICENSE.
+
+```
+SPDX-License-Identifier: Apache-2.0
+```
+
+================================================================================
+Full License Texts
+================================================================================
+
+Apache License 2.0
+------------------
+Apache License
+Version 2.0, January 2004
+http://www.apache.org/licenses/
+
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+    1. Definitions.
+
+        "License" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.
+
+        "Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.
+
+        "Legal Entity" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity. For the purposes of this definition, "control" means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.
+
+        "You" (or "Your") shall mean an individual or Legal Entity exercising permissions granted by this License.
+
+        "Source" form shall mean the preferred form for making modifications, including but not limited to software source code, documentation source, and configuration files.
+
+        "Object" form shall mean any form resulting from mechanical transformation or translation of a Source form, including but not limited to compiled object code, generated documentation, and conversions to other media types.
+
+        "Work" shall mean the work of authorship, whether in Source or Object form, made available under the License, as indicated by a copyright notice that is included in or attached to the work (an example is provided in the Appendix below).
+
+        "Derivative Works" shall mean any work, whether in Source or Object form, that is based on (or derived from) the Work and for which the editorial revisions, annotations, elaborations, or other modifications represent, as a whole, an original work of authorship. For the purposes of this License, Derivative Works shall not include works that remain separable from, or merely link (or bind by name) to the interfaces of, the Work and Derivative Works thereof.
+
+        "Contribution" shall mean any work of authorship, including the original version of the Work and any modifications or additions to that Work or Derivative Works thereof, that is intentionally submitted to Licensor for inclusion in the Work by the copyright owner or by an individual or Legal Entity authorized to submit on behalf of the copyright owner. For the purposes of this definition, "submitted" means any form of electronic, verbal, or written communication sent to the Licensor or its representatives, including but not limited to communication on electronic mailing lists, source code control systems, and issue tracking systems that are managed by, or on behalf of, the Licensor for the purpose of discussing and improving the Work, but excluding communication that is conspicuously marked or otherwise designated in writing by the copyright owner as "Not a Contribution."
+
+        "Contributor" shall mean Licensor and any individual or Legal Entity on behalf of whom a Contribution has been received by Licensor and subsequently incorporated within the Work.
+    2. Grant of Copyright License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.
+    3. Grant of Patent License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by such Contributor that are necessarily infringed by their Contribution(s) alone or by combination of their Contribution(s) with the Work to which such Contribution(s) was submitted. If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Work shall terminate as of the date such litigation is filed.
+    4. Redistribution. You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions:
+        (a) You must give any other recipients of the Work or Derivative Works a copy of this License; and
+        (b) You must cause any modified files to carry prominent notices stating that You changed the files; and
+        (c) You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work, excluding those notices that do not pertain to any part of the Derivative Works; and
+        (d) If the Work includes a "NOTICE" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file, excluding those notices that do not pertain to any part of the Derivative Works, in at least one of the following places: within a NOTICE text file distributed as part of the Derivative Works; within the Source form or documentation, if provided along with the Derivative Works; or, within a display generated by the Derivative Works, if and wherever such third-party notices normally appear. The contents of the NOTICE file are for informational purposes only and do not modify the License. You may add Your own attribution notices within Derivative Works that You distribute, alongside or as an addendum to the NOTICE text from the Work, provided that such additional attribution notices cannot be construed as modifying the License.
+
+    You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions for use, reproduction, or distribution of Your modifications, or for any such Derivative Works as a whole, provided Your use, reproduction, and distribution of the Work otherwise complies with the conditions stated in this License.
+    5. Submission of Contributions. Unless You explicitly state otherwise, any Contribution intentionally submitted for inclusion in the Work by You to the Licensor shall be under the terms and conditions of this License, without any additional terms or conditions. Notwithstanding the above, nothing herein shall supersede or modify the terms of any separate license agreement you may have executed with Licensor regarding such Contributions.
+    6. Trademarks. This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work and reproducing the content of the NOTICE file.
+    7. Disclaimer of Warranty. Unless required by applicable law or agreed to in writing, Licensor provides the Work (and each Contributor provides its Contributions) on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied, including, without limitation, any warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness of using or redistributing the Work and assume any risks associated with Your exercise of permissions under this License.
+    8. Limitation of Liability. In no event and under no legal theory, whether in tort (including negligence), contract, or otherwise, unless required by applicable law (such as deliberate and grossly negligent acts) or agreed to in writing, shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages of any character arising as a result of this License or out of the use or inability to use the Work (including but not limited to damages for loss of goodwill, work stoppage, computer failure or malfunction, or any and all other commercial damages or losses), even if such Contributor has been advised of the possibility of such damages.
+    9. Accepting Warranty or Additional Liability. While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Apache License to your work.
+
+To apply the Apache License to your work, attach the following boilerplate notice, with the fields enclosed by brackets "[]" replaced with your own identifying information. (Don't include the brackets!) The text should be enclosed in the appropriate comment syntax for the file format. We also recommend that a file or class name and description of purpose be included on the same "printed page" as the copyright notice for easier identification within third-party archives.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+ISC License
+-----------
+Permission to use, copy, modify, and/or distribute this software for
+any purpose with or without fee is hereby granted, provided that the
+above copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL
+WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE
+AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL
+DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR
+PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+
+MIT License
+-----------
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+BSD 3-Clause License
+--------------------
 Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
+modification, are permitted provided that the following conditions
+are met:
 
 1. Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
+   notice, this list of conditions and the following disclaimer.
 
 2. Redistributions in binary form must reproduce the above copyright
-notice, this list of conditions and the following disclaimer in the
-documentation and/or other materials provided with the distribution.
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
 
 3. Neither the name of the copyright holder nor the names of its
-contributors may be used to endorse or promote products derived from
-this software without specific prior written permission.
+   contributors may be used to endorse or promote products derived
+   from this software without specific prior written permission.
 
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
-IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
-TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
-PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
 HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
-TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
-PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
-LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+MIT No Attribution (MIT-0)
+--------------------------
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ````
 
-### BSD 3-Clause License (`BSD-3-Clause`), text 2 of 4
+### BSD 3-Clause License (`BSD-3-Clause`), text 1 of 3
 
-Used by (4): rune-tiny-skia-path 0.11.4, tiny-skia 0.11.4, tiny-skia-path 0.11.4, tiny-skia-path 0.12.0
+Used by (5): rune-tiny-skia-path 0.11.4, tiny-skia 0.11.4, tiny-skia 0.12.0, tiny-skia-path 0.11.4, tiny-skia-path 0.12.0
 
 Text from: rune-tiny-skia-path 0.11.4, LICENSE
 
@@ -1924,7 +2412,42 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-### BSD 3-Clause License (`BSD-3-Clause`), text 3 of 4
+### BSD 3-Clause License (`BSD-3-Clause`), text 2 of 3
+
+Used by (4): curve25519-dalek 5.1.0, ed25519-dalek 3.0.0, subtle 2.6.1, wayland-protocols-plasma 0.3.12
+
+Text from: curve25519-dalek 5.1.0, LICENSE
+
+````text
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+````
+
+### BSD 3-Clause License (`BSD-3-Clause`), text 3 of 3
 
 Used by (1): Chromium cursor images
 
@@ -1956,54 +2479,6 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-````
-
-### BSD 3-Clause License (`BSD-3-Clause`), text 4 of 4
-
-Used by (1): opuscule 0.2.2
-
-Text from: opuscule 0.2.2, LICENSE-XIPH
-
-````text
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions
-are met:
-
-- Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
-
-- Redistributions in binary form must reproduce the above copyright
-notice, this list of conditions and the following disclaimer in the
-documentation and/or other materials provided with the distribution.
-
-- Neither the name of Internet Society, IETF or IETF Trust, nor the
-names of specific contributors, may be used to endorse or promote
-products derived from this software without specific prior written
-permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER
-OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
-EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
-PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
-LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-Opus is subject to the royalty-free patent licenses which are
-specified at:
-
-Xiph.Org Foundation:
-https://datatracker.ietf.org/ipr/1524/
-
-Microsoft Corporation:
-https://datatracker.ietf.org/ipr/1914/
-
-Broadcom Corporation:
-https://datatracker.ietf.org/ipr/1526/
 ````
 
 ### BSD 2-Clause License (`BSD-2-Clause`)
@@ -2231,7 +2706,7 @@ authorization of the copyright holder.
 
 ### Boost Software License 1.0 (`BSL-1.0`)
 
-Used by (2): clipboard-win 5.4.3, error-code 3.4.0
+Used by (2): clipboard-win 5.5.0, error-code 3.4.0
 
 Text from: error-code 3.4.0, LICENSE
 
@@ -2819,9 +3294,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ### Mozilla Public License 2.0 (`MPL-2.0`)
 
-Used by (16): opuscule 0.2.2, spellbook 0.4.2, symphonia 0.5.5, symphonia-bundle-flac 0.5.5, symphonia-bundle-mp3 0.5.5, symphonia-codec-aac 0.5.5, symphonia-codec-alac 0.5.5, symphonia-codec-pcm 0.5.5, symphonia-codec-vorbis 0.5.5, symphonia-core 0.5.5, symphonia-format-isomp4 0.5.5, symphonia-format-mkv 0.5.5, symphonia-format-ogg 0.5.5, symphonia-format-riff 0.5.5, symphonia-metadata 0.5.5, symphonia-utils-xiph 0.5.5
+Used by (15): spellbook 0.4.2, symphonia 0.6.1, symphonia-bundle-flac 0.6.1, symphonia-bundle-mp3 0.6.1, symphonia-codec-aac 0.6.1, symphonia-codec-alac 0.6.1, symphonia-codec-pcm 0.6.1, symphonia-codec-vorbis 0.6.1, symphonia-common 0.6.1, symphonia-core 0.6.1, symphonia-format-caf 0.6.1, symphonia-format-isomp4 0.6.1, symphonia-format-ogg 0.6.1, symphonia-format-riff 0.6.1, symphonia-metadata 0.6.1
 
-Text from: opuscule 0.2.2, LICENSE
+Text from: spellbook 0.4.2, LICENSE
 
 ````text
 Mozilla Public License Version 2.0
@@ -3183,7 +3658,7 @@ Exhibit A - Source Code Form License Notice
 
   This Source Code Form is subject to the terms of the Mozilla Public
   License, v. 2.0. If a copy of the MPL was not distributed with this
-  file, You can obtain one at https://mozilla.org/MPL/2.0/.
+  file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 If it is not possible or desirable to put the notice in a particular
 file, then You may include the notice in a location (such as a LICENSE
@@ -4316,7 +4791,7 @@ That's all there is to it!
 ## How this list was made
 
 - **What is included.** `cargo metadata --frozen` resolves the dependency graph from `Cargo.lock`, once per platform: macOS (`aarch64-apple-darwin`, `x86_64-apple-darwin`, features `waxseal-stt/metal,waxseal-llm/metal`); Windows (`x86_64-pc-windows-msvc`, features `waxseal-stt/vulkan,waxseal-llm/vulkan`); Linux (`x86_64-unknown-linux-gnu`, features `waxseal-stt/vulkan,waxseal-llm/vulkan`). From the three binaries, only normal dependencies are followed. Build dependencies, dev dependencies and procedural macros are left out, with anything only they use: they run inside the compiler, and none of their code is linked into the binaries. Every crate reached through a normal dependency is listed, even where the linker may drop all of its code.
-- **Left out as compile-time only** (28 procedural macros): async-recursion 1.2.0, async-trait 0.1.92, bytemuck_derive 1.12.1, curve25519-dalek-derive 0.1.1, displaydoc 0.2.7, document-features 0.2.12, enum-primitive-derive 0.3.0, enumflags2_derive 0.7.12, foreign-types-macros 0.2.4, futures-macro 0.3.34, multiversion_no_op 1.0.0, phf_macros 0.14.0, serde_derive 1.0.229, serde_repr 0.1.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, tracing-attributes 0.1.31, wayland-scanner 0.31.11, windows-implement 0.60.2, windows-interface 0.59.3, yoke-derive 0.8.4, zbus-lockstep-macros 0.5.2, zbus_macros 5.19.0, zerocopy-derive 0.8.66, zerofrom-derive 0.1.8, zeroize_derive 1.5.0, zerovec-derive 0.11.7, zvariant_derive 5.15.1.
+- **Left out as compile-time only** (27 procedural macros): async-recursion 1.2.0, async-trait 0.1.92, bytemuck_derive 1.12.1, curve25519-dalek-derive 0.1.1, displaydoc 0.2.7, document-features 0.2.12, enum-primitive-derive 0.3.0, enumflags2_derive 0.7.12, foreign-types-macros 0.2.4, futures-macro 0.3.34, phf_macros 0.14.0, serde_derive 1.0.230, serde_repr 0.1.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, tracing-attributes 0.1.32, wayland-scanner 0.31.11, windows-implement 0.60.2, windows-interface 0.59.3, yoke-derive 0.8.4, zbus-lockstep-macros 0.5.2, zbus_macros 5.19.0, zerocopy-derive 0.8.66, zerofrom-derive 0.1.8, zeroize_derive 1.5.0, zerovec-derive 0.11.7, zvariant_derive 5.15.1.
 - **Which license.** Each package's license files are read from the local Cargo cache and identified by their text. Where a package offers a choice, the first license in the preference order that it ships a text for is used. A package without license files uses the files of a package from the same repository, or of its workspace root if its Cargo.toml inherits the license from there; failing that, the standard text is used and the gap is listed under Review needed.
 - **Bundled code.** License files deeper in a package's source tree belong to code it bundles. Their texts are included like any other, and their copyright lines are listed with the package, marked with the file they come from. Tests, examples, benchmarks and documentation are skipped, and so are these, which aren't compiled in: `spellbook/vendor/` (dictionaries its unit tests load), `petgraph/assets/` (images for its documentation).
 - **Native code** is described by the generator from the vendored sources: the license files of whisper.cpp, llama.cpp and cpp-httplib, the license comments in tinyBLAS and subprocess.h, and the copyright credits in ggml and JSON for Modern C++. llama.cpp's `vendor/` also holds code for features Waxseal doesn't build (the hashing library, miniaudio and stb, which only its multimodal library uses).
