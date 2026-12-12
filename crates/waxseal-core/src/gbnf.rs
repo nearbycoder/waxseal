@@ -2,6 +2,8 @@
 //! Constraining decoding to the grammar makes even small models emit parseable JSON with
 //! exactly the keys we ask for, in order.
 
+use std::fmt::Write as _;
+
 /// A JSON shape.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
@@ -20,14 +22,14 @@ pub enum Shape {
 }
 
 struct Gen {
-    rules: Vec<String>,
+    rules: String,
     next: usize,
 }
 
-fn lit(s: &str) -> String {
+fn write_lit(out: &mut String, s: &str) {
     // A GBNF string literal containing a JSON string literal, e.g. "\"summary\"".
     let json = serde_json::to_string(s).expect("string");
-    let mut out = String::from("\"");
+    out.push('"');
     for c in json.chars() {
         match c {
             '"' => out.push_str("\\\""),
@@ -36,40 +38,43 @@ fn lit(s: &str) -> String {
         }
     }
     out.push('"');
-    out
 }
 
 impl Gen {
-    fn rule(&mut self, body: String) -> String {
-        let name = format!("r{}", self.next);
+    fn alloc_rule(&mut self) -> usize {
+        let id = self.next;
         self.next += 1;
-        self.rules.push(format!("{name} ::= {body}"));
-        name
+        id
     }
 
     fn shape(&mut self, s: &Shape) -> String {
         match s {
             Shape::Str => "string".into(),
             Shape::StrList { max } => {
-                let body = format!("\"[\" ws ( string ( \",\" ws string ){{0,{}}} )? \"]\" ws", max.saturating_sub(1));
-                self.rule(body)
+                let id = self.alloc_rule();
+                let _ = writeln!(self.rules, "r{id} ::= \"[\" ws ( string ( \",\" ws string ){{0,{}}} )? \"]\" ws", max.saturating_sub(1));
+                format!("r{id}")
             }
             Shape::Obj(fields) => {
-                let mut parts = vec!["\"{\" ws".to_owned()];
-                for (i, (key, shape)) in fields.iter().enumerate() {
-                    let value = self.shape(shape);
+                let values: Vec<String> = fields.iter().map(|(_, shape)| self.shape(shape)).collect();
+                let id = self.alloc_rule();
+                let _ = write!(self.rules, "r{id} ::= \"{{\" ws");
+                for (i, ((key, _), value)) in fields.iter().zip(values).enumerate() {
                     if i > 0 {
-                        parts.push("\",\" ws".into());
+                        self.rules.push_str(" \",\" ws");
                     }
-                    parts.push(format!("{} ws \":\" ws {}", lit(key), value));
+                    self.rules.push(' ');
+                    write_lit(&mut self.rules, key);
+                    let _ = write!(self.rules, " ws \":\" ws {value}");
                 }
-                parts.push("\"}\" ws".into());
-                self.rule(parts.join(" "))
+                self.rules.push_str(" \"}\" ws\n");
+                format!("r{id}")
             }
             Shape::List { item, max } => {
                 let item = self.shape(item);
-                let body = format!("\"[\" ws ( {item} ( \",\" ws {item} ){{0,{}}} )? \"]\" ws", max.saturating_sub(1));
-                self.rule(body)
+                let id = self.alloc_rule();
+                let _ = writeln!(self.rules, "r{id} ::= \"[\" ws ( {item} ( \",\" ws {item} ){{0,{}}} )? \"]\" ws", max.saturating_sub(1));
+                format!("r{id}")
             }
         }
     }
@@ -77,13 +82,11 @@ impl Gen {
 
 /// The grammar whose root is `shape`.
 pub fn grammar(shape: &Shape) -> String {
-    let mut g = Gen { rules: Vec::new(), next: 0 };
+    let mut g = Gen { rules: String::with_capacity(512), next: 0 };
     let root = g.shape(shape);
-    let mut out = format!("root ::= {root}\n");
-    for r in &g.rules {
-        out.push_str(r);
-        out.push('\n');
-    }
+    let mut out = String::with_capacity(g.rules.len() + 160);
+    let _ = writeln!(out, "root ::= {root}");
+    out.push_str(&g.rules);
     // JSON strings: no raw control characters; standard escapes. Whitespace is bounded so a
     // model can't loop on newlines.
     out.push_str(r#"string ::= "\"" ( [^"\\\x7F\x00-\x1F] | "\\" ( ["\\/bfnrt] | "u" [0-9a-fA-F]{4} ) )* "\"" ws"#);
@@ -92,8 +95,34 @@ pub fn grammar(shape: &Shape) -> String {
     out
 }
 
+/// Byte offset of the opening `"` matching the closing `"` at `s.len() - 1`, skipping escaped quotes.
+fn find_opening_quote(s: &str) -> Option<usize> {
+    let bytes = s.as_bytes();
+    if bytes.last() != Some(&b'"') || bytes.len() < 2 {
+        return None;
+    }
+    let mut i = bytes.len() - 1;
+    while i > 0 {
+        i -= 1;
+        if bytes[i] == b'"' {
+            // Count consecutive backslashes immediately before bytes[i].
+            let mut slashes = 0usize;
+            let mut k = i;
+            while k > 0 && bytes[k - 1] == b'\\' {
+                slashes += 1;
+                k -= 1;
+            }
+            if slashes.is_multiple_of(2) {
+                return Some(i);
+            }
+        }
+    }
+    None
+}
+
 /// Closes a JSON document cut off mid-way (the model hit its token limit): finishes an open
-/// string, drops a dangling key or comma, and closes open arrays and objects.
+/// string (stripping incomplete escapes), drops a dangling key or comma, and closes open arrays
+/// and objects.
 pub fn repair_json(text: &str) -> String {
     let start = text.find('{').unwrap_or(0);
     let s = &text[start..];
@@ -121,27 +150,53 @@ pub fn repair_json(text: &str) -> String {
             _ => {}
         }
     }
-    let mut out = s.to_owned();
+    let mut out = String::with_capacity(s.len() + stack.len() + 2);
+    out.push_str(s);
     if in_str {
         if escaped {
             out.pop();
+        } else {
+            // Strip an incomplete `\u`, `\u0`, `\u00`, or `\u00A` escape if unescaped.
+            let tail_hex = out.bytes().rev().take(3).take_while(u8::is_ascii_hexdigit).count();
+            let u_pos = out.len().saturating_sub(tail_hex + 2);
+            if out.len() >= tail_hex + 2 && &out.as_bytes()[u_pos..u_pos + 2] == b"\\u" {
+                let mut slashes = 0usize;
+                let mut k = u_pos;
+                while k > 0 && out.as_bytes()[k - 1] == b'\\' {
+                    slashes += 1;
+                    k -= 1;
+                }
+                if slashes.is_multiple_of(2) {
+                    out.truncate(u_pos);
+                }
+            }
         }
         out.push('"');
     }
-    // Trim a dangling `,` or `"key":` before closing.
+    // Trim a dangling `,`, `"key":`, or bare `"key"` inside an object before closing.
     loop {
-        let trimmed = out.trim_end().to_owned();
-        if trimmed.ends_with(',') || trimmed.ends_with(':') {
-            let cut = trimmed.len() - 1;
-            out.truncate(cut);
-            if out.trim_end().ends_with('"') && trimmed.ends_with(':') {
-                // Drop the key string too.
-                let t = out.trim_end().to_owned();
-                if let Some(q) = t[..t.len() - 1].rfind('"') {
-                    out.truncate(q);
-                }
+        out.truncate(out.trim_end().len());
+        if out.ends_with(',') {
+            out.pop();
+            continue;
+        }
+        if out.ends_with(':') {
+            out.pop();
+            out.truncate(out.trim_end().len());
+            if let Some(q) = find_opening_quote(&out) {
+                out.truncate(q);
             }
             continue;
+        }
+        if stack.last() == Some(&'}')
+            && out.ends_with('"')
+            && let Some(q) = find_opening_quote(&out)
+        {
+            let before = out[..q].trim_end();
+            if before.ends_with(',') || before.ends_with('{') {
+                out.truncate(q);
+                continue;
+            }
         }
         break;
     }
@@ -181,5 +236,11 @@ mod tests {
         assert!(serde_json::from_str::<serde_json::Value>(&repair_json(cut)).is_ok());
         let cut = "noise before {\"a\": \"b\\";
         assert!(serde_json::from_str::<serde_json::Value>(&repair_json(cut)).is_ok());
+        let cut = r#"{"a": "b\u00"#;
+        let v: serde_json::Value = serde_json::from_str(&repair_json(cut)).unwrap();
+        assert_eq!(v["a"], "b");
+        let cut = r#"{"a": "x", "dangling_ke"#;
+        let v: serde_json::Value = serde_json::from_str(&repair_json(cut)).unwrap();
+        assert_eq!(v["a"], "x");
     }
 }

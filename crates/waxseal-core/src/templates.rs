@@ -1,6 +1,8 @@
 //! Built-in note templates, one per profession. Users can edit any of them (the edited copy is
 //! saved in the encrypted library under the same id and wins) or create their own.
 
+use std::sync::OnceLock;
+
 use crate::model::{Template, TemplateSection};
 
 fn section(id: &str, title: &str, instruction: &str) -> TemplateSection {
@@ -33,7 +35,18 @@ fn template(
     }
 }
 
+static BUILTINS: OnceLock<Vec<Template>> = OnceLock::new();
+
+/// Built-in templates, constructed once and cached for the lifetime of the process.
+pub fn builtins() -> &'static [Template] {
+    BUILTINS.get_or_init(build_builtins)
+}
+
 pub fn builtin() -> Vec<Template> {
+    builtins().to_vec()
+}
+
+fn build_builtins() -> Vec<Template> {
     vec![
         template(
             "general",
@@ -230,9 +243,16 @@ pub fn find<'a>(user: &'a [Template], builtins: &'a [Template], id: &str) -> Opt
 
 /// All templates to offer, user versions replacing built-ins with the same id, built-ins first.
 pub fn all(user: &[Template]) -> Vec<Template> {
-    let mut out: Vec<Template> = builtin().into_iter().map(|b| user.iter().find(|u| u.id == b.id).cloned().unwrap_or(b)).collect();
-    let extra: Vec<Template> = user.iter().filter(|u| !out.iter().any(|t| t.id == u.id)).cloned().collect();
-    out.extend(extra);
+    let base = builtins();
+    let mut out: Vec<Template> = Vec::with_capacity(base.len() + user.len());
+    for b in base {
+        out.push(user.iter().find(|u| u.id == b.id).unwrap_or(b).clone());
+    }
+    for u in user {
+        if !base.iter().any(|b| b.id == u.id) {
+            out.push(u.clone());
+        }
+    }
     out
 }
 

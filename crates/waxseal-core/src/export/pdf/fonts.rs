@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use rustybuzz::ttf_parser;
 
@@ -117,35 +117,49 @@ pub(super) struct SystemFont {
     chars: Vec<char>,
 }
 
+/// Parsed bundled faces cached once per process so PDF exports never re-parse the 13 TTFs.
+fn bundled_faces() -> Result<&'static [Face<'static>], ExportError> {
+    static CACHE: OnceLock<Option<Vec<Face<'static>>>> = OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let mut faces = Vec::with_capacity(BUNDLED.len());
+            for data in BUNDLED {
+                faces.push(Face::new(data, 0, krilla::Data::from(data))?);
+            }
+            Some(faces)
+        })
+        .as_deref()
+        .ok_or_else(|| ExportError::Render("a bundled font could not be read".into()))
+}
+
 pub(super) struct FontBook<'a> {
-    faces: Vec<Face<'a>>,
+    bundled: &'static [Face<'static>],
+    system_faces: Vec<Face<'a>>,
     /// Characters no bundled face covers → the system face chosen for them.
     system: HashMap<char, FaceId>,
 }
 
 impl<'a> FontBook<'a> {
     pub fn new(system: &'a [SystemFont]) -> Result<Self, ExportError> {
-        let mut faces = Vec::with_capacity(BUNDLED.len() + system.len());
-        for data in BUNDLED {
-            let face = Face::new(data, 0, krilla::Data::from(data)).ok_or_else(|| ExportError::Render("a bundled font could not be read".into()))?;
-            faces.push(face);
-        }
+        let bundled = bundled_faces()?;
+        let mut system_faces = Vec::with_capacity(system.len());
         let mut map = HashMap::new();
         for font in system {
             let Some(face) = Face::new(font.data.as_slice(), font.index, krilla::Data::from(font.data.clone())) else {
                 continue;
             };
-            let id = FaceId(faces.len() as u16);
-            faces.push(face);
+            let id = FaceId((bundled.len() + system_faces.len()) as u16);
+            system_faces.push(face);
             for &c in &font.chars {
                 map.entry(c).or_insert(id);
             }
         }
-        Ok(FontBook { faces, system: map })
+        Ok(FontBook { bundled, system_faces, system: map })
     }
 
-    pub fn face(&self, id: FaceId) -> &Face<'a> {
-        &self.faces[usize::from(id.0)]
+    pub fn face(&self, id: FaceId) -> &Face<'_> {
+        let idx = usize::from(id.0);
+        if idx < self.bundled.len() { &self.bundled[idx] } else { &self.system_faces[idx - self.bundled.len()] }
     }
 
     /// The face to draw `cluster` (one grapheme) with, starting from `primary`: the first
@@ -156,8 +170,9 @@ impl<'a> FontBook<'a> {
         let Some(first) = chars.next() else {
             return primary;
         };
+        let single = chars.clone().next().is_none();
         let primary_face = self.face(primary);
-        if primary_face.covers(first) && cluster.chars().all(|c| ignorable(c) || primary_face.covers(c)) {
+        if primary_face.covers(first) && (single || chars.clone().all(|c| primary_face.covers(c))) {
             return primary;
         }
         let candidates = std::iter::once(primary).chain(bundled_fallbacks(primary).iter().copied()).chain(self.system.get(&first).copied());
@@ -165,7 +180,7 @@ impl<'a> FontBook<'a> {
         for id in candidates {
             let face = self.face(id);
             if face.covers(first) {
-                if cluster.chars().all(|c| ignorable(c) || face.covers(c)) {
+                if single || chars.clone().all(|c| face.covers(c)) {
                     return id;
                 }
                 first_cover.get_or_insert(id);
@@ -318,12 +333,17 @@ const CANDIDATES: &[Candidate] = &[
 /// Font files larger than this are not loaded (they are read into memory whole).
 const MAX_FILE: u64 = 96 * 1024 * 1024;
 
-/// Finds system fonts for the characters of `text` that no bundled face covers.
-pub(super) fn system_fonts<'t>(texts: impl IntoIterator<Item = &'t str>) -> Vec<SystemFont> {
-    let bundled: Vec<rustybuzz::Face<'static>> = BUNDLED.iter().filter_map(|data| rustybuzz::Face::from_slice(data, 0)).collect();
+/// Finds system fonts for characters yielded by `visit` that no bundled face covers.
+pub(super) fn system_fonts_from(visit: impl FnOnce(&mut dyn FnMut(&str))) -> Vec<SystemFont> {
+    let Ok(bundled) = bundled_faces() else {
+        return Vec::new();
+    };
     let mut missing = BTreeSet::new();
     let (mut kana, mut hangul) = (false, false);
-    for text in texts {
+    let mut scan = |text: &str| {
+        if text.is_ascii() {
+            return;
+        }
         for c in text.chars() {
             if c.is_ascii() || ignorable(c) {
                 continue;
@@ -333,11 +353,12 @@ pub(super) fn system_fonts<'t>(texts: impl IntoIterator<Item = &'t str>) -> Vec<
                 Group::Hangul => hangul = true,
                 _ => {}
             }
-            if !missing.contains(&c) && !bundled.iter().any(|f| f.glyph_index(c).is_some()) {
+            if !missing.contains(&c) && !bundled.iter().any(|f| f.covers(c)) {
                 missing.insert(c);
             }
         }
-    }
+    };
+    visit(&mut scan);
     if missing.is_empty() {
         return Vec::new();
     }
@@ -424,7 +445,17 @@ fn locate(file: &str) -> Option<PathBuf> {
     if path.is_absolute() {
         return path.is_file().then(|| path.to_path_buf());
     }
-    font_dirs().into_iter().find_map(|dir| find_file(&dir, file, 4))
+    // Index system font directories once per process so multi-script fallback avoids
+    // walking `/usr/share/fonts` (or `%WINDIR%\Fonts`) repeatedly.
+    static INDEX: OnceLock<HashMap<String, PathBuf>> = OnceLock::new();
+    let index = INDEX.get_or_init(|| {
+        let mut map = HashMap::new();
+        for dir in font_dirs() {
+            index_dir(&dir, 4, &mut map);
+        }
+        map
+    });
+    index.get(&file.to_ascii_lowercase()).cloned()
 }
 
 #[cfg(target_os = "windows")]
@@ -448,9 +479,11 @@ fn font_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// Looks for `name` (case-insensitively) in `dir` and its subdirectories.
-fn find_file(dir: &Path, name: &str, depth: u32) -> Option<PathBuf> {
-    let entries = std::fs::read_dir(dir).ok()?;
+/// Indexes font files under `dir` (and up to `depth` subdirectories) keyed by lowercase name.
+fn index_dir(dir: &Path, depth: u32, map: &mut HashMap<String, PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut subdirs = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
@@ -459,15 +492,18 @@ fn find_file(dir: &Path, name: &str, depth: u32) -> Option<PathBuf> {
         };
         if kind.is_dir() {
             subdirs.push(path);
-        } else if entry.file_name().to_string_lossy().eq_ignore_ascii_case(name) {
-            return Some(path);
+        } else {
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            map.entry(name).or_insert(path);
         }
     }
     if depth == 0 {
-        return None;
+        return;
     }
     subdirs.sort();
-    subdirs.into_iter().find_map(|d| find_file(&d, name, depth - 1))
+    for d in subdirs {
+        index_dir(&d, depth - 1, map);
+    }
 }
 
 #[cfg(test)]

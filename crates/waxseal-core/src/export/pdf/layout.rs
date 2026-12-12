@@ -8,7 +8,7 @@
 use std::ops::Range;
 
 use super::fonts::{Family, pick};
-use super::text::{Line, Para, Shaper, TextStyle};
+use super::text::{Line, Para, Shaped, Shaper, TextStyle};
 use super::{BODY_W, INK, OXBLOOD, RULE, SECONDARY, SHADE};
 use crate::export::DocMeta;
 use crate::export::markdown::{Align, Block, Inline, ListItem, Style, Table, plain, safe_url};
@@ -389,12 +389,35 @@ impl Builder<'_, '_, '_> {
         if cols == 0 {
             return;
         }
-        let header: Vec<Para> = (0..cols).map(|c| self.cell_para(table.header.get(c), &HEAD_CELL, ctx)).collect();
-        let rows: Vec<Vec<Para>> = table.rows.iter().map(|row| (0..cols).map(|c| self.cell_para(row.get(c), &CELL, ctx)).collect()).collect();
-        let widths = self.column_widths(&header, &rows, table.header.is_empty(), ctx.width);
+        // Shape every cell once and reuse the shaped paragraphs for both width calculation
+        // and final line breaking.
+        let has_header = !table.header.is_empty();
+        let header: Vec<Shaped> = if has_header {
+            (0..cols)
+                .map(|c| {
+                    let para = self.cell_para(table.header.get(c), &HEAD_CELL, ctx);
+                    self.shaper.shape(&para)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let rows: Vec<Vec<Shaped>> = table
+            .rows
+            .iter()
+            .map(|row| {
+                (0..cols)
+                    .map(|c| {
+                        let para = self.cell_para(row.get(c), &CELL, ctx);
+                        self.shaper.shape(&para)
+                    })
+                    .collect()
+            })
+            .collect();
+        let widths = column_widths(cols, &header, &rows, ctx.width);
 
         let header_start = self.items.len();
-        if !table.header.is_empty() {
+        if has_header {
             self.row(table, &header, &widths, ctx, RowKind::Header, None);
         }
         let header_range = header_start..self.items.len();
@@ -420,44 +443,12 @@ impl Builder<'_, '_, '_> {
         para
     }
 
-    /// Column widths: natural widths if they fit, otherwise shared out above each column's
-    /// longest word in proportion to how much more it would like.
-    fn column_widths(&mut self, header: &[Para], rows: &[Vec<Para>], no_header: bool, avail: f32) -> Vec<f32> {
-        let cols = header.len();
-        let mut natural = vec![0.0f32; cols];
-        let mut minimum = vec![0.0f32; cols];
-        let all_rows = std::iter::once(header).filter(|_| !no_header).chain(rows.iter().map(Vec::as_slice));
-        for row in all_rows {
-            for (c, para) in row.iter().enumerate() {
-                let shaped = self.shaper.shape(para);
-                natural[c] = natural[c].max(shaped.natural_width() + 2.0 * CELL_PAD_X);
-                minimum[c] = minimum[c].max(shaped.min_width().min(avail / 3.0) + 2.0 * CELL_PAD_X);
-            }
-        }
-        for c in 0..cols {
-            minimum[c] = minimum[c].max(24.0);
-            natural[c] = natural[c].max(minimum[c]);
-        }
-        let total_natural: f32 = natural.iter().sum();
-        if total_natural <= avail {
-            // Spread the spare room evenly so the table spans the measure.
-            let extra = (avail - total_natural) / cols as f32;
-            return natural.iter().map(|w| w + extra).collect();
-        }
-        let total_min: f32 = minimum.iter().sum();
-        if total_min >= avail {
-            return minimum.iter().map(|w| w * avail / total_min).collect();
-        }
-        let want: f32 = natural.iter().zip(&minimum).map(|(n, m)| n - m).sum();
-        let spare = avail - total_min;
-        natural.iter().zip(&minimum).map(|(n, m)| m + (n - m) * spare / want.max(0.01)).collect()
-    }
-
-    fn row(&mut self, table: &Table, cells: &[Para], widths: &[f32], ctx: &Ctx, kind: RowKind, header: Option<usize>) {
+    fn row(&mut self, table: &Table, cells: &[Shaped], widths: &[f32], ctx: &Ctx, kind: RowKind, header: Option<usize>) {
         let spec = if kind == RowKind::Header { HEAD_CELL } else { CELL };
-        let cell_lines: Vec<Vec<Line>> = cells.iter().zip(widths).map(|(para, w)| self.shaper.lines(para, (w - 2.0 * CELL_PAD_X).max(8.0))).collect();
+        let cell_lines: Vec<Vec<Line>> = cells.iter().zip(widths).map(|(shaped, w)| shaped.lines((w - 2.0 * CELL_PAD_X).max(8.0))).collect();
         let n = cell_lines.iter().map(Vec::len).max().unwrap_or(0).max(1);
         let baseline = (spec.leading - spec.size) / 2.0 + 0.76 * spec.size;
+        let table_w: f32 = widths.iter().sum();
         let (top_rule, bottom_rule) = match kind {
             RowKind::Header => (Some(0.9), None),
             RowKind::First { last } => (Some(0.9), last.then_some(0.9)),
@@ -473,7 +464,7 @@ impl Builder<'_, '_, '_> {
             let height = spec.leading + top + if last { CELL_PAD_Y } else { 0.0 };
             let mut ops = bars(ctx, height);
             if first && let Some(t) = top_rule {
-                ops.push(Op::Rect { x: ctx.x, y: 0.0, w: widths.iter().sum(), h: t, color: RULE });
+                ops.push(Op::Rect { x: ctx.x, y: 0.0, w: table_w, h: t, color: RULE });
             }
             let mut x = ctx.x;
             for (c, w) in widths.iter().enumerate() {
@@ -489,7 +480,7 @@ impl Builder<'_, '_, '_> {
                 x += w;
             }
             if last && let Some(t) = bottom_rule {
-                ops.push(Op::Rect { x: ctx.x, y: height - t, w: widths.iter().sum(), h: t, color: RULE });
+                ops.push(Op::Rect { x: ctx.x, y: height - t, w: table_w, h: t, color: RULE });
             }
             // Rows of up to six lines stay together; longer ones may break, but not after
             // their first or before their last line. A header stays with the first row.
@@ -498,6 +489,37 @@ impl Builder<'_, '_, '_> {
             self.push(Item { height, keep, ops, header, ..Item::default() });
         }
     }
+}
+
+/// Column widths: natural widths if they fit, otherwise shared out above each column's
+/// longest word in proportion to how much more it would like.
+fn column_widths(cols: usize, header: &[Shaped], rows: &[Vec<Shaped>], avail: f32) -> Vec<f32> {
+    let mut natural = vec![0.0f32; cols];
+    let mut minimum = vec![0.0f32; cols];
+    let all_rows = std::iter::once(header).filter(|h| !h.is_empty()).chain(rows.iter().map(Vec::as_slice));
+    for row in all_rows {
+        for (c, shaped) in row.iter().enumerate() {
+            natural[c] = natural[c].max(shaped.natural_width() + 2.0 * CELL_PAD_X);
+            minimum[c] = minimum[c].max(shaped.min_width().min(avail / 3.0) + 2.0 * CELL_PAD_X);
+        }
+    }
+    for c in 0..cols {
+        minimum[c] = minimum[c].max(24.0);
+        natural[c] = natural[c].max(minimum[c]);
+    }
+    let total_natural: f32 = natural.iter().sum();
+    if total_natural <= avail {
+        // Spread the spare room evenly so the table spans the measure.
+        let extra = (avail - total_natural) / cols as f32;
+        return natural.iter().map(|w| w + extra).collect();
+    }
+    let total_min: f32 = minimum.iter().sum();
+    if total_min >= avail {
+        return minimum.iter().map(|w| w * avail / total_min).collect();
+    }
+    let want: f32 = natural.iter().zip(&minimum).map(|(n, m)| n - m).sum();
+    let spare = avail - total_min;
+    natural.iter().zip(&minimum).map(|(n, m)| m + (n - m) * spare / want.max(0.01)).collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

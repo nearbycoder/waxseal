@@ -42,9 +42,14 @@ const OXBLOOD: [u8; 3] = hex(theme::OXBLOOD);
 const SHADE: [u8; 3] = hex(theme::SHADE);
 
 pub(crate) fn render(title: &str, blocks: &[Block], meta: &DocMeta, compress: bool) -> Result<Vec<u8>, ExportError> {
-    let mut all_text = format!("{title}\n{}\n{}\n{}\n", meta.subtitle, meta.header_note.to_uppercase(), meta.footer);
-    collect_text(blocks, &mut all_text);
-    let system = fonts::system_fonts([all_text.as_str()]);
+    let note_upper = meta.header_note.to_uppercase();
+    let system = fonts::system_fonts_from(|emit| {
+        emit(title);
+        emit(&meta.subtitle);
+        emit(&note_upper);
+        emit(&meta.footer);
+        visit_text(blocks, emit);
+    });
     match render_with(&system, title, blocks, meta, compress) {
         // A system font that cannot be embedded must not sink the export: those characters
         // become missing-glyph boxes instead.
@@ -128,9 +133,13 @@ fn draw(
 /// The text of every laid-out line, page by page (for tests).
 #[cfg(test)]
 pub(crate) fn page_lines(title: &str, blocks: &[Block], meta: &DocMeta) -> Vec<Vec<String>> {
-    let mut all_text = format!("{title}\n{}\n{}\n", meta.subtitle, meta.header_note.to_uppercase());
-    collect_text(blocks, &mut all_text);
-    let system = fonts::system_fonts([all_text.as_str()]);
+    let note_upper = meta.header_note.to_uppercase();
+    let system = fonts::system_fonts_from(|emit| {
+        emit(title);
+        emit(&meta.subtitle);
+        emit(&note_upper);
+        visit_text(blocks, emit);
+    });
     let book = FontBook::new(&system).expect("fonts");
     let mut shaper = Shaper::new(&book);
     let galley = layout::build(&mut shaper, title, meta, blocks);
@@ -287,38 +296,37 @@ fn checkbox(surface: &mut Surface<'_>, x: f32, y: f32, size: f32, done: bool) {
     surface.set_stroke(None);
 }
 
-/// Appends all text of the blocks (and link targets) to `out`, for picking fallback fonts.
-fn collect_text(blocks: &[Block], out: &mut String) {
-    fn inlines(items: &[Inline], out: &mut String) {
+/// Streams all text of the blocks (and link targets) to `emit`, for picking fallback fonts
+/// without copying the entire document into a single buffer.
+fn visit_text(blocks: &[Block], emit: &mut dyn FnMut(&str)) {
+    fn inlines(items: &[Inline], emit: &mut dyn FnMut(&str)) {
         for inline in items {
             match inline {
-                Inline::Text(text, _) => out.push_str(text),
+                Inline::Text(text, _) => emit(text),
                 Inline::Link { url, content } => {
-                    out.push_str(url);
-                    inlines(content, out);
+                    emit(url);
+                    inlines(content, emit);
                 }
                 Inline::Break => {}
             }
-            out.push(' ');
         }
     }
     for block in blocks {
         match block {
-            Block::Heading(_, items) | Block::Paragraph(items) => inlines(items, out),
+            Block::Heading(_, items) | Block::Paragraph(items) => inlines(items, emit),
             Block::List { items, .. } => {
                 for item in items {
-                    collect_text(&item.blocks, out);
+                    visit_text(&item.blocks, emit);
                 }
             }
-            Block::Quote(blocks) => collect_text(blocks, out),
-            Block::Code(code) => out.push_str(code),
+            Block::Quote(blocks) => visit_text(blocks, emit),
+            Block::Code(code) => emit(code),
             Block::Rule => {}
             Block::Table(table) => {
                 for cell in table.header.iter().chain(table.rows.iter().flatten()) {
-                    inlines(cell, out);
+                    inlines(cell, emit);
                 }
             }
         }
-        out.push('\n');
     }
 }

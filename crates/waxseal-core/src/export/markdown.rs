@@ -96,9 +96,34 @@ pub(crate) fn parse(markdown: &str, smart: bool) -> Vec<Block> {
 
 /// The text of some inlines with all markup removed (links keep their text only).
 pub(crate) fn plain(inlines: &[Inline]) -> String {
-    let mut out = String::new();
+    let mut out = String::with_capacity(plain_byte_len(inlines));
     plain_into(inlines, &mut out);
     out
+}
+
+fn plain_byte_len(inlines: &[Inline]) -> usize {
+    let mut len = 0usize;
+    for inline in inlines {
+        match inline {
+            Inline::Text(text, _) => len += text.len(),
+            Inline::Link { content, .. } => len += plain_byte_len(content),
+            Inline::Break => len += 1,
+        }
+    }
+    len
+}
+
+/// Number of Unicode scalar values across `inlines` without allocating a flattened string.
+pub(crate) fn plain_char_count(inlines: &[Inline]) -> usize {
+    let mut count = 0usize;
+    for inline in inlines {
+        match inline {
+            Inline::Text(text, _) => count += text.chars().count(),
+            Inline::Link { content, .. } => count += plain_char_count(content),
+            Inline::Break => count += 1,
+        }
+    }
+    count
 }
 
 fn plain_into(inlines: &[Inline], out: &mut String) {
@@ -133,26 +158,75 @@ pub(crate) fn clean_text(text: &str) -> std::borrow::Cow<'_, str> {
 /// relative paths) is rendered as text only.
 pub(crate) fn safe_url(url: &str) -> bool {
     let url = url.trim();
-    let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
-    ["http://", "https://", "mailto:", "tel:"].iter().any(|p| lower.starts_with(p)) && !url.chars().any(|c| c.is_control() || c == ' ')
+    let bytes = url.as_bytes();
+    let has_safe_scheme = [b"http://".as_slice(), b"https://".as_slice(), b"mailto:".as_slice(), b"tel:".as_slice()]
+        .iter()
+        .any(|p| bytes.len() >= p.len() && bytes[..p.len()].eq_ignore_ascii_case(p));
+    has_safe_scheme && !url.chars().any(|c| c.is_control() || c == ' ')
 }
 
 /// Whether the first strongly directional character of `text` is right-to-left.
 pub(crate) fn is_rtl(text: &str) -> bool {
+    strong_dir(text).unwrap_or(false)
+}
+
+/// Whether the first strongly directional character across `inlines` is right-to-left,
+/// without allocating a flattened string.
+pub(crate) fn is_rtl_inlines(inlines: &[Inline]) -> bool {
+    strong_dir_inlines(inlines).unwrap_or(false)
+}
+
+fn strong_dir(text: &str) -> Option<bool> {
     use unicode_bidi::BidiClass::{AL, L, R};
     for c in text.chars() {
         match unicode_bidi::bidi_class(c) {
-            L => return false,
-            R | AL => return true,
+            L => return Some(false),
+            R | AL => return Some(true),
             _ => {}
         }
     }
-    false
+    None
+}
+
+fn strong_dir_inlines(inlines: &[Inline]) -> Option<bool> {
+    for inline in inlines {
+        match inline {
+            Inline::Text(text, _) => {
+                if let Some(dir) = strong_dir(text) {
+                    return Some(dir);
+                }
+            }
+            Inline::Link { content, .. } => {
+                if let Some(dir) = strong_dir_inlines(content) {
+                    return Some(dir);
+                }
+            }
+            Inline::Break => {}
+        }
+    }
+    None
 }
 
 /// Lowercase letters, digits and spaces of some text, for loose title comparison.
 pub(crate) fn normalized(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+    let mut out = String::with_capacity(text.len());
+    for word in text.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        if word.is_ascii() {
+            for b in word.bytes() {
+                out.push(b.to_ascii_lowercase() as char);
+            }
+        } else {
+            for c in word.chars() {
+                for lc in c.to_lowercase() {
+                    out.push(lc);
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Splits the document title off the body. If the body starts with a level-1 heading that

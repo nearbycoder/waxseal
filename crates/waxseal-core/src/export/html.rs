@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 
 use super::DocMeta;
-use super::markdown::{Align, Block, Inline, ListItem, Table, is_rtl, plain, safe_url};
+use super::markdown::{Align, Block, Inline, ListItem, Table, is_rtl, is_rtl_inlines, safe_url};
 use super::theme::{INK, OXBLOOD, RULE, SECONDARY, SHADE};
 
 const SERIF: &str = "Newsreader,Georgia,'Times New Roman',serif";
@@ -18,21 +18,28 @@ pub(crate) fn render(title: &str, blocks: &[Block], meta: &DocMeta) -> String {
     if !note.is_empty() {
         let _ = write!(
             out,
-            "<p style=\"margin:0 0 6pt;font-family:{SANS};font-size:8pt;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:{OXBLOOD}\">{}</p>",
-            esc(note)
+            "<p style=\"margin:0 0 6pt;font-family:{SANS};font-size:8pt;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:{OXBLOOD}\">",
         );
+        write_esc(&mut out, note, false);
+        out.push_str("</p>");
     }
     if !title.is_empty() {
-        let _ = write!(out, "<h1{} style=\"margin:0 0 4pt;font-size:24pt;font-weight:400;line-height:1.2;color:{INK}\">{}</h1>", dir(title), esc(title));
+        let _ = write!(out, "<h1{} style=\"margin:0 0 4pt;font-size:24pt;font-weight:400;line-height:1.2;color:{INK}\">", dir(title));
+        write_esc(&mut out, title, false);
+        out.push_str("</h1>");
     }
     let subtitle = meta.subtitle.trim();
     if !subtitle.is_empty() {
-        let _ = write!(out, "<p style=\"margin:0 0 18pt;font-family:{SANS};font-size:9pt;line-height:1.4;color:{SECONDARY}\">{}</p>", esc(subtitle));
+        let _ = write!(out, "<p style=\"margin:0 0 18pt;font-family:{SANS};font-size:9pt;line-height:1.4;color:{SECONDARY}\">");
+        write_esc(&mut out, subtitle, false);
+        out.push_str("</p>");
     }
     write_blocks(&mut out, blocks);
     let footer = meta.footer.trim();
     if !footer.is_empty() {
-        let _ = write!(out, "<p style=\"margin:18pt 0 0;font-family:{SANS};font-size:8pt;line-height:1.4;color:{SECONDARY}\">{}</p>", esc(footer));
+        let _ = write!(out, "<p style=\"margin:18pt 0 0;font-family:{SANS};font-size:8pt;line-height:1.4;color:{SECONDARY}\">");
+        write_esc(&mut out, footer, false);
+        out.push_str("</p>");
     }
     out.push_str("</div>");
     out
@@ -47,13 +54,20 @@ fn write_blocks(out: &mut String, blocks: &[Block]) {
 fn write_block(out: &mut String, block: &Block) {
     match block {
         Block::Heading(level, inlines) => {
-            let style = match level {
-                1 => "margin:18pt 0 6pt;font-size:18pt;font-weight:400;line-height:1.25".to_owned(),
-                2 => format!("margin:18pt 0 6pt;padding-top:8pt;border-top:0.5pt solid {RULE};font-size:15pt;font-weight:600;line-height:1.3"),
-                _ => "margin:12pt 0 4pt;font-size:12pt;font-weight:600;line-height:1.3".to_owned(),
+            let (tag, style) = match *level {
+                1 => ("h1", "margin:18pt 0 6pt;font-size:18pt;font-weight:400;line-height:1.25"),
+                2 => ("h2", ""),
+                _ => ("h3", "margin:12pt 0 4pt;font-size:12pt;font-weight:600;line-height:1.3"),
             };
-            let tag = format!("h{}", (*level).clamp(1, 3));
-            let _ = write!(out, "<{tag}{} style=\"{style};color:{INK}\">", dir_of(inlines));
+            if *level == 2 {
+                let _ = write!(
+                    out,
+                    "<{tag}{} style=\"margin:18pt 0 6pt;padding-top:8pt;border-top:0.5pt solid {RULE};font-size:15pt;font-weight:600;line-height:1.3;color:{INK}\">",
+                    dir_of(inlines)
+                );
+            } else {
+                let _ = write!(out, "<{tag}{} style=\"{style};color:{INK}\">", dir_of(inlines));
+            }
             write_inlines(out, inlines);
             let _ = write!(out, "</{tag}>");
         }
@@ -71,9 +85,10 @@ fn write_block(out: &mut String, block: &Block) {
         Block::Code(code) => {
             let _ = write!(
                 out,
-                "<pre style=\"margin:0 0 8pt;padding:6pt 8pt;background:{SHADE};font-family:{MONO};font-size:9pt;line-height:1.4;white-space:pre-wrap\">{}</pre>",
-                esc(code)
+                "<pre style=\"margin:0 0 8pt;padding:6pt 8pt;background:{SHADE};font-family:{MONO};font-size:9pt;line-height:1.4;white-space:pre-wrap\">",
             );
+            write_esc(out, code, false);
+            out.push_str("</pre>");
         }
         Block::Rule => {
             let _ = write!(out, "<hr style=\"border:0;border-top:0.5pt solid {RULE};margin:12pt 0\">");
@@ -104,9 +119,11 @@ fn write_list(out: &mut String, start: Option<u64>, items: &[ListItem]) {
         let direction = first_text.map(|i| dir_of(i)).unwrap_or("");
         match item.task {
             Some(done) => {
-                let color = if done { format!(";color:{SECONDARY}") } else { String::new() };
-                let _ = write!(out, "<li{direction} style=\"list-style-type:none;margin:0 0 3pt{color}\">");
-                out.push_str(if done { "\u{2611}\u{a0}" } else { "\u{2610}\u{a0}" });
+                if done {
+                    let _ = write!(out, "<li{direction} style=\"list-style-type:none;margin:0 0 3pt;color:{SECONDARY}\">\u{2611}\u{a0}");
+                } else {
+                    let _ = write!(out, "<li{direction} style=\"list-style-type:none;margin:0 0 3pt\">\u{2610}\u{a0}");
+                }
             }
             None => {
                 let _ = write!(out, "<li{direction} style=\"margin:0 0 3pt\">");
@@ -169,31 +186,39 @@ fn write_inlines(out: &mut String, inlines: &[Inline]) {
     for inline in inlines {
         match inline {
             Inline::Text(text, style) => {
-                let mut close = Vec::new();
+                let mut close = [""; 4];
+                let mut n = 0usize;
                 if style.bold {
                     out.push_str("<strong>");
-                    close.push("</strong>");
+                    close[n] = "</strong>";
+                    n += 1;
                 }
                 if style.italic {
                     out.push_str("<em>");
-                    close.push("</em>");
+                    close[n] = "</em>";
+                    n += 1;
                 }
                 if style.strike {
                     out.push_str("<s>");
-                    close.push("</s>");
+                    close[n] = "</s>";
+                    n += 1;
                 }
                 if style.code {
                     let _ = write!(out, "<code style=\"font-family:{MONO};font-size:0.9em\">");
-                    close.push("</code>");
+                    close[n] = "</code>";
+                    n += 1;
                 }
-                out.push_str(&esc(text).replace('\n', "<br>"));
-                for tag in close.iter().rev() {
-                    out.push_str(tag);
+                write_esc(out, text, true);
+                while n > 0 {
+                    n -= 1;
+                    out.push_str(close[n]);
                 }
             }
             Inline::Link { url, content } => {
                 if safe_url(url) {
-                    let _ = write!(out, "<a href=\"{}\" style=\"color:{OXBLOOD};text-decoration:underline\">", esc(url.trim()));
+                    out.push_str("<a href=\"");
+                    write_esc(out, url.trim(), false);
+                    let _ = write!(out, "\" style=\"color:{OXBLOOD};text-decoration:underline\">");
                     write_inlines(out, content);
                     out.push_str("</a>");
                 } else {
@@ -206,26 +231,31 @@ fn write_inlines(out: &mut String, inlines: &[Inline]) {
 }
 
 fn dir_of(inlines: &[Inline]) -> &'static str {
-    dir(&plain(inlines))
+    if is_rtl_inlines(inlines) { " dir=\"rtl\"" } else { "" }
 }
 
 fn dir(text: &str) -> &'static str {
     if is_rtl(text) { " dir=\"rtl\"" } else { "" }
 }
 
-/// Escapes text for HTML content and double- or single-quoted attributes.
-pub(crate) fn esc(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 8);
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            c if (c < ' ' && c != '\n' && c != '\t') || c == '\u{FFFE}' || c == '\u{FFFF}' => {}
-            c => out.push(c),
-        }
+/// Appends XML/HTML-escaped `text` directly into `out`, optionally converting `\n` to `<br>`,
+/// and dropping characters XML 1.0 forbids. Clean slices are copied with a single `push_str`.
+pub(crate) fn write_esc(out: &mut String, text: &str, nl_to_br: bool) {
+    let mut last = 0usize;
+    for (i, c) in text.char_indices() {
+        let repl = match c {
+            '&' => "&amp;",
+            '<' => "&lt;",
+            '>' => "&gt;",
+            '"' => "&quot;",
+            '\'' => "&#39;",
+            '\n' if nl_to_br => "<br>",
+            c if (c < ' ' && c != '\n' && c != '\t') || c == '\u{FFFE}' || c == '\u{FFFF}' => "",
+            _ => continue,
+        };
+        out.push_str(&text[last..i]);
+        out.push_str(repl);
+        last = i + c.len_utf8();
     }
-    out
+    out.push_str(&text[last..]);
 }

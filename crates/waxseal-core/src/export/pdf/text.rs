@@ -136,12 +136,14 @@ struct RawGlyph {
 pub(super) struct Shaper<'b, 'a> {
     book: &'b FontBook<'a>,
     plans: HashMap<(FaceId, Direction, Script), ShapePlan>,
-    words: HashMap<FaceId, HashMap<String, Rc<[RawGlyph]>>>,
+    words: Vec<HashMap<String, Rc<[RawGlyph]>>>,
+    /// Reused across words via `GlyphBuffer::clear()` to avoid per-word heap allocations.
+    buffer: Option<UnicodeBuffer>,
 }
 
 impl<'b, 'a> Shaper<'b, 'a> {
     pub fn new(book: &'b FontBook<'a>) -> Self {
-        Shaper { book, plans: HashMap::new(), words: HashMap::new() }
+        Shaper { book, plans: HashMap::new(), words: Vec::new(), buffer: None }
     }
 
     pub fn book(&self) -> &'b FontBook<'a> {
@@ -155,7 +157,7 @@ impl<'b, 'a> Shaper<'b, 'a> {
 
     pub fn shape(&mut self, para: &Para) -> Shaped {
         let text: &str = &para.text;
-        let bidi = text.chars().any(strong_rtl).then(|| ParagraphBidiInfo::new(text, None));
+        let bidi = (!text.is_ascii() && text.chars().any(strong_rtl)).then(|| ParagraphBidiInfo::new(text, None));
         let levels = bidi.as_ref().map(|b| b.levels.as_slice());
         let rtl = bidi.as_ref().is_some_and(|b| b.paragraph_level.is_rtl());
 
@@ -167,21 +169,22 @@ impl<'b, 'a> Shaper<'b, 'a> {
             runs.push(Run { range, glyphs: first..glyphs.len(), face, style, level });
         }
 
-        let mut at = vec![0.0f32; text.len() + 1];
+        // Accumulate per-byte cluster advances into `cum[start + 1]`, then prefix-sum in place.
+        let mut cum = vec![0.0f32; text.len() + 1];
         let mut cluster_start = vec![false; text.len() + 1];
         for run in &runs {
             for g in &glyphs[run.glyphs.clone()] {
-                at[g.start] += g.advance * run.style.size;
+                if g.start < text.len() {
+                    cum[g.start + 1] += g.advance * run.style.size;
+                }
                 cluster_start[g.start] = true;
             }
         }
         cluster_start[text.len()] = true;
-        let mut cum = Vec::with_capacity(text.len() + 1);
-        let mut sum = 0.0;
-        cum.push(0.0);
-        for a in &at[..text.len()] {
-            sum += a;
-            cum.push(sum);
+        let mut sum = 0.0f32;
+        for c in &mut cum[1..] {
+            sum += *c;
+            *c = sum;
         }
         Shaped { text: Rc::from(text), glyphs, runs, cum, cluster_start, rtl }
     }
@@ -237,13 +240,17 @@ impl<'b, 'a> Shaper<'b, 'a> {
         }
         // Left-to-right text is shaped word by word (and space by space), each distinct word
         // once per face: a long transcript repeats most of its words.
+        let face_idx = usize::from(face_id.0);
+        if self.words.len() <= face_idx {
+            self.words.resize_with(face_idx + 1, HashMap::new);
+        }
         for (offset, segment) in segments(run) {
-            let cached = self.words.get(&face_id).and_then(|words| words.get(segment)).cloned();
+            let cached = self.words[face_idx].get(segment).cloned();
             let raw = match cached {
                 Some(raw) => raw,
                 None => {
                     let raw: Rc<[RawGlyph]> = self.shape_text(face_id, segment, false).into();
-                    self.words.entry(face_id).or_default().insert(segment.to_owned(), raw.clone());
+                    self.words[face_idx].insert(segment.to_owned(), raw.clone());
                     raw
                 }
             };
@@ -254,7 +261,7 @@ impl<'b, 'a> Shaper<'b, 'a> {
     /// Shapes `text` with one face; clusters are byte offsets into `text`.
     fn shape_text(&mut self, face_id: FaceId, text: &str, rtl: bool) -> Vec<RawGlyph> {
         let face = self.book.face(face_id);
-        let mut buffer = UnicodeBuffer::new();
+        let mut buffer = self.buffer.take().unwrap_or_default();
         for (i, c) in text.char_indices() {
             buffer.add(if c == LINE_SEPARATOR { ' ' } else { c }, i as u32);
         }
@@ -264,28 +271,53 @@ impl<'b, 'a> Shaper<'b, 'a> {
         let plan = self.plans.entry(key).or_insert_with(|| ShapePlan::new(&face.shaper, key.1, Some(key.2), None, &[]));
         let output = rustybuzz::shape_with_plan(&face.shaper, plan, buffer);
 
-        // A cluster ends where the next larger cluster starts.
-        let mut starts: Vec<u32> = output.glyph_infos().iter().map(|i| i.cluster).collect();
-        starts.sort_unstable();
-        starts.dedup();
+        let infos = output.glyph_infos();
+        let positions = output.glyph_positions();
         let len = text.len() as u32;
-        let end_of = |start: u32| match starts.binary_search(&start) {
-            Ok(i) => starts.get(i + 1).copied().unwrap_or(len),
-            Err(_) => len,
+        let non_decreasing = infos.windows(2).all(|w| w[0].cluster <= w[1].cluster);
+        let raw = if non_decreasing {
+            // Fast path (virtually all LTR words): clusters are monotonic so we find each
+            // cluster's end in O(n) with zero auxiliary allocations.
+            let mut out = Vec::with_capacity(infos.len());
+            let mut i = 0;
+            while i < infos.len() {
+                let start = infos[i].cluster;
+                let mut j = i + 1;
+                while j < infos.len() && infos[j].cluster == start {
+                    j += 1;
+                }
+                let end = infos.get(j).map_or(len, |next| next.cluster);
+                for k in i..j {
+                    let pos = positions[k];
+                    out.push(RawGlyph { id: infos[k].glyph_id, start, end, advance: pos.x_advance, x_offset: pos.x_offset, y_offset: pos.y_offset });
+                }
+                i = j;
+            }
+            out
+        } else {
+            // General path (RTL or reordered clusters): sort distinct cluster starts once.
+            let mut starts: Vec<u32> = infos.iter().map(|i| i.cluster).collect();
+            starts.sort_unstable();
+            starts.dedup();
+            let end_of = |start: u32| match starts.binary_search(&start) {
+                Ok(i) => starts.get(i + 1).copied().unwrap_or(len),
+                Err(_) => len,
+            };
+            infos
+                .iter()
+                .zip(positions)
+                .map(|(info, pos)| RawGlyph {
+                    id: info.glyph_id,
+                    start: info.cluster,
+                    end: end_of(info.cluster),
+                    advance: pos.x_advance,
+                    x_offset: pos.x_offset,
+                    y_offset: pos.y_offset,
+                })
+                .collect()
         };
-        output
-            .glyph_infos()
-            .iter()
-            .zip(output.glyph_positions())
-            .map(|(info, pos)| RawGlyph {
-                id: info.glyph_id,
-                start: info.cluster,
-                end: end_of(info.cluster),
-                advance: pos.x_advance,
-                x_offset: pos.x_offset,
-                y_offset: pos.y_offset,
-            })
-            .collect()
+        self.buffer = Some(output.clear());
+        raw
     }
 }
 
