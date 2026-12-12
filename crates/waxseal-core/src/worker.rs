@@ -85,17 +85,24 @@ impl Worker {
         std::thread::Builder::new()
             .name("waxseal-worker-out".into())
             .spawn(move || {
-                for line in BufReader::new(stdout).lines() {
-                    let Ok(line) = line else { break };
-                    if let Some(reply) = ipc::parse_reply(&line)
-                        && tx.send(reply).is_err()
-                    {
-                        break;
+                let mut reader = BufReader::new(stdout);
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    match reader.read_line(&mut line) {
+                        Ok(0) | Err(_) => break,
+                        Ok(_) => {
+                            if let Some(reply) = ipc::parse_reply(&line)
+                                && tx.send(reply).is_err()
+                            {
+                                break;
+                            }
+                        }
                     }
                 }
             })
             .map_err(|e| WorkerError::Spawn("reader".into(), e.to_string()))?;
-        let stderr = Arc::new(Mutex::new(VecDeque::new()));
+        let stderr = Arc::new(Mutex::new(VecDeque::with_capacity(12)));
         let sink = stderr.clone();
         std::thread::Builder::new()
             .name("waxseal-worker-err".into())
@@ -123,14 +130,17 @@ impl Worker {
             Ok(Reply::Ready { model, backend, n_ctx, load_secs }) => ReadyInfo { model, backend, n_ctx, load_secs },
             Ok(Reply::Error { message, .. }) => {
                 let _ = child.kill();
+                let _ = child.wait();
                 return Err(WorkerError::Engine(message));
             }
             Ok(other) => {
                 let _ = child.kill();
+                let _ = child.wait();
                 return Err(WorkerError::Engine(format!("unexpected first message {other:?}")));
             }
             Err(RecvTimeoutError::Timeout) => {
                 let _ = child.kill();
+                let _ = child.wait();
                 return Err(WorkerError::Timeout);
             }
             Err(RecvTimeoutError::Disconnected) => {
@@ -157,11 +167,13 @@ impl Worker {
             if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
                 // The only way to stop llama.cpp mid-generation is to stop the process.
                 let _ = self.child.kill();
+                let _ = self.child.wait();
                 return Err(WorkerError::Cancelled);
             }
             let left = deadline.saturating_duration_since(std::time::Instant::now());
             if left.is_zero() {
                 let _ = self.child.kill();
+                let _ = self.child.wait();
                 return Err(WorkerError::Timeout);
             }
             match self.replies.recv_timeout(left.min(Duration::from_millis(200))) {
@@ -225,6 +237,7 @@ impl Worker {
             std::thread::sleep(Duration::from_millis(50));
         }
         let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 

@@ -167,7 +167,8 @@ pub struct TemplateEditor {
     pub audience: TextEdit,
     pub description: TextEdit,
     pub style: TextEdit,
-    pub sections: Vec<(TextEdit, TextEdit)>,
+    /// `(section_id, title, instruction)` so reordering or removing sections preserves IDs.
+    pub sections: Vec<(String, TextEdit, TextEdit)>,
     pub dirty: bool,
 }
 
@@ -179,7 +180,7 @@ impl TemplateEditor {
             audience: TextEdit::new(&t.audience),
             description: TextEdit::new(&t.description),
             style: TextEdit::new(&t.style),
-            sections: t.sections.iter().map(|s| (TextEdit::new(&s.title), TextEdit::new(&s.instruction))).collect(),
+            sections: t.sections.iter().map(|s| (s.id.clone(), TextEdit::new(&s.title), TextEdit::new(&s.instruction))).collect(),
             dirty: false,
         }
     }
@@ -194,10 +195,9 @@ impl TemplateEditor {
         t.sections = self
             .sections
             .iter()
-            .zip(self.template.sections.iter().map(|s| s.id.clone()).chain(std::iter::repeat(String::new())))
-            .filter(|((title, _), _)| !title.text.trim().is_empty())
-            .map(|((title, instr), id)| waxseal_core::model::TemplateSection {
-                id,
+            .filter(|(_, title, _)| !title.text.trim().is_empty())
+            .map(|(id, title, instr)| waxseal_core::model::TemplateSection {
+                id: id.clone(),
                 title: title.text.trim().to_owned(),
                 instruction: instr.text.trim().to_owned(),
             })
@@ -302,6 +302,7 @@ pub enum Event {
     },
     SystemAudioTest(Result<f32, String>),
     MicPermission(bool),
+    Devices(Vec<String>),
     LibraryStats {
         bytes: u64,
     },
@@ -369,9 +370,15 @@ impl App {
         waxseal_core::templates::all(&self.library.templates)
     }
 
+    /// Borrows the template with `id` (user override first, then cached built-ins), avoiding
+    /// cloning all templates on every UI frame.
+    pub fn template_ref(&self, id: &str) -> &Template {
+        let builtins = waxseal_core::templates::builtins();
+        waxseal_core::templates::find(&self.library.templates, builtins, id).unwrap_or(&builtins[0])
+    }
+
     pub fn template(&self, id: &str) -> Template {
-        let all = self.templates();
-        all.iter().find(|t| t.id == id).or_else(|| all.first()).cloned().expect("built-in templates")
+        self.template_ref(id).clone()
     }
 
     pub fn meeting(&self, id: &str) -> Option<&Meeting> {
@@ -404,14 +411,14 @@ impl App {
 
     /// Saves a meeting in the background and re-indexes it for search.
     pub fn persist(&mut self, id: &str) {
-        let Some(m) = self.meeting(id).cloned() else {
+        let Some(m) = self.meeting(id) else {
             return;
         };
         if let Ok(mut idx) = self.index.write() {
-            idx.upsert(&m);
+            idx.upsert(m);
         }
         if let Some(b) = &self.backend {
-            b.save_meeting(m);
+            b.save_meeting(m.clone());
         }
     }
 
@@ -429,5 +436,22 @@ impl App {
 
     pub fn apply(&mut self, ev: Event, tx: &mut Tx) {
         crate::actions::apply(self, ev, tx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn template_editor_preserves_section_ids_when_reordered_or_removed() {
+        let base = waxseal_core::templates::builtins().iter().find(|t| t.id == "soap").unwrap();
+        let mut ed = TemplateEditor::new(base);
+        // Move "objective" above "subjective" and remove "assessment".
+        ed.sections.swap(0, 1);
+        ed.sections.remove(2);
+        let built = ed.build();
+        let ids: Vec<&str> = built.sections.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["objective", "subjective", "plan"]);
     }
 }

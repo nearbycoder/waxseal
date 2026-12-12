@@ -73,7 +73,7 @@ fn hash_file(path: &Path, hasher: &mut Sha256, cancel: &AtomicBool) -> Result<u6
 pub fn verify_file(path: &Path, sha256: &str, cancel: &AtomicBool) -> Result<bool, DownloadError> {
     let mut hasher = Sha256::new();
     hash_file(path, &mut hasher, cancel)?;
-    Ok(hex::encode(hasher.finalize()) == sha256)
+    Ok(hex::encode(hasher.finalize()).eq_ignore_ascii_case(sha256))
 }
 
 /// Downloads `spec` into `dir`, reporting `(downloaded, total)` as it goes. Returns the final
@@ -99,7 +99,11 @@ pub fn download_from(
     }
     let partial = dir.join(format!("{file}.partial"));
     let mut hasher = Sha256::new();
-    let mut have = if partial.exists() { hash_file(&partial, &mut hasher, cancel)? } else { 0 };
+    let mut have = match hash_file(&partial, &mut hasher, cancel) {
+        Ok(n) => n,
+        Err(DownloadError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(e) => return Err(e),
+    };
     if have > expected {
         fs::remove_file(&partial)?;
         hasher = Sha256::new();
@@ -114,7 +118,17 @@ pub fn download_from(
         let resp = req.call().map_err(|e| DownloadError::Network(e.to_string()))?;
         let status = resp.status().as_u16();
         let mut out = match status {
-            206 if have > 0 => OpenOptions::new().append(true).open(&partial)?,
+            206 if have > 0 => {
+                // Verify the server honoured the exact starting offset before appending.
+                if let Some(cr) = resp.headers().get("content-range").and_then(|v| v.to_str().ok()) {
+                    let want = format!("bytes {have}-");
+                    if !cr.trim().starts_with(&want) {
+                        let _ = fs::remove_file(&partial);
+                        return Err(DownloadError::Network(format!("unexpected Content-Range: {cr}")));
+                    }
+                }
+                OpenOptions::new().append(true).open(&partial)?
+            }
             200 => {
                 // The server ignored the range: start over.
                 hasher = Sha256::new();
@@ -159,7 +173,7 @@ pub fn download_from(
     if have != expected {
         return Err(DownloadError::Network(format!("connection closed after {have} of {expected} bytes")));
     }
-    if hex::encode(hasher.finalize()) != sha256 {
+    if !hex::encode(hasher.finalize()).eq_ignore_ascii_case(sha256) {
         fs::remove_file(&partial)?;
         return Err(DownloadError::Checksum);
     }

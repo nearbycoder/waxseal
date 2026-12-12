@@ -9,16 +9,19 @@
 
   // Theme ------------------------------------------------------------------
   const themeButton = document.querySelector('.theme-toggle');
+  const darkSources = [...document.querySelectorAll('source[data-dark-source]')];
+  const themeMetas = [...document.querySelectorAll('meta[name="theme-color"]')];
   function syncTheme() {
     const dark = isDark();
     if (themeButton) themeButton.setAttribute('aria-pressed', String(dark));
     // Theme-specific screenshots: follow an explicit choice over the system setting.
-    for (const source of document.querySelectorAll('source[data-dark-source]')) {
-      const media = d.dataset.theme ? (dark ? 'all' : 'not all') : '(prefers-color-scheme: dark)';
+    const media = d.dataset.theme ? (dark ? 'all' : 'not all') : '(prefers-color-scheme: dark)';
+    for (const source of darkSources) {
       if (source.media !== media) source.media = media;
     }
     if (d.dataset.theme) {
-      for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.content = dark ? '#14110E' : '#F6F1E7';
+      const color = dark ? '#14110E' : '#F6F1E7';
+      for (const meta of themeMetas) meta.content = color;
     }
     document.dispatchEvent(new CustomEvent('waxseal:theme', { detail: { dark } }));
   }
@@ -43,22 +46,25 @@
   const nav = document.querySelector('.site-nav');
   const navToggle = nav && nav.querySelector('.nav-toggle');
   if (nav && navToggle) {
+    let menuOpen = false;
     const setOpen = (open) => {
+      if (open === menuOpen) return;
+      menuOpen = open;
       navToggle.setAttribute('aria-expanded', String(open));
       nav.toggleAttribute('data-open', open);
     };
-    navToggle.addEventListener('click', () => setOpen(navToggle.getAttribute('aria-expanded') !== 'true'));
+    navToggle.addEventListener('click', () => setOpen(!menuOpen));
     nav.addEventListener('click', (e) => {
-      if (e.target.closest('a')) setOpen(false);
+      if (menuOpen && e.target.closest('a')) setOpen(false);
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && navToggle.getAttribute('aria-expanded') === 'true') {
+      if (menuOpen && e.key === 'Escape') {
         setOpen(false);
         navToggle.focus();
       }
     });
     document.addEventListener('click', (e) => {
-      if (!nav.contains(e.target)) setOpen(false);
+      if (menuOpen && !nav.contains(e.target)) setOpen(false);
     });
   }
 
@@ -97,27 +103,38 @@
   const progress = document.querySelector('.read-progress');
   if (progress && !reduceMotion.matches) {
     let raf = 0;
+    let maxScroll = Math.max(0, d.scrollHeight - innerHeight);
     const syncProgress = () => {
       raf = 0;
-      const max = d.scrollHeight - innerHeight;
-      const pct = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
+      const pct = maxScroll > 0 ? Math.min(1, Math.max(0, scrollY / maxScroll)) : 0;
       progress.style.transform = `scaleX(${pct.toFixed(4)})`;
     };
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(syncProgress);
     };
+    const onMeasure = () => {
+      maxScroll = Math.max(0, d.scrollHeight - innerHeight);
+      onScroll();
+    };
     addEventListener('scroll', onScroll, { passive: true });
-    addEventListener('resize', onScroll, { passive: true });
+    addEventListener('resize', onMeasure, { passive: true });
+    if ('ResizeObserver' in window && document.body) {
+      new ResizeObserver(onMeasure).observe(document.body);
+    }
     syncProgress();
   }
 
   // Reveal on scroll (opacity and gentle rise; skipped for reduced motion) ---
-  const reveal = document.querySelectorAll('.reveal');
+  const reveal = [...document.querySelectorAll('.reveal')];
   if (reveal.length && !reduceMotion.matches && 'IntersectionObserver' in window) {
     const vh = innerHeight;
-    for (const el of reveal) {
+    // Batch all layout reads before mutating classList to avoid forced reflows.
+    const visible = reveal.map((el) => {
       const r = el.getBoundingClientRect();
-      if (r.top < vh && r.bottom > 0) el.classList.add('is-in');
+      return r.top < vh && r.bottom > 0;
+    });
+    for (let i = 0; i < reveal.length; i++) {
+      if (visible[i]) reveal[i].classList.add('is-in');
     }
     d.classList.add('reveal-ready');
     const io = new IntersectionObserver(
@@ -131,6 +148,6 @@
       },
       { rootMargin: '0px 0px -6% 0px' },
     );
-    for (const el of reveal) if (!el.classList.contains('is-in')) io.observe(el);
+    for (let i = 0; i < reveal.length; i++) if (!visible[i]) io.observe(reveal[i]);
   }
 })();

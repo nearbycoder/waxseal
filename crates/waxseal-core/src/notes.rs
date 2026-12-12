@@ -1,9 +1,11 @@
 //! Rendering a meeting as Markdown — the canonical form for display, editing, the clipboard and
 //! every export format.
 
+use std::fmt::Write as _;
+
 use crate::export::DocMeta;
 use crate::model::{Meeting, Notes};
-use crate::transcript::{self, fmt_duration, fmt_ts};
+use crate::transcript::{self, fmt_duration, write_ts};
 
 /// What to include in an export or copy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,27 +22,30 @@ impl Default for Include {
 
 /// The notes alone (no title), as Markdown: summary, template sections, then the lists.
 pub fn notes_markdown(notes: &Notes) -> String {
-    let (head, tail) = notes_markdown_split(notes);
-    let out = format!("{head}{}{tail}", action_items_markdown(notes));
-    out.trim_end().to_owned() + "\n"
+    let (mut out, tail) = notes_markdown_split(notes);
+    write_action_items_markdown(&mut out, notes);
+    out.push_str(&tail);
+    out.truncate(out.trim_end().len());
+    out.push('\n');
+    out
 }
 
 /// The notes split around the action items, for a view that shows those as a checklist: the
 /// summary, sections and decisions before them, and the follow-ups after.
 pub fn notes_markdown_split(notes: &Notes) -> (String, String) {
-    let mut out = String::new();
+    let mut out = String::with_capacity(256 + notes.summary.len());
     if !notes.summary.trim().is_empty() {
         out.push_str("## Summary\n\n");
         out.push_str(notes.summary.trim());
         out.push_str("\n\n");
     }
     for s in &notes.sections {
-        out.push_str(&format!("## {}\n\n{}\n\n", s.title, s.body.trim()));
+        let _ = write!(out, "## {}\n\n{}\n\n", s.title, s.body.trim());
     }
     if !notes.decisions.is_empty() {
         out.push_str("## Decisions\n\n");
         for d in &notes.decisions {
-            out.push_str(&format!("- {}\n", d.trim()));
+            let _ = writeln!(out, "- {}", d.trim());
         }
         out.push('\n');
     }
@@ -48,35 +53,47 @@ pub fn notes_markdown_split(notes: &Notes) -> (String, String) {
     if !notes.follow_ups.is_empty() {
         tail.push_str("## Follow-ups\n\n");
         for f in &notes.follow_ups {
-            tail.push_str(&format!("- {}\n", f.trim()));
+            let _ = writeln!(tail, "- {}", f.trim());
         }
         tail.push('\n');
     }
     (out, tail)
 }
 
-/// One action item as a line of text: the task, then its owner and due date.
-pub fn action_item_line(a: &crate::model::ActionItem) -> String {
-    let mut line = a.task.trim().to_owned();
+fn write_action_item_line(out: &mut String, a: &crate::model::ActionItem) {
+    out.push_str(a.task.trim());
     match (&a.owner, &a.due) {
-        (Some(o), Some(d)) => line.push_str(&format!(" — {o} ({d})")),
-        (Some(o), None) => line.push_str(&format!(" — {o}")),
-        (None, Some(d)) => line.push_str(&format!(" ({d})")),
+        (Some(o), Some(d)) => {
+            let _ = write!(out, " — {o} ({d})");
+        }
+        (Some(o), None) => {
+            let _ = write!(out, " — {o}");
+        }
+        (None, Some(d)) => {
+            let _ = write!(out, " ({d})");
+        }
         (None, None) => {}
     }
+}
+
+/// One action item as a line of text: the task, then its owner and due date.
+pub fn action_item_line(a: &crate::model::ActionItem) -> String {
+    let mut line = String::with_capacity(a.task.len() + 24);
+    write_action_item_line(&mut line, a);
     line
 }
 
-fn action_items_markdown(notes: &Notes) -> String {
+fn write_action_items_markdown(out: &mut String, notes: &Notes) {
     if notes.action_items.is_empty() {
-        return String::new();
+        return;
     }
-    let mut out = String::from("## Action items\n\n");
+    out.push_str("## Action items\n\n");
     for a in &notes.action_items {
-        out.push_str(&format!("- [{}] {}\n", if a.done { "x" } else { " " }, action_item_line(a)));
+        out.push_str(if a.done { "- [x] " } else { "- [ ] " });
+        write_action_item_line(out, a);
+        out.push('\n');
     }
     out.push('\n');
-    out
 }
 
 /// The notes the user sees: their edited Markdown if they edited, else the generated notes.
@@ -85,30 +102,57 @@ pub fn current_notes_markdown(m: &Meeting) -> Option<String> {
 }
 
 pub fn transcript_markdown(m: &Meeting) -> String {
-    let mut out = String::from("## Transcript\n\n");
+    let mut out = String::with_capacity(64 + m.segments.len() * 48);
+    out.push_str("## Transcript\n\n");
     for b in transcript::blocks(m) {
-        let text = b.segments.iter().map(|&i| m.segments[i].text.trim()).collect::<Vec<_>>().join(" ");
-        out.push_str(&format!("**[{}] {}:** {}\n\n", fmt_ts(b.start_ms), m.speaker_label(&b.speaker), escape_inline(&text)));
+        out.push_str("**[");
+        write_ts(&mut out, b.start_ms);
+        let _ = write!(out, "] {}:** ", m.speaker_label(&b.speaker));
+        let mut first_char = true;
+        for (k, &i) in b.segments.iter().enumerate() {
+            let part = m.segments[i].text.trim();
+            if part.is_empty() {
+                continue;
+            }
+            if k > 0 && !first_char {
+                out.push(' ');
+            }
+            write_escaped_inline(&mut out, part, first_char);
+            first_char = false;
+        }
+        out.push_str("\n\n");
     }
     out
 }
 
-/// Keeps transcript text from turning into Markdown structure.
-fn escape_inline(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for (i, c) in text.chars().enumerate() {
-        if matches!(c, '*' | '_' | '`' | '[' | ']' | '<' | '>' | '#' | '|') || (i == 0 && matches!(c, '-' | '+')) {
+/// Keeps transcript text from turning into Markdown structure, writing directly into `out`.
+fn write_escaped_inline(out: &mut String, text: &str, at_start: bool) {
+    let bytes = text.as_bytes();
+    let needs_escape =
+        |idx: usize, b: u8| matches!(b, b'*' | b'_' | b'`' | b'[' | b']' | b'<' | b'>' | b'#' | b'|') || (at_start && idx == 0 && matches!(b, b'-' | b'+'));
+    let mut last = 0usize;
+    for (i, &b) in bytes.iter().enumerate() {
+        if needs_escape(i, b) {
+            out.push_str(&text[last..i]);
             out.push('\\');
+            out.push(b as char);
+            last = i + 1;
         }
-        out.push(c);
     }
-    out
+    out.push_str(&text[last..]);
 }
 
 pub fn subtitle(m: &Meeting) -> String {
     let local = m.created_at.with_timezone(&chrono::Local);
-    let who = m.speakers.iter().map(|s| s.label.as_str()).collect::<Vec<_>>().join(", ");
-    format!("{} · {} · {}", local.format("%a %-d %b %Y, %H:%M"), fmt_duration(m.duration_ms), who)
+    let mut out = String::with_capacity(64);
+    let _ = write!(out, "{} · {} · ", local.format("%a %-d %b %Y, %H:%M"), fmt_duration(m.duration_ms));
+    for (i, s) in m.speakers.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        out.push_str(&s.label);
+    }
+    out
 }
 
 pub fn doc_meta(m: &Meeting, header_note: &str) -> DocMeta {
@@ -135,9 +179,10 @@ pub fn document_markdown(m: &Meeting, include: Include) -> String {
 
 /// A Markdown file that stands alone: title, details line, then the document.
 pub fn standalone_markdown(m: &Meeting, include: Include, header_note: &str) -> String {
-    let mut out = format!("# {}\n\n_{}_\n\n", m.title.trim(), subtitle(m));
+    let mut out = String::with_capacity(256);
+    let _ = write!(out, "# {}\n\n_{}_\n\n", m.title.trim(), subtitle(m));
     if !header_note.is_empty() {
-        out.push_str(&format!("> {header_note}\n\n"));
+        let _ = write!(out, "> {header_note}\n\n");
     }
     out.push_str(&document_markdown(m, include));
     out
@@ -145,10 +190,34 @@ pub fn standalone_markdown(m: &Meeting, include: Include, header_note: &str) -> 
 
 /// A file name for exports: the title with unsafe characters removed, plus the date.
 pub fn file_stem(m: &Meeting) -> String {
-    let title: String = m.title.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { ' ' }).collect();
-    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
-    let title = if title.is_empty() { "Meeting".to_owned() } else { title.chars().take(60).collect() };
-    format!("{} {}", m.created_at.with_timezone(&chrono::Local).format("%Y-%m-%d"), title)
+    let mut out = String::with_capacity(72);
+    let _ = write!(out, "{} ", m.created_at.with_timezone(&chrono::Local).format("%Y-%m-%d"));
+    let prefix_len = out.len();
+    let mut chars_written = 0usize;
+    let mut pending_space = false;
+    for c in m.title.chars() {
+        if c.is_alphanumeric() || c == '-' {
+            if pending_space && chars_written > 0 {
+                if chars_written + 1 >= 60 {
+                    break;
+                }
+                out.push(' ');
+                chars_written += 1;
+            }
+            if chars_written >= 60 {
+                break;
+            }
+            out.push(c);
+            chars_written += 1;
+            pending_space = false;
+        } else {
+            pending_space = true;
+        }
+    }
+    if out.len() == prefix_len {
+        out.push_str("Meeting");
+    }
+    out
 }
 
 #[cfg(test)]

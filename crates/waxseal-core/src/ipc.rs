@@ -104,15 +104,17 @@ pub enum Reply {
 }
 
 pub fn write_request(w: &mut impl Write, req: &Request, pcm: Option<&[i16]>) -> io::Result<()> {
-    let line = serde_json::to_string(req).map_err(io::Error::other)?;
-    w.write_all(line.as_bytes())?;
+    serde_json::to_writer(&mut *w, req).map_err(io::Error::other)?;
     w.write_all(b"\n")?;
     if let Some(pcm) = pcm {
-        let mut bytes = Vec::with_capacity(pcm.len() * 2);
-        for s in pcm {
-            bytes.extend_from_slice(&s.to_le_bytes());
+        // Stream PCM bytes through a fixed stack buffer to avoid allocating a full byte copy.
+        let mut buf = [0u8; 16 * 1024];
+        for chunk in pcm.chunks(buf.len() / 2) {
+            for (dst, &sample) in buf.as_chunks_mut::<2>().0.iter_mut().zip(chunk) {
+                *dst = sample.to_le_bytes();
+            }
+            w.write_all(&buf[..chunk.len() * 2])?;
         }
-        w.write_all(&bytes)?;
     }
     w.flush()
 }
@@ -135,9 +137,19 @@ pub fn read_request(r: &mut impl BufRead) -> io::Result<Option<(Request, Vec<i16
             if *pcm_bytes > 64 * 1024 * 1024 || pcm_bytes % 2 != 0 {
                 return Err(io::Error::new(io::ErrorKind::InvalidData, "bad pcm length"));
             }
-            let mut bytes = vec![0u8; *pcm_bytes];
-            r.read_exact(&mut bytes)?;
-            bytes.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes([b[0], b[1]])).collect()
+            let total_samples = *pcm_bytes / 2;
+            let mut samples = Vec::with_capacity(total_samples);
+            let mut buf = [0u8; 16 * 1024];
+            let mut rem = *pcm_bytes;
+            while rem > 0 {
+                let take = rem.min(buf.len());
+                r.read_exact(&mut buf[..take])?;
+                for pair in buf[..take].as_chunks::<2>().0 {
+                    samples.push(i16::from_le_bytes(*pair));
+                }
+                rem -= take;
+            }
+            samples
         }
         _ => Vec::new(),
     };
@@ -145,8 +157,7 @@ pub fn read_request(r: &mut impl BufRead) -> io::Result<Option<(Request, Vec<i16
 }
 
 pub fn write_reply(w: &mut impl Write, reply: &Reply) -> io::Result<()> {
-    let line = serde_json::to_string(reply).map_err(io::Error::other)?;
-    w.write_all(line.as_bytes())?;
+    serde_json::to_writer(&mut *w, reply).map_err(io::Error::other)?;
     w.write_all(b"\n")?;
     w.flush()
 }

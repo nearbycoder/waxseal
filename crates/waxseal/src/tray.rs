@@ -1,6 +1,6 @@
 //! Menu-bar / system-tray presence, the app menu, and the "call detected" notification.
 
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use rune::{AppHandle, MenuItem, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx};
 
@@ -10,7 +10,7 @@ use crate::state::{App, Screen};
 static TRAY: Mutex<Option<Tray>> = Mutex::new(None);
 
 /// The tray glyph: a ring with five impressed bars (the seal), drawn at `size` px.
-fn glyph(size: u32, rgb: [u8; 3], recording: bool) -> Vec<u8> {
+fn glyph(size: u32, rgb: [u8; 3]) -> Vec<u8> {
     let c = (size as f32 - 1.0) / 2.0;
     let r_outer = size as f32 * 0.46;
     let stroke = size as f32 * 0.085;
@@ -31,8 +31,7 @@ fn glyph(size: u32, rgb: [u8; 3], recording: bool) -> Vec<u8> {
                 let inside_y = (half_h + 0.5 - (fy - c).abs()).clamp(0.0, 1.0);
                 bars = bars.max(inside_x * inside_y);
             }
-            let fill = if recording { (r_outer - stroke - d + 0.5).clamp(0.0, 1.0) * 0.0 } else { 0.0 };
-            let a = ring.max(bars).max(fill);
+            let a = ring.max(bars);
             let i = ((y * size + x) * 4) as usize;
             px[i..i + 4].copy_from_slice(&[rgb[0], rgb[1], rgb[2], (a * 255.0).round() as u8]);
         }
@@ -42,13 +41,18 @@ fn glyph(size: u32, rgb: [u8; 3], recording: bool) -> Vec<u8> {
 
 fn icon(recording: bool) -> TrayIcon {
     const SIZE: u32 = 44;
+    static IDLE_RGBA: OnceLock<Vec<u8>> = OnceLock::new();
+    static REC_RGBA: OnceLock<Vec<u8>> = OnceLock::new();
     if recording {
-        TrayIcon::rgba(SIZE, SIZE, glyph(SIZE, [0xC4, 0x3B, 0x30], true)).template(false)
+        let rgba = REC_RGBA.get_or_init(|| glyph(SIZE, [0xC4, 0x3B, 0x30]));
+        TrayIcon::rgba(SIZE, SIZE, rgba.clone()).template(false)
     } else if cfg!(target_os = "macos") {
-        TrayIcon::rgba(SIZE, SIZE, glyph(SIZE, [0, 0, 0], false)).template(true)
+        let rgba = IDLE_RGBA.get_or_init(|| glyph(SIZE, [0, 0, 0]));
+        TrayIcon::rgba(SIZE, SIZE, rgba.clone()).template(true)
     } else {
         // Windows and Linux trays don't tint: a mid-grey reads on light and dark panels.
-        TrayIcon::rgba(SIZE, SIZE, glyph(SIZE, [0x8A, 0x84, 0x7A], false)).template(false)
+        let rgba = IDLE_RGBA.get_or_init(|| glyph(SIZE, [0x8A, 0x84, 0x7A]));
+        TrayIcon::rgba(SIZE, SIZE, rgba.clone()).template(false)
     }
 }
 

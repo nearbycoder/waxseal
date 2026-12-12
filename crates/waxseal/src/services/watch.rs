@@ -23,6 +23,7 @@ pub fn start(handle: AppHandle<App>, watch: Watch, notify: fn(&str)) {
         .name("waxseal-detect".into())
         .spawn(move || {
             let mut detector = Detector::default();
+            let mut scanner = detect::ProcessScanner::new();
             let start = Instant::now();
             loop {
                 std::thread::sleep(Duration::from_secs(5));
@@ -31,7 +32,7 @@ pub fn start(handle: AppHandle<App>, watch: Watch, notify: fn(&str)) {
                     continue;
                 }
                 let recording = watch.recording.load(Ordering::Relaxed);
-                let signals = Signals { processes: detect::running_processes(), mic_in_use: if recording { Some(false) } else { mic_in_use() } };
+                let signals = Signals { processes: scanner.scan(), mic_in_use: if recording { Some(false) } else { mic_in_use() } };
                 let seen = detect::detect(&signals);
                 if let Some(app) = detector.step(seen, recording, start.elapsed().as_secs_f64(), 120.0) {
                     notify(app);

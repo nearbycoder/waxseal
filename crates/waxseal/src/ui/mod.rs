@@ -8,7 +8,7 @@ pub mod settings;
 pub mod templates;
 pub mod widgets;
 
-use rune::{Cx, El, ScrollSpec, col, text};
+use rune::{Cx, El, ScrollSpec, col};
 use rune_kit::shell::Page;
 use rune_kit::{Markdown, ScrollBar};
 
@@ -41,25 +41,20 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     let k = theme::kit(&ink);
     let mut layer = Vec::new();
     let body = if s.screen == Screen::ConsentGuide {
-        consent_guide(cx, &k, &ink, matches!(s.phase, Phase::Onboarding(_)))
+        consent_guide(cx, k, &ink, matches!(s.phase, Phase::Onboarding(_)))
     } else {
         match &s.phase {
             Phase::Loading => onboarding::loading(&ink),
-            Phase::Onboarding(step) => onboarding::view(s, *step, &k, &ink),
-            Phase::Locked => onboarding::unlock(s, &k, &ink),
+            Phase::Onboarding(step) => onboarding::view(s, *step, k, &ink),
+            Phase::Locked => onboarding::unlock(s, k, &ink),
             Phase::Failed(e) => onboarding::failed(e, &ink),
             Phase::Ready => match s.screen {
-                Screen::Library | Screen::ConsentGuide => library::view(s, cx, &k, &ink, &mut layer),
-                Screen::Templates => templates::view(s, cx, &k, &ink),
-                Screen::Settings => settings::view(s, cx, &k, &ink),
+                Screen::Library | Screen::ConsentGuide => library::view(s, cx, k, &ink, &mut layer),
+                Screen::Templates => templates::view(s, cx, k, &ink),
+                Screen::Settings => settings::view(s, cx, k, &ink),
             },
         }
     };
-    dialogs::all(s, &k, &ink, &mut layer);
+    dialogs::all(s, k, &ink, &mut layer);
     rune_kit::root(col().key("root").w_full().h_full().fill(ink.paper).child(body), layer)
-}
-
-#[allow(dead_code)]
-fn _unused() -> El {
-    text("")
 }

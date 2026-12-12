@@ -780,6 +780,8 @@ figcaption {
   padding-block: clamp(4.25rem, 9.5vw, 8.5rem);
   border-top: 1px solid var(--rule);
   scroll-margin-top: var(--header-h);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 600px;
 }
 .section-head { margin-bottom: clamp(2.5rem, 5vw, 4.25rem); }
 .section-head h2 {

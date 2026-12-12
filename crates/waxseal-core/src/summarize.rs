@@ -9,6 +9,7 @@
 //! Every model call is constrained by a JSON grammar (`gbnf`), and the engine is behind the
 //! [`Llm`] trait so all of this is tested with a scripted fake.
 
+use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::Utc;
@@ -59,15 +60,51 @@ const FINAL_MAX_TOKENS: u32 = 2048;
 const MAP_MAX_TOKENS: u32 = 1024;
 const SAFETY_TOKENS: u32 = 384;
 
+#[inline]
+fn is_cjk(c: char) -> bool {
+    matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF)
+}
+
 /// A conservative token estimate: CJK characters count one each, everything else ~3.2 chars.
 pub fn estimate_tokens(text: &str) -> u32 {
     let mut cjk = 0u32;
     let mut other = 0u32;
     for c in text.chars() {
-        if matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF) {
+        if is_cjk(c) {
             cjk += 1;
         } else {
             other += 1;
+        }
+    }
+    cjk + other.div_ceil(3) + 1
+}
+
+/// Truncates `text` in a single pass to fit within `max_tokens` estimated tokens on a UTF-8 boundary.
+fn truncate_to_tokens(text: &mut String, max_tokens: u32) {
+    let mut cjk = 0u32;
+    let mut other = 0u32;
+    for (idx, c) in text.char_indices() {
+        let (nc, no) = if is_cjk(c) { (cjk + 1, other) } else { (cjk, other + 1) };
+        if nc + no.div_ceil(3) + 1 > max_tokens {
+            text.truncate(idx);
+            return;
+        }
+        cjk = nc;
+        other = no;
+    }
+}
+
+/// Estimated tokens for `parts.join("\n")` without allocating the joined string.
+fn joined_tokens(parts: &[String]) -> u32 {
+    let mut cjk = 0u32;
+    let mut other = parts.len().saturating_sub(1) as u32;
+    for p in parts {
+        for c in p.chars() {
+            if is_cjk(c) {
+                cjk += 1;
+            } else {
+                other += 1;
+            }
         }
     }
     cjk + other.div_ceil(3) + 1
@@ -169,15 +206,22 @@ fn lists_rule(t: &Template) -> String {
     if parts.is_empty() { String::new() } else { format!("Also fill {}. Use an empty list when there are none.", parts.join("; ")) }
 }
 
-fn header(meeting: &Meeting) -> String {
-    let who = meeting.speakers.iter().map(|s| s.label.as_str()).collect::<Vec<_>>().join(", ");
-    format!(
-        "Meeting: {}\nDate: {}\nLength: {}\nSpeakers: {}",
+fn header(meeting: &Meeting, speakers: &PromptSpeakers) -> String {
+    let mut out = String::with_capacity(96 + meeting.title.len());
+    let _ = write!(
+        out,
+        "Meeting: {}\nDate: {}\nLength: {}\nSpeakers: ",
         meeting.title,
         meeting.created_at.format("%Y-%m-%d"),
         transcript::fmt_duration(meeting.duration_ms),
-        who
-    )
+    );
+    for (i, s) in speakers.0.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        out.push_str(&s.label);
+    }
+    out
 }
 
 const GROUND_RULES: &str = "Use only what is in the source text. Never invent names, numbers, dates or facts. Refer to people by the names they use or by their speaker labels; \"Note-taker\" is the person taking these notes, \"Other party\" is whoever is on the other end of the call, and \"Participants\" is everyone heard through one room microphone. If something is unclear or inaudible, say so rather than guessing.";
@@ -202,21 +246,32 @@ fn channel_of_id(id: &str) -> Option<Channel> {
     }
 }
 
-/// The meeting as the model sees it: default speaker labels replaced by role names.
-fn prompt_view(meeting: &Meeting) -> Meeting {
-    let mut m = meeting.clone();
-    for s in &mut m.speakers {
-        if s.label.eq_ignore_ascii_case(s.channel.default_label()) {
-            s.label = role_name(s.channel).into();
+/// Speaker labels as the model sees them (default labels replaced by role names) without
+/// cloning the meeting's segments or notes.
+struct PromptSpeakers(Vec<Speaker>);
+
+impl PromptSpeakers {
+    fn from_meeting(meeting: &Meeting) -> Self {
+        let mut speakers: Vec<Speaker> = meeting
+            .speakers
+            .iter()
+            .map(|s| {
+                let label = if s.label.eq_ignore_ascii_case(s.channel.default_label()) { role_name(s.channel).into() } else { s.label.clone() };
+                Speaker { id: s.id.clone(), label, channel: s.channel }
+            })
+            .collect();
+        for id in ["me", "them", "room"] {
+            if !speakers.iter().any(|s| s.id == id) && meeting.segments.iter().any(|x| x.speaker == id) {
+                let channel = channel_of_id(id).expect("known id");
+                speakers.push(Speaker { id: id.into(), label: role_name(channel).into(), channel });
+            }
         }
+        Self(speakers)
     }
-    for id in ["me", "them", "room"] {
-        if m.segments.iter().any(|x| x.speaker == id) && !m.speakers.iter().any(|s| s.id == id) {
-            let channel = channel_of_id(id).expect("known id");
-            m.speakers.push(Speaker { id: id.into(), label: role_name(channel).into(), channel });
-        }
+
+    fn label<'a>(&'a self, id: &'a str) -> &'a str {
+        self.0.iter().find(|s| s.id == id).map(|s| s.label.as_str()).unwrap_or(id)
     }
-    m
 }
 
 /// An owner the model gave by role name, as the meeting labels that speaker.
@@ -230,21 +285,29 @@ fn restore_owner(owner: String, meeting: &Meeting) -> String {
     owner
 }
 
-fn map_messages(meeting: &Meeting, t: &Template, part: usize, parts: usize, lines: &str) -> Vec<ChatMessage> {
+/// Precomputed prompt fragments invariant across all map/reduce/final calls for a meeting.
+struct PromptCtx {
+    head: String,
+    lang: String,
+    sections: String,
+    lists: String,
+}
+
+fn map_messages(ctx: &PromptCtx, t: &Template, part: usize, parts: usize, lines: &str) -> Vec<ChatMessage> {
     let system = format!(
         "You are a meticulous note-taker preparing {name} notes. Read part {p} of {n} of a meeting transcript and extract notes from this part only.\n{rules}\n{lang}\nReturn JSON. \"summary\": two or three sentences on what this part covered. \"points\": for each section key below, short factual bullet points (under 30 words each) from this part that belong in that section; an empty list if none.\n{sections}\n{lists}",
         name = t.name,
         p = part + 1,
         n = parts,
         rules = GROUND_RULES,
-        lang = language_rule(meeting),
-        sections = section_list(t),
-        lists = lists_rule(t),
+        lang = ctx.lang,
+        sections = ctx.sections,
+        lists = ctx.lists,
     );
-    vec![ChatMessage::system(system), ChatMessage::user(format!("{}\n\nTranscript, part {} of {}:\n{}", header(meeting), part + 1, parts, lines))]
+    vec![ChatMessage::system(system), ChatMessage::user(format!("{}\n\nTranscript, part {} of {}:\n{}", ctx.head, part + 1, parts, lines))]
 }
 
-fn final_system(meeting: &Meeting, t: &Template, from_parts: bool) -> String {
+fn final_system(ctx: &PromptCtx, t: &Template, from_parts: bool) -> String {
     format!(
         "You are a meticulous note-taker writing {name} notes{for_whom}. {source}\nStyle: {style}\n{rules}\n{lang}\nReturn JSON. \"summary\": a 3–6 sentence overview. {lists}\n\"sections\": one entry per key below, each written as Markdown (short paragraphs, or lines starting with \"- \"). Keep each section brief: at most six points or about 100 words, fewer for a short meeting. Write \"Not discussed.\" when the meeting didn't cover it, rather than listing what wasn't said.\n{sections}",
         name = t.name,
@@ -256,39 +319,51 @@ fn final_system(meeting: &Meeting, t: &Template, from_parts: bool) -> String {
         },
         style = t.style,
         rules = GROUND_RULES,
-        lang = language_rule(meeting),
-        sections = section_list(t),
-        lists = lists_rule(t),
+        lang = ctx.lang,
+        sections = ctx.sections,
+        lists = ctx.lists,
     )
 }
 
 /// Notes for one part, kept as readable text for the next stage (fewer tokens than JSON).
 fn render_part(label: &str, v: &Value, t: &Template) -> String {
-    let mut out = format!("{label}\nSummary: {}\n", v["summary"].as_str().unwrap_or("").trim());
+    let mut out = String::with_capacity(512);
+    let _ = writeln!(out, "{label}\nSummary: {}", v["summary"].as_str().unwrap_or("").trim());
     for s in &t.sections {
-        let items: Vec<&str> = v["points"][&s.id].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-        if !items.is_empty() {
-            out.push_str(&format!("[{}]\n", s.title));
-            for i in items {
-                out.push_str(&format!("- {}\n", i.trim()));
+        if let Some(arr) = v["points"][&s.id].as_array() {
+            let mut wrote_header = false;
+            for item in arr.iter().filter_map(Value::as_str) {
+                if !wrote_header {
+                    let _ = writeln!(out, "[{}]", s.title);
+                    wrote_header = true;
+                }
+                let _ = writeln!(out, "- {}", item.trim());
             }
         }
     }
     let list = |key: &str, title: &str, out: &mut String| {
         if let Some(arr) = v[key].as_array().filter(|a| !a.is_empty()) {
-            out.push_str(&format!("[{title}]\n"));
+            let _ = writeln!(out, "[{title}]");
             for item in arr {
                 if let Some(s) = item.as_str() {
-                    out.push_str(&format!("- {}\n", s.trim()));
+                    let _ = writeln!(out, "- {}", s.trim());
                 } else {
                     let task = item["task"].as_str().unwrap_or("").trim();
                     let owner = item["owner"].as_str().unwrap_or("").trim();
                     let due = item["due"].as_str().unwrap_or("").trim();
-                    let extra = [owner, due].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join("; ");
-                    if extra.is_empty() {
-                        out.push_str(&format!("- {task}\n"));
-                    } else {
-                        out.push_str(&format!("- {task} ({extra})\n"));
+                    match (owner.is_empty(), due.is_empty()) {
+                        (true, true) => {
+                            let _ = writeln!(out, "- {task}");
+                        }
+                        (false, true) => {
+                            let _ = writeln!(out, "- {task} ({owner})");
+                        }
+                        (true, false) => {
+                            let _ = writeln!(out, "- {task} ({due})");
+                        }
+                        (false, false) => {
+                            let _ = writeln!(out, "- {task} ({owner}; {due})");
+                        }
                     }
                 }
             }
@@ -310,23 +385,42 @@ fn opt(s: &str) -> Option<String> {
 }
 
 /// Splits transcript lines into chunks of at most `budget` estimated tokens (a single huge
-/// line is split by characters).
+/// line is split by characters respecting CJK token weights).
 pub fn chunk_lines(lines: &[String], budget: u32) -> Vec<String> {
+    let budget = budget.max(2);
     let mut chunks = Vec::new();
     let mut cur = String::new();
     let mut cur_tokens = 0;
     for line in lines {
         let t = estimate_tokens(line) + 1;
         if t > budget {
-            // Split an overlong line on character boundaries.
+            // Split an overlong line on UTF-8 boundaries while keeping every piece <= budget tokens.
             if !cur.is_empty() {
                 chunks.push(std::mem::take(&mut cur));
                 cur_tokens = 0;
             }
-            let chars: Vec<char> = line.chars().collect();
-            let per = (budget as usize * 3).max(16);
-            for piece in chars.chunks(per) {
-                chunks.push(piece.iter().collect());
+            let mut start = 0usize;
+            let mut cjk = 0u32;
+            let mut other = 0u32;
+            for (idx, c) in line.char_indices() {
+                let (nc, no) = if is_cjk(c) { (cjk + 1, other) } else { (cjk, other + 1) };
+                if idx > start && nc + no.div_ceil(3) + 1 > budget {
+                    chunks.push(line[start..idx].to_owned());
+                    start = idx;
+                    if is_cjk(c) {
+                        cjk = 1;
+                        other = 0;
+                    } else {
+                        cjk = 0;
+                        other = 1;
+                    }
+                } else {
+                    cjk = nc;
+                    other = no;
+                }
+            }
+            if start < line.len() {
+                chunks.push(line[start..].to_owned());
             }
             continue;
         }
@@ -352,10 +446,8 @@ pub fn summarize(
     progress: &mut dyn FnMut(Progress),
     cancel: &AtomicBool,
 ) -> Result<Notes, SummarizeError> {
-    let original = meeting;
-    let view = prompt_view(meeting);
-    let meeting = &view;
-    let lines = transcript::lines(meeting);
+    let speakers = PromptSpeakers::from_meeting(meeting);
+    let lines = transcript::lines_with(meeting, |id| speakers.label(id));
     if lines.is_empty() {
         return Err(SummarizeError::Empty);
     }
@@ -363,27 +455,28 @@ pub fn summarize(
         if cancel.load(Ordering::Relaxed) { Err(SummarizeError::Cancelled) } else { Ok(()) }
     };
     let n_ctx = llm.n_ctx().max(2048);
-    let head = header(meeting);
-    let final_sys = final_system(meeting, template, false);
-    let final_fixed = estimate_tokens(&final_sys) + estimate_tokens(&head) + FINAL_MAX_TOKENS + SAFETY_TOKENS;
-    let whole = lines.join("\n");
+    let ctx = PromptCtx { head: header(meeting, &speakers), lang: language_rule(meeting), sections: section_list(template), lists: lists_rule(template) };
+    let final_sys_direct = final_system(&ctx, template, false);
+    let final_fixed = estimate_tokens(&final_sys_direct) + estimate_tokens(&ctx.head) + FINAL_MAX_TOKENS + SAFETY_TOKENS;
+    let whole_tokens = joined_tokens(&lines);
     let final_grammar = gbnf::grammar(&final_shape(template));
 
     // Short meeting: one pass.
-    let source = if final_fixed + estimate_tokens(&whole) <= n_ctx {
-        format!("{head}\n\nTranscript:\n{whole}")
+    let (source, from_parts) = if final_fixed + whole_tokens <= n_ctx {
+        let whole = lines.join("\n");
+        (format!("{}\n\nTranscript:\n{whole}", ctx.head), false)
     } else {
         // Map: notes per part.
-        let probe = map_messages(meeting, template, 0, 1, "");
+        let probe = map_messages(&ctx, template, 0, 1, "");
         let map_fixed: u32 = probe.iter().map(|m| estimate_tokens(&m.content)).sum::<u32>() + MAP_MAX_TOKENS + SAFETY_TOKENS + 16;
         let budget = n_ctx.saturating_sub(map_fixed).max(512);
         let chunks = chunk_lines(&lines, budget);
         let map_grammar = gbnf::grammar(&map_shape(template));
-        let mut parts: Vec<String> = Vec::new();
+        let mut parts: Vec<String> = Vec::with_capacity(chunks.len());
         for (i, chunk) in chunks.iter().enumerate() {
             check()?;
             progress(Progress { stage: Stage::Reading, done: i, total: chunks.len() });
-            let msgs = map_messages(meeting, template, i, chunks.len(), chunk);
+            let msgs = map_messages(&ctx, template, i, chunks.len(), chunk);
             let out = llm.complete(&msgs, Some(&map_grammar), MAP_MAX_TOKENS).map_err(SummarizeError::Model)?;
             let v = parse_json(&out).ok_or(SummarizeError::Unreadable)?;
             let span = span_of(chunk);
@@ -394,12 +487,16 @@ pub fn summarize(
         // Reduce until the combined part notes fit the final pass.
         let room = n_ctx.saturating_sub(final_fixed).max(512);
         let mut round = 0;
-        while estimate_tokens(&parts.join("\n")) > room && parts.len() > 1 {
+        let reduce_sys = format!(
+            "You are condensing notes taken from consecutive parts of a long meeting into one set of notes for those parts, keeping every fact, name, number, date, decision and action item, and removing repetition.\n{}\n{}\nReturn JSON in the same structure: \"summary\", \"points\" per section key, and the lists.\n{}\n{}",
+            GROUND_RULES, ctx.lang, ctx.sections, ctx.lists
+        );
+        while joined_tokens(&parts) > room && parts.len() > 1 {
             check()?;
             round += 1;
             let groups = group_by_budget(&parts, room);
             let total = groups.len();
-            let mut next = Vec::new();
+            let mut next = Vec::with_capacity(total);
             for (gi, group) in groups.into_iter().enumerate() {
                 check()?;
                 progress(Progress { stage: Stage::Combining, done: gi, total });
@@ -407,14 +504,7 @@ pub fn summarize(
                     next.push(group.into_iter().next().expect("one"));
                     continue;
                 }
-                let sys = format!(
-                    "You are condensing notes taken from consecutive parts of a long meeting into one set of notes for those parts, keeping every fact, name, number, date, decision and action item, and removing repetition.\n{}\n{}\nReturn JSON in the same structure: \"summary\", \"points\" per section key, and the lists.\n{}\n{}",
-                    GROUND_RULES,
-                    language_rule(meeting),
-                    section_list(template),
-                    lists_rule(template)
-                );
-                let msgs = vec![ChatMessage::system(sys), ChatMessage::user(format!("{head}\n\n{}", group.join("\n")))];
+                let msgs = vec![ChatMessage::system(reduce_sys.clone()), ChatMessage::user(format!("{}\n\n{}", ctx.head, group.join("\n")))];
                 let out = llm.complete(&msgs, Some(&map_grammar), MAP_MAX_TOKENS).map_err(SummarizeError::Model)?;
                 let v = parse_json(&out).ok_or(SummarizeError::Unreadable)?;
                 next.push(render_part(&format!("Parts (round {round}, group {})", gi + 1), &v, template));
@@ -426,27 +516,20 @@ pub fn summarize(
             parts = next;
         }
         let mut joined = parts.join("\n");
-        while estimate_tokens(&joined) > room {
-            let cut = joined.len() * 9 / 10;
-            let mut cut = cut.min(joined.len());
-            while !joined.is_char_boundary(cut) {
-                cut -= 1;
-            }
-            joined.truncate(cut);
-        }
-        format!("{head}\n\nNotes from each part of the meeting:\n{joined}")
+        truncate_to_tokens(&mut joined, room);
+        (format!("{}\n\nNotes from each part of the meeting:\n{joined}", ctx.head), true)
     };
 
     check()?;
     progress(Progress { stage: Stage::Writing, done: 0, total: 1 });
-    let from_parts = source.contains("\nNotes from each part of the meeting:\n");
-    let msgs = vec![ChatMessage::system(final_system(meeting, template, from_parts)), ChatMessage::user(source)];
+    let final_sys = if from_parts { final_system(&ctx, template, true) } else { final_sys_direct };
+    let msgs = vec![ChatMessage::system(final_sys), ChatMessage::user(source)];
     let out = llm.complete(&msgs, Some(&final_grammar), FINAL_MAX_TOKENS).map_err(SummarizeError::Model)?;
     let v = parse_json(&out).ok_or(SummarizeError::Unreadable)?;
     progress(Progress { stage: Stage::Writing, done: 1, total: 1 });
     let mut notes = notes_from_value(&v, template, model_name);
     for item in &mut notes.action_items {
-        item.owner = item.owner.take().map(|o| restore_owner(o, original));
+        item.owner = item.owner.take().map(|o| restore_owner(o, meeting));
     }
     Ok(notes)
 }
@@ -667,6 +750,10 @@ mod tests {
         assert!(chunks.iter().all(|c| estimate_tokens(c) <= 320));
         let huge = vec!["x".repeat(10_000)];
         assert!(chunk_lines(&huge, 300).len() > 5);
+        let huge_cjk = vec!["会議の議事録".repeat(300)];
+        let cjk_chunks = chunk_lines(&huge_cjk, 300);
+        assert!(cjk_chunks.len() >= 6);
+        assert!(cjk_chunks.iter().all(|c| estimate_tokens(c) <= 300));
         assert_eq!(estimate_tokens("会議の議事録"), 7);
     }
 }

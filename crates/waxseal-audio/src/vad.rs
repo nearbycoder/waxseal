@@ -52,12 +52,19 @@ pub fn meter(db: f32) -> f32 {
 
 pub struct Segmenter {
     cfg: VadConfig,
+    end_frames: usize,
+    max_frames: usize,
+    cut_window: usize,
+    min_frames: usize,
+    keep_frames: usize,
     floor: f32,
     partial: Vec<f32>,
     /// Samples processed so far (absolute position of the next frame).
     pos: u64,
-    /// Recent audio for pre-roll.
+    /// Recent audio for pre-roll (exact multiple of `FRAME` samples).
     history: std::collections::VecDeque<f32>,
+    /// Per-frame dB values matching `history`, so speech onset avoids recomputing `db`.
+    history_energies: std::collections::VecDeque<f32>,
     loud_run: usize,
     active: Option<Active>,
 }
@@ -71,9 +78,28 @@ struct Active {
     speech_frames: usize,
 }
 
+fn ms_to_frames(ms: u32) -> usize {
+    (ms as usize * RATE as usize / 1000).div_ceil(FRAME)
+}
+
 impl Segmenter {
     pub fn new(cfg: VadConfig) -> Self {
-        Self { cfg, floor: -60.0, partial: Vec::new(), pos: 0, history: Default::default(), loud_run: 0, active: None }
+        let keep_frames = ms_to_frames(cfg.pre_roll_ms) + cfg.start_frames;
+        Self {
+            cfg,
+            end_frames: ms_to_frames(cfg.end_silence_ms),
+            max_frames: ms_to_frames(cfg.max_chunk_ms),
+            cut_window: ms_to_frames(4_000),
+            min_frames: ms_to_frames(cfg.min_speech_ms),
+            keep_frames,
+            floor: -60.0,
+            partial: Vec::with_capacity(FRAME),
+            pos: 0,
+            history: std::collections::VecDeque::with_capacity((keep_frames + 1) * FRAME),
+            history_energies: std::collections::VecDeque::with_capacity(keep_frames + 1),
+            loud_run: 0,
+            active: None,
+        }
     }
 
     pub fn noise_floor_db(&self) -> f32 {
@@ -84,20 +110,27 @@ impl Segmenter {
         self.active.is_some()
     }
 
-    fn ms_to_frames(&self, ms: u32) -> usize {
-        (ms as usize * RATE as usize / 1000).div_ceil(FRAME)
-    }
-
-    pub fn push(&mut self, samples: &[f32]) -> Vec<Chunk> {
+    pub fn push(&mut self, mut samples: &[f32]) -> Vec<Chunk> {
         let mut out = Vec::new();
-        self.partial.extend_from_slice(samples);
-        let frames = self.partial.len() / FRAME;
-        let data = std::mem::take(&mut self.partial);
-        for f in 0..frames {
-            let frame = &data[f * FRAME..(f + 1) * FRAME];
+        if !self.partial.is_empty() {
+            let need = FRAME - self.partial.len();
+            if samples.len() < need {
+                self.partial.extend_from_slice(samples);
+                return out;
+            }
+            let mut frame = [0.0f32; FRAME];
+            let have = self.partial.len();
+            frame[..have].copy_from_slice(&self.partial);
+            frame[have..].copy_from_slice(&samples[..need]);
+            self.partial.clear();
+            self.frame(&frame, &mut out);
+            samples = &samples[need..];
+        }
+        let (frames, remainder) = samples.as_chunks::<FRAME>();
+        for frame in frames {
             self.frame(frame, &mut out);
         }
-        self.partial = data[frames * FRAME..].to_vec();
+        self.partial.extend_from_slice(remainder);
         out
     }
 
@@ -108,8 +141,7 @@ impl Segmenter {
     }
 
     fn finish(&self, a: Active) -> Option<Chunk> {
-        let min_frames = self.ms_to_frames(self.cfg.min_speech_ms);
-        (a.speech_frames >= min_frames).then(|| Chunk { start_ms: a.start * 1000 / RATE as u64, samples: a.samples })
+        (a.speech_frames >= self.min_frames).then(|| Chunk { start_ms: a.start * 1000 / RATE as u64, samples: a.samples })
     }
 
     fn frame(&mut self, frame: &[f32], out: &mut Vec<Chunk>) {
@@ -118,9 +150,6 @@ impl Segmenter {
         let loud = e > threshold;
         let frame_start = self.pos;
         self.pos += FRAME as u64;
-        let end_frames = self.ms_to_frames(self.cfg.end_silence_ms);
-        let max_frames = self.ms_to_frames(self.cfg.max_chunk_ms);
-        let cut_window = self.ms_to_frames(4_000);
 
         match &mut self.active {
             None => {
@@ -134,15 +163,19 @@ impl Segmenter {
                 }
                 self.loud_run = if loud { self.loud_run + 1 } else { 0 };
                 self.history.extend(frame.iter().copied());
-                let keep = (self.cfg.pre_roll_ms as usize * RATE as usize / 1000) + FRAME * self.cfg.start_frames;
-                while self.history.len() > keep {
-                    self.history.pop_front();
+                self.history_energies.push_back(e);
+                let excess_frames = self.history_energies.len().saturating_sub(self.keep_frames);
+                if excess_frames > 0 {
+                    self.history_energies.drain(..excess_frames);
+                    let excess_samples = excess_frames * FRAME;
+                    let drop = excess_samples.min(self.history.len());
+                    self.history.drain(..drop);
                 }
                 if self.loud_run >= self.cfg.start_frames {
                     let samples: Vec<f32> = self.history.drain(..).collect();
+                    let energies: Vec<f32> = self.history_energies.drain(..).collect();
                     let start = (frame_start + FRAME as u64).saturating_sub(samples.len() as u64);
-                    let frames = samples.len() / FRAME;
-                    let energies = samples.chunks(FRAME).map(db).collect();
+                    let frames = energies.len();
                     self.active = Some(Active { start, samples, energies, quiet_run: 0, speech_frames: frames.min(self.cfg.start_frames) });
                     self.loud_run = 0;
                 }
@@ -156,7 +189,7 @@ impl Segmenter {
                 } else {
                     a.quiet_run += 1;
                 }
-                if a.quiet_run >= end_frames {
+                if a.quiet_run >= self.end_frames {
                     // Keep 200 ms of the trailing quiet.
                     let mut done = self.active.take().expect("active");
                     let trim = (done.quiet_run.saturating_sub(10)) * FRAME;
@@ -166,9 +199,10 @@ impl Segmenter {
                         out.push(c);
                     }
                     self.history.clear();
-                } else if a.energies.len() >= max_frames {
+                    self.history_energies.clear();
+                } else if a.energies.len() >= self.max_frames {
                     // Cut at the quietest frame in the last 4 s.
-                    let window = cut_window.min(a.energies.len() - 1);
+                    let window = self.cut_window.min(a.energies.len() - 1);
                     let from = a.energies.len() - window;
                     let (cut, _) = a.energies[from..].iter().enumerate().fold((0, f32::MAX), |best, (i, &v)| if v < best.1 { (i, v) } else { best });
                     let cut_frame = from + cut;

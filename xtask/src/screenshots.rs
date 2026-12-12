@@ -10,6 +10,7 @@
 //! - Generates the 1280×640 GitHub social preview `social-preview.png` embedding the real
 //!   `library-light.png` capture via `resvg`.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -170,11 +171,11 @@ fn build_workflow_gif(images_dir: &Path, dest: &Path) -> Result<()> {
     for &(scene, secs) in WORKFLOW_FRAMES {
         let frame = images_dir.join(format!("{scene}-light.png"));
         ensure!(frame.exists(), "missing {} for workflow.gif", frame.display());
-        script.push_str(&format!("file '{}'\nduration {secs:.2}\n", frame.display().to_string().replace('\'', "'\\''")));
+        let _ = writeln!(script, "file '{}'\nduration {secs:.2}", frame.display().to_string().replace('\'', "'\\''"));
     }
     // Concat demuxer needs the final file repeated once so its duration is honoured.
     let last = images_dir.join(format!("{}-light.png", WORKFLOW_FRAMES.last().unwrap().0));
-    script.push_str(&format!("file '{}'\n", last.display().to_string().replace('\'', "'\\''")));
+    let _ = writeln!(script, "file '{}'", last.display().to_string().replace('\'', "'\\''"));
     fs::write(&list_path, &script)?;
 
     let out = Command::new("ffmpeg")

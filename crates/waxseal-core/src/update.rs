@@ -48,18 +48,41 @@ pub enum UpdateError {
     Signature,
 }
 
-/// Canonical JSON: object keys sorted at every level, no insignificant whitespace.
-pub fn canonical_json(v: &serde_json::Value) -> String {
+fn write_canonical(v: &serde_json::Value, out: &mut String, skip_top_key: Option<&str>) {
     match v {
         serde_json::Value::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort();
-            let parts: Vec<String> = keys.iter().map(|k| format!("{}:{}", serde_json::to_string(k).expect("string"), canonical_json(&map[*k]))).collect();
-            format!("{{{}}}", parts.join(","))
+            out.push('{');
+            let mut keys: Vec<&str> = map.keys().map(String::as_str).filter(|&k| Some(k) != skip_top_key).collect();
+            keys.sort_unstable();
+            for (i, k) in keys.into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&serde_json::to_string(k).expect("string"));
+                out.push(':');
+                write_canonical(&map[k], out, None);
+            }
+            out.push('}');
         }
-        serde_json::Value::Array(items) => format!("[{}]", items.iter().map(canonical_json).collect::<Vec<_>>().join(",")),
-        other => serde_json::to_string(other).expect("scalar"),
+        serde_json::Value::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_canonical(item, out, None);
+            }
+            out.push(']');
+        }
+        other => out.push_str(&serde_json::to_string(other).expect("scalar")),
     }
+}
+
+/// Canonical JSON: object keys sorted at every level, no insignificant whitespace.
+pub fn canonical_json(v: &serde_json::Value) -> String {
+    let mut out = String::with_capacity(256);
+    write_canonical(v, &mut out, None);
+    out
 }
 
 pub fn decode_key(b64: &str) -> Option<[u8; 32]> {
@@ -72,11 +95,13 @@ pub fn embedded_public_key() -> [u8; 32] {
 
 /// The bytes that are signed: the context line plus canonical JSON without `signature`.
 pub fn signing_input(manifest: &serde_json::Value) -> Option<Vec<u8>> {
-    let mut v = manifest.clone();
-    v.as_object_mut()?.remove("signature");
-    let mut msg = CONTEXT.to_vec();
-    msg.extend_from_slice(canonical_json(&v).as_bytes());
-    Some(msg)
+    if !manifest.is_object() {
+        return None;
+    }
+    let mut out = String::with_capacity(CONTEXT.len() + 256);
+    out.push_str(std::str::from_utf8(CONTEXT).expect("utf-8 context"));
+    write_canonical(manifest, &mut out, Some("signature"));
+    Some(out.into_bytes())
 }
 
 pub fn verify(json: &str, public_key: &[u8; 32]) -> Result<Manifest, UpdateError> {
@@ -89,22 +114,31 @@ pub fn verify(json: &str, public_key: &[u8; 32]) -> Result<Manifest, UpdateError
     serde_json::from_value(value).map_err(|_| UpdateError::Invalid)
 }
 
-/// Semantic-version comparison with pre-release ordering (`1.0.0-beta.2 < 1.0.0`).
+/// Semantic-version comparison with pre-release ordering (`1.0.0-beta.2 < 1.0.0`), ignoring
+/// build metadata (`+...`) per SemVer 2.0.0.
 pub fn is_newer(candidate: &str, current: &str) -> bool {
-    fn parse(v: &str) -> (Vec<u64>, Option<Vec<String>>) {
+    fn split_ver(v: &str) -> (&str, Option<&str>) {
         let v = v.trim().trim_start_matches('v');
-        let (core, pre) = match v.split_once('-') {
-            Some((c, p)) => (c, Some(p.split('.').map(str::to_owned).collect())),
+        let v = v.split_once('+').map_or(v, |(before, _)| before);
+        match v.split_once('-') {
+            Some((c, p)) => (c, Some(p)),
             None => (v, None),
-        };
-        (core.split('.').map(|n| n.parse().unwrap_or(0)).collect(), pre)
+        }
     }
-    let (a, ap) = parse(candidate);
-    let (b, bp) = parse(current);
-    for i in 0..a.len().max(b.len()) {
-        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
-        if x != y {
-            return x > y;
+    let (ac, ap) = split_ver(candidate);
+    let (bc, bp) = split_ver(current);
+    let mut ai = ac.split('.');
+    let mut bi = bc.split('.');
+    loop {
+        match (ai.next(), bi.next()) {
+            (None, None) => break,
+            (a, b) => {
+                let x: u64 = a.and_then(|s| s.parse().ok()).unwrap_or(0);
+                let y: u64 = b.and_then(|s| s.parse().ok()).unwrap_or(0);
+                if x != y {
+                    return x > y;
+                }
+            }
         }
     }
     match (ap, bp) {
@@ -112,18 +146,25 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
         (None, Some(_)) => true,
         (Some(_), None) => false,
         (Some(x), Some(y)) => {
-            for (p, q) in x.iter().zip(y.iter()) {
-                let ord = match (p.parse::<u64>(), q.parse::<u64>()) {
-                    (Ok(m), Ok(n)) => m.cmp(&n),
-                    (Ok(_), Err(_)) => std::cmp::Ordering::Less,
-                    (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
-                    (Err(_), Err(_)) => p.cmp(q),
-                };
-                if ord != std::cmp::Ordering::Equal {
-                    return ord == std::cmp::Ordering::Greater;
+            let mut xi = x.split('.');
+            let mut yi = y.split('.');
+            loop {
+                match (xi.next(), yi.next()) {
+                    (Some(p), Some(q)) => {
+                        let ord = match (p.parse::<u64>(), q.parse::<u64>()) {
+                            (Ok(m), Ok(n)) => m.cmp(&n),
+                            (Ok(_), Err(_)) => std::cmp::Ordering::Less,
+                            (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
+                            (Err(_), Err(_)) => p.cmp(q),
+                        };
+                        if ord != std::cmp::Ordering::Equal {
+                            return ord == std::cmp::Ordering::Greater;
+                        }
+                    }
+                    (Some(_), None) => return true,
+                    (None, _) => return false,
                 }
             }
-            x.len() > y.len()
         }
     }
 }
@@ -204,6 +245,8 @@ mod tests {
         assert!(is_newer("1.0.0-beta.10", "1.0.0-beta.9"));
         assert!(is_newer("v1.1.0", "1.0.9"));
         assert!(!is_newer("1.0.0", "1.0.0"));
+        assert!(!is_newer("1.0.0+build.2", "1.0.0+build.1"));
+        assert!(is_newer("1.0.1+20261212", "1.0.0+20261201"));
         assert!(!is_newer("1.0.0-beta.1", "1.0.0"));
         assert!(!is_newer("0.9.0", "1.0.0-beta.1"));
     }

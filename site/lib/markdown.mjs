@@ -296,6 +296,12 @@ function smartQuotes(text) {
     .replace(/'/g, '’');
 }
 
+const LINK_TEXT = String.raw`((?:[^\[\]]|\[[^\[\]]*\])*)`;
+const LINK_DEST = String.raw`<?((?:[^\s()<>]|\([^\s()]*\))*)>?(?:\s+(?:"([^"]*)"|'([^']*)'))?`;
+const IMG_RE = new RegExp(String.raw`!\[${LINK_TEXT}\]\(\s*${LINK_DEST}\s*\)`, 'g');
+const LINK_RE = new RegExp(String.raw`\[${LINK_TEXT}\]\(\s*${LINK_DEST}\s*\)`, 'g');
+const REF_LINK_RE = new RegExp(String.raw`\[${LINK_TEXT}\](?:\[([^\]]*)\])?`, 'g');
+
 function inline(src, ctx) {
   const stash = [];
   const put = (html) => `\u0000${stash.push(html) - 1}\u0000`;
@@ -315,16 +321,13 @@ function inline(src, ctx) {
     (t) => put(t),
   );
 
-  const linkText = String.raw`((?:[^\[\]]|\[[^\[\]]*\])*)`;
-  const linkDest = String.raw`<?((?:[^\s()<>]|\([^\s()]*\))*)>?(?:\s+(?:"([^"]*)"|'([^']*)'))?`;
-
-  s = s.replace(new RegExp(String.raw`!\[${linkText}\]\(\s*${linkDest}\s*\)`, 'g'), (_, alt, href, t1, t2) => {
+  s = s.replace(IMG_RE, (_, alt, href, t1, t2) => {
     const title = t1 ?? t2;
     return put(
       `<img src="${escAttr(ctx.resolveLink(href))}" alt="${escAttr(stripTags(alt))}"${title ? ` title="${escAttr(title)}"` : ''} loading="lazy" decoding="async">`,
     );
   });
-  s = s.replace(new RegExp(String.raw`\[${linkText}\]\(\s*${linkDest}\s*\)`, 'g'), (_, text, href, t1, t2) => {
+  s = s.replace(LINK_RE, (_, text, href, t1, t2) => {
     const title = t1 ?? t2;
     return put(`<a href="${escAttr(ctx.resolveLink(href))}"${title ? ` title="${escAttr(title)}"` : ''}>`) + text + put('</a>');
   });
@@ -337,7 +340,7 @@ function inline(src, ctx) {
     ctx.footnoteRefCount[id] = (ctx.footnoteRefCount[id] ?? 0) + 1;
     return put(`<sup class="fn-ref"><a href="#${ctx.idPrefix}fn-${fid}" id="${refId}" aria-label="Note ${n}">${n}</a></sup>`);
   });
-  s = s.replace(new RegExp(String.raw`\[${linkText}\](?:\[([^\]]*)\])?`, 'g'), (whole, text, ref) => {
+  s = s.replace(REF_LINK_RE, (whole, text, ref) => {
     const key = (ref || text).trim().toLowerCase();
     const def = ctx.refs.get(key);
     if (!def) return whole;

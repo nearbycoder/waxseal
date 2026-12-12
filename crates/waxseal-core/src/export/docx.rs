@@ -6,13 +6,16 @@
 //! XML-escaped with `xml:space="preserve"`, and characters XML 1.0 forbids are dropped,
 //! so the file opens without repair prompts in Word, Pages and LibreOffice.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::io::{Cursor, Write as _};
+use std::sync::OnceLock;
 
 use zip::CompressionMethod;
 use zip::write::SimpleFileOptions;
 
-use super::markdown::{Align, Block, Inline, ListItem, Table, is_rtl, plain, safe_url};
+use super::html::write_esc;
+use super::markdown::{Align, Block, Inline, ListItem, Table, is_rtl, is_rtl_inlines, plain_char_count, safe_url};
 use super::theme::{INK, OXBLOOD, RULE, SECONDARY, SHADE, bare};
 use super::{DocMeta, ExportError};
 
@@ -50,27 +53,27 @@ pub(crate) fn render(title: &str, blocks: &[Block], meta: &DocMeta) -> Result<Ve
 
     let note = meta.header_note.trim();
     let has_header = !note.is_empty();
-    let mut parts: Vec<(&str, String)> = vec![
-        ("[Content_Types].xml", content_types(has_header)),
-        ("_rels/.rels", root_rels()),
-        ("docProps/core.xml", core_props(title, subtitle)),
-        ("docProps/app.xml", app_props()),
-        ("word/document.xml", w.document_xml(has_header)),
-        ("word/_rels/document.xml.rels", w.document_rels(has_header)),
-        ("word/styles.xml", styles()),
-        ("word/numbering.xml", w.numbering_xml()),
-        ("word/settings.xml", settings()),
-        ("word/fontTable.xml", font_table()),
-        ("word/footer1.xml", footer(meta.footer.trim())),
-    ];
+    let mut parts: Vec<(&str, Cow<'static, str>)> = Vec::with_capacity(12);
+    parts.push(("[Content_Types].xml", Cow::Borrowed(content_types(has_header))));
+    parts.push(("_rels/.rels", Cow::Borrowed(root_rels())));
+    parts.push(("docProps/core.xml", Cow::Owned(core_props(title, subtitle))));
+    parts.push(("docProps/app.xml", Cow::Borrowed(app_props())));
+    parts.push(("word/document.xml", Cow::Owned(w.document_xml(has_header))));
+    parts.push(("word/_rels/document.xml.rels", Cow::Owned(w.document_rels(has_header))));
+    parts.push(("word/styles.xml", Cow::Borrowed(styles())));
+    parts.push(("word/numbering.xml", Cow::Owned(w.numbering_xml())));
+    parts.push(("word/settings.xml", Cow::Borrowed(settings())));
+    parts.push(("word/fontTable.xml", Cow::Borrowed(font_table())));
+    parts.push(("word/footer1.xml", Cow::Owned(footer(meta.footer.trim()))));
     if has_header {
-        parts.push(("word/header1.xml", header(note)));
+        parts.push(("word/header1.xml", Cow::Owned(header(note))));
     }
     package(&parts).map_err(|e| ExportError::Render(format!("writing DOCX: {e}")))
 }
 
-fn package(parts: &[(&str, String)]) -> zip::result::ZipResult<Vec<u8>> {
-    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+fn package(parts: &[(&str, Cow<'_, str>)]) -> zip::result::ZipResult<Vec<u8>> {
+    let raw_bytes: usize = parts.iter().map(|(_, xml)| xml.len()).sum();
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::with_capacity(raw_bytes / 3 + 2048)));
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     for (name, xml) in parts {
         zip.start_file(*name, options)?;
@@ -114,44 +117,57 @@ struct PPr<'a> {
 }
 
 impl PPr<'_> {
+    fn is_empty(&self) -> bool {
+        self.style.is_none()
+            && !self.keep_next
+            && self.num.is_none()
+            && !self.border_bottom
+            && self.tab.is_none()
+            && !self.bidi
+            && self.spacing.is_none()
+            && self.ind.is_none()
+            && (self.jc.is_none() || self.bidi)
+    }
+
     fn xml(&self, out: &mut String) {
-        let mut inner = String::new();
+        if self.is_empty() {
+            return;
+        }
+        out.push_str("<w:pPr>");
         if let Some(style) = self.style {
-            let _ = write!(inner, "<w:pStyle w:val=\"{style}\"/>");
+            let _ = write!(out, "<w:pStyle w:val=\"{style}\"/>");
         }
         if self.keep_next {
-            inner.push_str("<w:keepNext/>");
+            out.push_str("<w:keepNext/>");
         }
         if let Some((num, level)) = self.num {
-            let _ = write!(inner, "<w:numPr><w:ilvl w:val=\"{level}\"/><w:numId w:val=\"{num}\"/></w:numPr>");
+            let _ = write!(out, "<w:numPr><w:ilvl w:val=\"{level}\"/><w:numId w:val=\"{num}\"/></w:numPr>");
         }
         if self.border_bottom {
-            let _ = write!(inner, "<w:pBdr><w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"1\" w:color=\"{}\"/></w:pBdr>", bare(RULE));
+            let _ = write!(out, "<w:pBdr><w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"1\" w:color=\"{}\"/></w:pBdr>", bare(RULE));
         }
         if let Some(pos) = self.tab {
-            let _ = write!(inner, "<w:tabs><w:tab w:val=\"left\" w:pos=\"{pos}\"/></w:tabs>");
+            let _ = write!(out, "<w:tabs><w:tab w:val=\"left\" w:pos=\"{pos}\"/></w:tabs>");
         }
         if self.bidi {
-            inner.push_str("<w:bidi/>");
+            out.push_str("<w:bidi/>");
         }
         if let Some((before, after)) = self.spacing {
-            let _ = write!(inner, "<w:spacing w:before=\"{before}\" w:after=\"{after}\"/>");
+            let _ = write!(out, "<w:spacing w:before=\"{before}\" w:after=\"{after}\"/>");
         }
         if let Some((left, hanging)) = self.ind {
             if hanging > 0 {
-                let _ = write!(inner, "<w:ind w:left=\"{left}\" w:hanging=\"{hanging}\"/>");
+                let _ = write!(out, "<w:ind w:left=\"{left}\" w:hanging=\"{hanging}\"/>");
             } else {
-                let _ = write!(inner, "<w:ind w:left=\"{left}\"/>");
+                let _ = write!(out, "<w:ind w:left=\"{left}\"/>");
             }
         }
         if let Some(jc) = self.jc
             && !self.bidi
         {
-            let _ = write!(inner, "<w:jc w:val=\"{jc}\"/>");
+            let _ = write!(out, "<w:jc w:val=\"{jc}\"/>");
         }
-        if !inner.is_empty() {
-            let _ = write!(out, "<w:pPr>{inner}</w:pPr>");
-        }
+        out.push_str("</w:pPr>");
     }
 }
 
@@ -168,35 +184,40 @@ struct RPr {
 }
 
 impl RPr {
+    fn is_empty(&self) -> bool {
+        self.style.is_none() && self.font.is_none() && !self.bold && !self.italic && !self.strike && self.color.is_none() && self.size.is_none() && !self.rtl
+    }
+
     fn xml(&self, out: &mut String) {
-        let mut inner = String::new();
+        if self.is_empty() {
+            return;
+        }
+        out.push_str("<w:rPr>");
         if let Some(style) = self.style {
-            let _ = write!(inner, "<w:rStyle w:val=\"{style}\"/>");
+            let _ = write!(out, "<w:rStyle w:val=\"{style}\"/>");
         }
         if let Some(font) = self.font {
-            let _ = write!(inner, "<w:rFonts w:ascii=\"{font}\" w:hAnsi=\"{font}\" w:eastAsia=\"{font}\" w:cs=\"{font}\"/>");
+            let _ = write!(out, "<w:rFonts w:ascii=\"{font}\" w:hAnsi=\"{font}\" w:eastAsia=\"{font}\" w:cs=\"{font}\"/>");
         }
         if self.bold {
-            inner.push_str("<w:b/><w:bCs/>");
+            out.push_str("<w:b/><w:bCs/>");
         }
         if self.italic {
-            inner.push_str("<w:i/><w:iCs/>");
+            out.push_str("<w:i/><w:iCs/>");
         }
         if self.strike {
-            inner.push_str("<w:strike/>");
+            out.push_str("<w:strike/>");
         }
         if let Some(color) = self.color {
-            let _ = write!(inner, "<w:color w:val=\"{}\"/>", bare(color));
+            let _ = write!(out, "<w:color w:val=\"{}\"/>", bare(color));
         }
         if let Some(size) = self.size {
-            let _ = write!(inner, "<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/>");
+            let _ = write!(out, "<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/>");
         }
         if self.rtl {
-            inner.push_str("<w:rtl/>");
+            out.push_str("<w:rtl/>");
         }
-        if !inner.is_empty() {
-            let _ = write!(out, "<w:rPr>{inner}</w:rPr>");
-        }
+        out.push_str("</w:rPr>");
     }
 }
 
@@ -258,12 +279,12 @@ impl Writer {
                     2 => "Heading2",
                     _ => "Heading3",
                 };
-                let ppr = PPr { style: Some(style), bidi: is_rtl(&plain(inlines)), ind, ..PPr::default() };
+                let ppr = PPr { style: Some(style), bidi: is_rtl_inlines(inlines), ind, ..PPr::default() };
                 self.paragraph(&ppr, &RPr::default(), "", inlines);
             }
             Block::Paragraph(inlines) => {
                 let style = ctx.quote.then_some("Quote");
-                let ppr = PPr { style, bidi: is_rtl(&plain(inlines)), ind, ..PPr::default() };
+                let ppr = PPr { style, bidi: is_rtl_inlines(inlines), ind, ..PPr::default() };
                 self.paragraph(&ppr, &RPr::default(), "", inlines);
             }
             Block::List { start, items } => self.list(*start, items, ctx),
@@ -297,7 +318,7 @@ impl Writer {
                 Some((Block::Paragraph(inlines), rest)) => (inlines.as_slice(), rest),
                 _ => (&[][..], &item.blocks[..]),
             };
-            let bidi = is_rtl(&plain(first));
+            let bidi = is_rtl_inlines(first);
             match item.task {
                 Some(done) => {
                     let ppr = PPr { style: Some("TaskList"), tab: Some(text_indent), bidi, ind: Some((text_indent, STEP)), ..PPr::default() };
@@ -334,7 +355,7 @@ impl Writer {
         // Column widths in proportion to (capped) content length.
         let weight = |c: usize| -> u32 {
             let longest =
-                std::iter::once(&table.header).chain(table.rows.iter()).filter_map(|row| row.get(c)).map(|cell| plain(cell).chars().count()).max().unwrap_or(0);
+                std::iter::once(&table.header).chain(table.rows.iter()).filter_map(|row| row.get(c)).map(|cell| plain_char_count(cell)).max().unwrap_or(0);
             longest.clamp(3, 40) as u32 + 4
         };
         let weights: Vec<u32> = (0..cols).map(weight).collect();
@@ -386,7 +407,7 @@ impl Writer {
                 Align::Center => Some("center"),
                 Align::Right => Some("right"),
             };
-            let ppr = PPr { bidi: is_rtl(&plain(cell)), spacing: Some((0, 0)), jc, ..PPr::default() };
+            let ppr = PPr { bidi: is_rtl_inlines(cell), spacing: Some((0, 0)), jc, ..PPr::default() };
             self.paragraph(&ppr, base, "", cell);
             self.body.push_str("</w:tc>");
         }
@@ -428,7 +449,9 @@ impl Writer {
             let _ = write!(out, "<Relationship Id=\"rIdHeader\" Type=\"{T}/header\" Target=\"header1.xml\"/>");
         }
         for (i, url) in self.links.iter().enumerate() {
-            let _ = write!(out, "<Relationship Id=\"rIdLink{}\" Type=\"{T}/hyperlink\" Target=\"{}\" TargetMode=\"External\"/>", i + 1, esc(url));
+            let _ = write!(out, "<Relationship Id=\"rIdLink{}\" Type=\"{T}/hyperlink\" Target=\"", i + 1);
+            write_esc(&mut out, url, false);
+            out.push_str("\" TargetMode=\"External\"/>");
         }
         out.push_str("</Relationships>");
         out
@@ -479,7 +502,7 @@ impl Writer {
 /// Writes `text` as runs with `rpr`: tabs and newlines become `<w:tab/>` / `<w:br/>`, and
 /// right-to-left stretches get their own runs marked `<w:rtl/>`.
 fn runs(out: &mut String, rpr: &RPr, text: &str) {
-    for (segment, rtl) in direction_segments(text) {
+    for_each_direction_segment(text, |segment, rtl| {
         let rpr = RPr { rtl, ..*rpr };
         out.push_str("<w:r>");
         rpr.xml(out);
@@ -496,23 +519,25 @@ fn runs(out: &mut String, rpr: &RPr, text: &str) {
                 }
                 first_piece = false;
                 if !piece.is_empty() {
-                    let _ = write!(out, "<w:t xml:space=\"preserve\">{}</w:t>", esc(piece));
+                    out.push_str("<w:t xml:space=\"preserve\">");
+                    write_esc(out, piece, false);
+                    out.push_str("</w:t>");
                 }
             }
         }
         out.push_str("</w:r>");
-    }
+    });
 }
 
-/// Splits text into stretches of one direction (neutral characters join the stretch they
-/// follow). Text without right-to-left characters is one left-to-right stretch.
-fn direction_segments(text: &str) -> Vec<(&str, bool)> {
+/// Calls `emit` for each stretch of one direction (neutral characters join the stretch they
+/// follow). Pure ASCII and text without right-to-left characters invoke `emit` once with zero
+/// heap allocations.
+fn for_each_direction_segment(text: &str, mut emit: impl FnMut(&str, bool)) {
     use unicode_bidi::BidiClass::{AL, L, R};
-    let rtl_char = |c: char| matches!(unicode_bidi::bidi_class(c), R | AL);
-    if !text.chars().any(rtl_char) {
-        return vec![(text, false)];
+    if text.is_ascii() || !text.chars().any(|c| matches!(unicode_bidi::bidi_class(c), R | AL)) {
+        emit(text, false);
+        return;
     }
-    let mut out = Vec::new();
     let mut start = 0;
     let mut current: Option<bool> = None;
     for (i, c) in text.char_indices() {
@@ -525,7 +550,7 @@ fn direction_segments(text: &str) -> Vec<(&str, bool)> {
             match current {
                 None => current = Some(dir),
                 Some(cur) if cur != dir => {
-                    out.push((&text[start..i], cur));
+                    emit(&text[start..i], cur);
                     start = i;
                     current = Some(dir);
                 }
@@ -533,56 +558,58 @@ fn direction_segments(text: &str) -> Vec<(&str, bool)> {
             }
         }
     }
-    out.push((&text[start..], current.unwrap_or(false)));
-    out
-}
-
-/// Escapes text for XML content and attributes, dropping characters XML 1.0 forbids.
-pub(crate) fn esc(text: &str) -> String {
-    super::html::esc(text)
+    emit(&text[start..], current.unwrap_or(false));
 }
 
 // --- package parts ---------------------------------------------------------------------------
 
-fn content_types(has_header: bool) -> String {
-    const WML: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml";
-    let mut out = String::from(XML_DECL);
-    out.push_str(
-        "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
-         <Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\
-         <Default Extension=\"xml\" ContentType=\"application/xml\"/>",
-    );
-    for (part, kind) in [
-        ("/word/document.xml", "document.main+xml"),
-        ("/word/styles.xml", "styles+xml"),
-        ("/word/numbering.xml", "numbering+xml"),
-        ("/word/settings.xml", "settings+xml"),
-        ("/word/fontTable.xml", "fontTable+xml"),
-        ("/word/footer1.xml", "footer+xml"),
-    ] {
-        let _ = write!(out, "<Override PartName=\"{part}\" ContentType=\"{WML}.{kind}\"/>");
-    }
-    if has_header {
-        let _ = write!(out, "<Override PartName=\"/word/header1.xml\" ContentType=\"{WML}.header+xml\"/>");
-    }
-    out.push_str(
-        "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>\
-         <Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>\
-         </Types>",
-    );
-    out
+fn content_types(has_header: bool) -> &'static str {
+    static WITH_HEADER: OnceLock<String> = OnceLock::new();
+    static WITHOUT_HEADER: OnceLock<String> = OnceLock::new();
+    let slot = if has_header { &WITH_HEADER } else { &WITHOUT_HEADER };
+    slot.get_or_init(|| {
+        const WML: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml";
+        let mut out = String::from(XML_DECL);
+        out.push_str(
+            "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
+             <Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\
+             <Default Extension=\"xml\" ContentType=\"application/xml\"/>",
+        );
+        for (part, kind) in [
+            ("/word/document.xml", "document.main+xml"),
+            ("/word/styles.xml", "styles+xml"),
+            ("/word/numbering.xml", "numbering+xml"),
+            ("/word/settings.xml", "settings+xml"),
+            ("/word/fontTable.xml", "fontTable+xml"),
+            ("/word/footer1.xml", "footer+xml"),
+        ] {
+            let _ = write!(out, "<Override PartName=\"{part}\" ContentType=\"{WML}.{kind}\"/>");
+        }
+        if has_header {
+            let _ = write!(out, "<Override PartName=\"/word/header1.xml\" ContentType=\"{WML}.header+xml\"/>");
+        }
+        out.push_str(
+            "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>\
+             <Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>\
+             </Types>",
+        );
+        out
+    })
 }
 
-fn root_rels() -> String {
-    let mut out = String::from(XML_DECL);
-    out.push_str(
-        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
-         <Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>\
-         <Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>\
-         <Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"docProps/app.xml\"/>\
-         </Relationships>",
-    );
-    out
+fn root_rels() -> &'static str {
+    static PART: OnceLock<String> = OnceLock::new();
+    PART.get_or_init(|| {
+        let mut out = String::from(XML_DECL);
+        out.push_str(
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+             <Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>\
+             <Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>\
+             <Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"docProps/app.xml\"/>\
+             </Relationships>",
+        );
+        out
+    })
 }
 
 fn core_props(title: &str, subject: &str) -> String {
@@ -594,10 +621,14 @@ fn core_props(title: &str, subject: &str) -> String {
          xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">",
     );
     if !title.is_empty() {
-        let _ = write!(out, "<dc:title>{}</dc:title>", esc(title));
+        out.push_str("<dc:title>");
+        write_esc(&mut out, title, false);
+        out.push_str("</dc:title>");
     }
     if !subject.is_empty() {
-        let _ = write!(out, "<dc:subject>{}</dc:subject>", esc(subject));
+        out.push_str("<dc:subject>");
+        write_esc(&mut out, subject, false);
+        out.push_str("</dc:subject>");
     }
     let _ = write!(
         out,
@@ -607,52 +638,61 @@ fn core_props(title: &str, subject: &str) -> String {
     out
 }
 
-fn app_props() -> String {
-    let mut out = String::from(XML_DECL);
-    out.push_str(
-        "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\" \
-         xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">\
-         <Application>Waxseal</Application><DocSecurity>0</DocSecurity></Properties>",
-    );
-    out
+fn app_props() -> &'static str {
+    static PART: OnceLock<String> = OnceLock::new();
+    PART.get_or_init(|| {
+        let mut out = String::from(XML_DECL);
+        out.push_str(
+            "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\" \
+             xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">\
+             <Application>Waxseal</Application><DocSecurity>0</DocSecurity></Properties>",
+        );
+        out
+    })
 }
 
-fn settings() -> String {
-    let mut out = String::from(XML_DECL);
-    let _ = write!(
-        out,
-        "<w:settings xmlns:w=\"{W_NS}\"><w:zoom w:percent=\"100\"/><w:defaultTabStop w:val=\"720\"/>\
-         <w:characterSpacingControl w:val=\"doNotCompress\"/><w:compat>\
-         <w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/>\
-         </w:compat></w:settings>"
-    );
-    out
+fn settings() -> &'static str {
+    static PART: OnceLock<String> = OnceLock::new();
+    PART.get_or_init(|| {
+        let mut out = String::from(XML_DECL);
+        let _ = write!(
+            out,
+            "<w:settings xmlns:w=\"{W_NS}\"><w:zoom w:percent=\"100\"/><w:defaultTabStop w:val=\"720\"/>\
+             <w:characterSpacingControl w:val=\"doNotCompress\"/><w:compat>\
+             <w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/>\
+             </w:compat></w:settings>"
+        );
+        out
+    })
 }
 
-fn font_table() -> String {
-    let mut out = String::from(XML_DECL);
-    let _ = write!(out, "<w:fonts xmlns:w=\"{W_NS}\">");
-    for (name, alt, family, pitch) in [
-        // Comma-separated alternatives, tried in order when the font is missing.
-        (SERIF, Some("Georgia,Times New Roman"), "roman", "variable"),
-        (SANS, Some("Calibri,Arial"), "swiss", "variable"),
-        (MONO, Some("Consolas,Courier New"), "modern", "fixed"),
-        ("Georgia", None, "roman", "variable"),
-        ("Times New Roman", None, "roman", "variable"),
-        ("Calibri", None, "swiss", "variable"),
-        ("Arial", None, "swiss", "variable"),
-        ("Consolas", None, "modern", "fixed"),
-        ("Courier New", None, "modern", "fixed"),
-        (SYMBOL, None, "swiss", "variable"),
-    ] {
-        let _ = write!(out, "<w:font w:name=\"{name}\">");
-        if let Some(alt) = alt {
-            let _ = write!(out, "<w:altName w:val=\"{alt}\"/>");
+fn font_table() -> &'static str {
+    static PART: OnceLock<String> = OnceLock::new();
+    PART.get_or_init(|| {
+        let mut out = String::from(XML_DECL);
+        let _ = write!(out, "<w:fonts xmlns:w=\"{W_NS}\">");
+        for (name, alt, family, pitch) in [
+            // Comma-separated alternatives, tried in order when the font is missing.
+            (SERIF, Some("Georgia,Times New Roman"), "roman", "variable"),
+            (SANS, Some("Calibri,Arial"), "swiss", "variable"),
+            (MONO, Some("Consolas,Courier New"), "modern", "fixed"),
+            ("Georgia", None, "roman", "variable"),
+            ("Times New Roman", None, "roman", "variable"),
+            ("Calibri", None, "swiss", "variable"),
+            ("Arial", None, "swiss", "variable"),
+            ("Consolas", None, "modern", "fixed"),
+            ("Courier New", None, "modern", "fixed"),
+            (SYMBOL, None, "swiss", "variable"),
+        ] {
+            let _ = write!(out, "<w:font w:name=\"{name}\">");
+            if let Some(alt) = alt {
+                let _ = write!(out, "<w:altName w:val=\"{alt}\"/>");
+            }
+            let _ = write!(out, "<w:family w:val=\"{family}\"/><w:pitch w:val=\"{pitch}\"/></w:font>");
         }
-        let _ = write!(out, "<w:family w:val=\"{family}\"/><w:pitch w:val=\"{pitch}\"/></w:font>");
-    }
-    out.push_str("</w:fonts>");
-    out
+        out.push_str("</w:fonts>");
+        out
+    })
 }
 
 fn header(note: &str) -> String {
@@ -664,31 +704,34 @@ fn header(note: &str) -> String {
 }
 
 fn footer(text: &str) -> String {
-    let field = |instr: &str| {
-        format!(
+    let write_field = |out: &mut String, instr: &str| {
+        let _ = write!(
+            out,
             "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\"> {instr} </w:instrText></w:r>\
              <w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r>"
-        )
+        );
     };
     let mut out = String::from(XML_DECL);
     let _ = write!(out, "<w:ftr xmlns:w=\"{W_NS}\" xmlns:r=\"{R_NS}\"><w:p><w:pPr><w:pStyle w:val=\"Footer\"/></w:pPr>");
     runs(&mut out, &RPr::default(), text);
     out.push_str("<w:r><w:tab/><w:t xml:space=\"preserve\">page </w:t></w:r>");
-    out.push_str(&field("PAGE"));
+    write_field(&mut out, "PAGE");
     out.push_str("<w:r><w:t xml:space=\"preserve\"> of </w:t></w:r>");
-    out.push_str(&field("NUMPAGES"));
+    write_field(&mut out, "NUMPAGES");
     out.push_str("</w:p></w:ftr>");
     out
 }
 
-fn styles() -> String {
-    let (ink, secondary, rule, oxblood, shade) = (bare(INK), bare(SECONDARY), bare(RULE), bare(OXBLOOD), bare(SHADE));
-    let fonts = |f: &str| format!("<w:rFonts w:ascii=\"{f}\" w:hAnsi=\"{f}\" w:cs=\"{f}\"/>");
-    let (serif, sans, mono) = (fonts(SERIF), fonts(SANS), fonts(MONO));
-    let mut out = String::from(XML_DECL);
-    let _ = write!(
-        out,
-        "<w:styles xmlns:w=\"{W_NS}\">\
+fn styles() -> &'static str {
+    static PART: OnceLock<String> = OnceLock::new();
+    PART.get_or_init(|| {
+        let (ink, secondary, rule, oxblood, shade) = (bare(INK), bare(SECONDARY), bare(RULE), bare(OXBLOOD), bare(SHADE));
+        let fonts = |f: &str| format!("<w:rFonts w:ascii=\"{f}\" w:hAnsi=\"{f}\" w:cs=\"{f}\"/>");
+        let (serif, sans, mono) = (fonts(SERIF), fonts(SANS), fonts(MONO));
+        let mut out = String::from(XML_DECL);
+        let _ = write!(
+            out,
+            "<w:styles xmlns:w=\"{W_NS}\">\
 <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"{SERIF}\" w:hAnsi=\"{SERIF}\" w:cs=\"Times New Roman\"/>\
 <w:color w:val=\"{ink}\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr></w:rPrDefault>\
 <w:pPrDefault><w:pPr><w:spacing w:after=\"160\" w:line=\"348\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>\
@@ -739,6 +782,7 @@ fn styles() -> String {
 <w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/><w:basedOn w:val=\"DefaultParagraphFont\"/>\
 <w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/><w:rPr><w:color w:val=\"{oxblood}\"/><w:u w:val=\"single\"/></w:rPr></w:style>\
 </w:styles>"
-    );
-    out
+        );
+        out
+    })
 }

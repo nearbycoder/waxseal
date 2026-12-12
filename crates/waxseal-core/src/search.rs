@@ -5,10 +5,10 @@
 //! finds "Résumé", and matching is by substring, which works for every language, including
 //! ones written without spaces. Terms are ANDed; `"quoted phrases"` match as a whole.
 
+use std::collections::HashMap;
 use std::ops::Range;
 
-use unicode_normalization::UnicodeNormalization;
-use unicode_normalization::char::is_combining_mark;
+use unicode_normalization::char::{decompose_compatible, is_combining_mark};
 
 use crate::model::Meeting;
 use crate::notes;
@@ -23,33 +23,71 @@ pub enum Field {
 }
 
 /// Folded text with a map back to the original's byte offsets.
+/// When `map` is `None`, every byte offset in `text` maps 1:1 to the same byte offset in the
+/// original string (true for all ASCII text, avoiding an 8× memory overhead).
 #[derive(Clone, Debug)]
 struct Folded {
     text: String,
-    /// For each byte of `text`, the byte offset in the original it came from.
-    map: Vec<usize>,
+    map: Option<Vec<u32>>,
+}
+
+impl Folded {
+    fn orig_offset(&self, byte: usize) -> usize {
+        match &self.map {
+            Some(m) => m[byte] as usize,
+            None => byte,
+        }
+    }
 }
 
 fn fold(original: &str) -> Folded {
+    if original.is_ascii() {
+        return Folded { text: original.to_ascii_lowercase(), map: None };
+    }
     let mut text = String::with_capacity(original.len());
-    let mut map = Vec::with_capacity(original.len());
+    let mut map: Vec<u32> = Vec::with_capacity(original.len());
     for (i, c) in original.char_indices() {
-        for d in c.to_lowercase().flat_map(|l| l.nfkd().collect::<Vec<_>>()) {
-            if is_combining_mark(d) {
-                continue;
-            }
-            let before = text.len();
-            text.push(d);
-            for _ in before..text.len() {
-                map.push(i);
-            }
+        let off = i as u32;
+        if c.is_ascii() {
+            text.push(c.to_ascii_lowercase());
+            map.push(off);
+            continue;
+        }
+        for l in c.to_lowercase() {
+            decompose_compatible(l, |d| {
+                if is_combining_mark(d) {
+                    return;
+                }
+                let before = text.len();
+                text.push(d);
+                for _ in before..text.len() {
+                    map.push(off);
+                }
+            });
         }
     }
-    Folded { text, map }
+    Folded { text, map: Some(map) }
 }
 
 fn fold_query(q: &str) -> String {
-    fold(q).text
+    if q.is_ascii() {
+        return q.to_ascii_lowercase();
+    }
+    let mut text = String::with_capacity(q.len());
+    for c in q.chars() {
+        if c.is_ascii() {
+            text.push(c.to_ascii_lowercase());
+            continue;
+        }
+        for l in c.to_lowercase() {
+            decompose_compatible(l, |d| {
+                if !is_combining_mark(d) {
+                    text.push(d);
+                }
+            });
+        }
+    }
+    text
 }
 
 #[derive(Clone, Debug)]
@@ -72,6 +110,7 @@ struct Doc {
 #[derive(Default)]
 pub struct Index {
     docs: Vec<Doc>,
+    by_id: HashMap<String, usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -90,22 +129,22 @@ pub struct Hit {
     pub matches: usize,
 }
 
-/// Splits a query into folded terms; quoted phrases stay together.
+/// Splits a query into unique folded terms; quoted phrases stay together.
 pub fn terms(query: &str) -> Vec<String> {
-    let mut out = Vec::new();
+    let mut out: Vec<String> = Vec::new();
     let mut rest = query.trim();
     while !rest.is_empty() {
         if let Some(r) = rest.strip_prefix('"') {
             let (phrase, after) = r.split_once('"').unwrap_or((r, ""));
             let p = fold_query(phrase.trim());
-            if !p.is_empty() {
+            if !p.is_empty() && !out.contains(&p) {
                 out.push(p);
             }
             rest = after.trim_start();
         } else {
             let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
             let w = fold_query(&rest[..end]);
-            if !w.is_empty() {
+            if !w.is_empty() && !out.contains(&w) {
                 out.push(w);
             }
             rest = rest[end..].trim_start();
@@ -140,20 +179,38 @@ fn is_word_start(text: &str, at: usize) -> bool {
 
 impl Index {
     pub fn build(meetings: &[Meeting]) -> Index {
-        Index { docs: meetings.iter().map(doc_for).collect() }
+        let mut docs = Vec::with_capacity(meetings.len());
+        let mut by_id = HashMap::with_capacity(meetings.len());
+        for m in meetings {
+            let doc = doc_for(m);
+            if let Some(&idx) = by_id.get(&doc.meeting_id) {
+                docs[idx] = doc;
+            } else {
+                by_id.insert(doc.meeting_id.clone(), docs.len());
+                docs.push(doc);
+            }
+        }
+        Index { docs, by_id }
     }
 
     /// Re-indexes one meeting after it changes.
     pub fn upsert(&mut self, m: &Meeting) {
         let doc = doc_for(m);
-        match self.docs.iter_mut().find(|d| d.meeting_id == m.id) {
-            Some(d) => *d = doc,
-            None => self.docs.push(doc),
+        if let Some(&idx) = self.by_id.get(&doc.meeting_id) {
+            self.docs[idx] = doc;
+        } else {
+            self.by_id.insert(doc.meeting_id.clone(), self.docs.len());
+            self.docs.push(doc);
         }
     }
 
     pub fn remove(&mut self, id: &str) {
-        self.docs.retain(|d| d.meeting_id != id);
+        if let Some(idx) = self.by_id.remove(id) {
+            self.docs.swap_remove(idx);
+            if let Some(moved) = self.docs.get(idx) {
+                self.by_id.insert(moved.meeting_id.clone(), idx);
+            }
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -167,7 +224,7 @@ impl Index {
     /// The best hit per meeting, best first.
     pub fn search(&self, query: &str, limit: usize) -> Vec<Hit> {
         let terms = terms(query);
-        if terms.is_empty() {
+        if terms.is_empty() || limit == 0 {
             return Vec::new();
         }
         let newest = self.docs.iter().map(|d| d.created_at).max().unwrap_or(0);
@@ -183,12 +240,19 @@ impl Index {
             for u in &doc.units {
                 let mut unit_score = 0.0;
                 let mut distinct = 0;
+                let hay = u.folded.text.as_str();
                 for t in &terms {
-                    let n = u.folded.text.matches(t.as_str()).count();
+                    let mut n = 0usize;
+                    let mut starts = 0usize;
+                    for (i, _) in hay.match_indices(t.as_str()) {
+                        n += 1;
+                        if is_word_start(hay, i) {
+                            starts += 1;
+                        }
+                    }
                     if n > 0 {
                         distinct += 1;
                         matches += n;
-                        let starts = u.folded.text.match_indices(t.as_str()).filter(|(i, _)| is_word_start(&u.folded.text, *i)).count();
                         unit_score += n as f32 + starts as f32 * 0.5;
                     }
                 }
@@ -230,64 +294,75 @@ impl Index {
     /// Every transcript segment in one meeting that matches, as `(at_ms, snippet, highlights)`.
     pub fn matches_in(&self, meeting_id: &str, query: &str) -> Vec<(u64, String, Vec<Range<usize>>)> {
         let terms = terms(query);
-        let Some(doc) = self.docs.iter().find(|d| d.meeting_id == meeting_id) else {
+        if terms.is_empty() {
+            return Vec::new();
+        }
+        let Some(&idx) = self.by_id.get(meeting_id) else {
             return Vec::new();
         };
+        let doc = &self.docs[idx];
         doc.units
             .iter()
             .filter(|u| u.field == Field::Transcript && terms.iter().any(|t| u.folded.text.contains(t.as_str())))
             .map(|u| {
+                let at = u.at_ms.unwrap_or(0);
+                let ts = fmt_ts(at);
+                let shift = ts.len() + 1;
                 let (s, h) = snippet(u, &terms, 120);
-                (
-                    u.at_ms.unwrap_or(0),
-                    format!("{} {}", fmt_ts(u.at_ms.unwrap_or(0)), s),
-                    h.into_iter().map(|r| r.start + fmt_ts(u.at_ms.unwrap_or(0)).len() + 1..r.end + fmt_ts(u.at_ms.unwrap_or(0)).len() + 1).collect(),
-                )
+                (at, format!("{ts} {s}"), h.into_iter().map(|r| r.start + shift..r.end + shift).collect())
             })
             .collect()
     }
 }
 
-/// An excerpt of about `width` characters around the first match, with highlight ranges.
+/// An excerpt of about `width` characters around the first match, with merged highlight ranges.
 fn snippet(u: &Unit, terms: &[String], width: usize) -> (String, Vec<Range<usize>>) {
     let orig = &u.original;
     // Matches in original byte offsets.
     let mut ranges: Vec<Range<usize>> = Vec::new();
     for t in terms {
         for (i, _) in u.folded.text.match_indices(t.as_str()) {
-            let start = u.folded.map[i];
-            let last = u.folded.map[i + t.len() - 1];
+            let start = u.folded.orig_offset(i);
+            let last = u.folded.orig_offset(i + t.len() - 1);
             let end = last + orig[last..].chars().next().map_or(1, char::len_utf8);
             ranges.push(start..end);
         }
     }
-    ranges.sort_by_key(|r| r.start);
-    let first = ranges.first().map_or(0, |r| r.start);
-    // Window start: back up to about a third of the width, at a char boundary.
-    let mut start = first.saturating_sub(width / 3);
-    while !orig.is_char_boundary(start) {
-        start -= 1;
+    ranges.sort_by_key(|r| (r.start, r.end));
+    // Merge overlapping or adjacent highlight ranges so renderers never slice backwards.
+    let mut merged: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
+    for r in ranges {
+        if let Some(last) = merged.last_mut()
+            && r.start <= last.end
+        {
+            last.end = last.end.max(r.end);
+        } else {
+            merged.push(r);
+        }
     }
+    let first_start = merged.first().map_or(0, |r| r.start);
+    let first_end = merged.first().map_or(0, |r| r.end);
+    // Window start: back up about a third of `width` characters before the first match.
+    let mut start = orig[..first_start].char_indices().rev().nth((width / 3).saturating_sub(1)).map_or(0, |(i, _)| i);
     if start > 0 {
         // Prefer starting at a word.
-        if let Some(sp) = orig[start..first].find(' ') {
+        if let Some(sp) = orig[start..first_start].find(' ') {
             start += sp + 1;
         }
     }
-    let mut end = (start + width).min(orig.len());
-    while !orig.is_char_boundary(end) {
-        end += 1;
-    }
-    if end < orig.len()
-        && let Some(sp) = orig[first.max(start)..end].rfind(' ')
-    {
-        end = first.max(start) + sp;
+    // Window end: `width` characters from `start`, ensuring the first match is not truncated.
+    let mut end = orig[start..].char_indices().nth(width).map_or(orig.len(), |(i, _)| start + i).max(first_end.min(orig.len()));
+    if end < orig.len() {
+        let floor = first_end.max(start).min(end);
+        if let Some(sp) = orig[floor..end].rfind(' ') {
+            end = floor + sp;
+        }
     }
     let prefix = if start > 0 { "…" } else { "" };
     let suffix = if end < orig.len() { "…" } else { "" };
     let body = &orig[start..end];
     let shift = prefix.len();
-    let highlights = ranges.into_iter().filter(|r| r.start >= start && r.end <= end).map(|r| r.start - start + shift..r.end - start + shift).collect();
+    let highlights = merged.into_iter().filter(|r| r.start >= start && r.end <= end).map(|r| r.start - start + shift..r.end - start + shift).collect();
     (format!("{prefix}{body}{suffix}"), highlights)
 }
 
@@ -379,5 +454,25 @@ mod tests {
         assert!(h.snippet.chars().count() < 110, "{}", h.snippet);
         assert!(h.snippet.starts_with('…') && h.snippet.ends_with('…'));
         assert_eq!(&h.snippet[h.highlights[0].clone()], "needle");
+    }
+
+    #[test]
+    fn deduplicates_terms_merges_overlaps_and_keeps_index_consistent() {
+        assert_eq!(terms("contract CONTRACT contract"), vec!["contract".to_string()]);
+        let a = meeting("One", &["Contractual obligation for contract review."], 2);
+        let b = meeting("Two", &["Second meeting about budget."], 1);
+        let c = meeting("Three", &["Third meeting about roadmap."], 0);
+        let mut idx = Index::build(&[a.clone(), b.clone(), c.clone()]);
+        let h = &idx.search("contract contractual", 5)[0];
+        // Overlapping highlights ("Contract" inside "Contractual") are merged cleanly.
+        assert!(h.highlights.windows(2).all(|w| w[0].end < w[1].start), "{:?}", h.highlights);
+        assert_eq!(&h.snippet[h.highlights[0].clone()], "Contractual");
+
+        // Removing a non-last doc keeps swapped doc addressable.
+        idx.remove(&a.id);
+        assert_eq!(idx.len(), 2);
+        assert_eq!(idx.matches_in(&c.id, "roadmap").len(), 1);
+        idx.remove(&b.id);
+        assert_eq!(idx.matches_in(&c.id, "roadmap").len(), 1);
     }
 }

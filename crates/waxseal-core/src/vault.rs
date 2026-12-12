@@ -15,12 +15,14 @@
 //! mode) and a sealed check value that proves a key is the right one.
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 
 use crate::crypto::{self, CryptoError, DataKey, KdfParams, RecordKind};
 
@@ -123,18 +125,33 @@ impl std::fmt::Debug for Vault {
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
-    fs::write(&tmp, bytes)?;
+    let res = (|| -> std::io::Result<()> {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = res {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
     fs::rename(&tmp, path)
 }
 
 #[cfg(unix)]
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let tmp = path.with_extension("tmp");
-    let mut f = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
-    f.write_all(bytes)?;
-    f.sync_all()?;
+    let res = (|| -> std::io::Result<()> {
+        let mut f = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = res {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
     fs::rename(&tmp, path)
 }
 
@@ -158,7 +175,8 @@ impl Vault {
         let protection = match keys.set(&vault_id, key.as_bytes()) {
             Ok(()) => Protection::Keychain,
             Err(_) => {
-                write_private(&dir.join(KEY_FILE), B64.encode(key.as_bytes()).as_bytes())?;
+                let encoded = Zeroizing::new(B64.encode(key.as_bytes()));
+                write_private(&dir.join(KEY_FILE), encoded.as_bytes())?;
                 Protection::KeyFile
             }
         };
@@ -213,12 +231,12 @@ impl Vault {
     pub fn unlock(&mut self, keys: &dyn KeyStore) -> Result<(), VaultError> {
         let key = match &self.meta.protection {
             Protection::Keychain => {
-                let bytes = keys.get(&self.meta.vault_id).map_err(VaultError::Keychain)?.ok_or(VaultError::KeyMissing)?;
+                let bytes = Zeroizing::new(keys.get(&self.meta.vault_id).map_err(VaultError::Keychain)?.ok_or(VaultError::KeyMissing)?);
                 DataKey::from_slice(&bytes).ok_or(VaultError::KeyMissing)?
             }
             Protection::KeyFile => {
-                let text = fs::read_to_string(self.dir.join(KEY_FILE))?;
-                let bytes = B64.decode(text.trim()).map_err(|_| VaultError::KeyMissing)?;
+                let text = Zeroizing::new(fs::read_to_string(self.dir.join(KEY_FILE))?);
+                let bytes = Zeroizing::new(B64.decode(text.trim()).map_err(|_| VaultError::KeyMissing)?);
                 DataKey::from_slice(&bytes).ok_or(VaultError::KeyMissing)?
             }
             Protection::Passcode { .. } => return Err(VaultError::NeedsPasscode),
@@ -237,7 +255,7 @@ impl Vault {
         let salt = B64.decode(salt).map_err(|_| CryptoError::BadFormat)?;
         let kek = crypto::derive_key(passcode, &salt, *kdf)?;
         let wrapped = B64.decode(wrapped_key).map_err(|_| CryptoError::BadFormat)?;
-        let raw = crypto::open(&kek, self.meta.vault_id.as_bytes(), &wrapped).map_err(|_| VaultError::WrongPasscode)?;
+        let raw = Zeroizing::new(crypto::open(&kek, self.meta.vault_id.as_bytes(), &wrapped).map_err(|_| VaultError::WrongPasscode)?);
         let key = DataKey::from_slice(&raw).ok_or(VaultError::WrongPasscode)?;
         if !self.check(&key) {
             return Err(VaultError::WrongPasscode);
@@ -282,7 +300,8 @@ impl Vault {
         self.meta.protection = match keys.set(&self.meta.vault_id, key.as_bytes()) {
             Ok(()) => Protection::Keychain,
             Err(_) => {
-                write_private(&self.dir.join(KEY_FILE), B64.encode(key.as_bytes()).as_bytes())?;
+                let encoded = Zeroizing::new(B64.encode(key.as_bytes()));
+                write_private(&self.dir.join(KEY_FILE), encoded.as_bytes())?;
                 Protection::KeyFile
             }
         };

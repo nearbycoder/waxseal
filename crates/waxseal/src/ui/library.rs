@@ -1,7 +1,9 @@
 //! The main window: the sidebar of meetings (grouped by day, or search results) and the main
 //! pane with the selected meeting.
 
-use chrono::{Datelike, Local};
+use std::collections::HashMap;
+
+use chrono::{Datelike, Local, NaiveDate};
 use rune::{Cx, El, Tx, col, el, icon, row, text};
 use rune_kit::shell::{Sidebar, SidebarRow, SidebarSection, SplitView, Toolbar};
 use rune_kit::{Kit, TextInput};
@@ -9,7 +11,7 @@ use waxseal_core::model::{Meeting, MeetingStatus};
 use waxseal_core::search::Field;
 use waxseal_core::transcript::fmt_duration;
 
-use super::widgets::{self as w, *};
+use super::widgets::*;
 use crate::actions;
 use crate::state::*;
 use crate::theme::{self, Ink};
@@ -44,8 +46,7 @@ fn meeting_row(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
     r.build(k).key(format!("row-{}", m.id))
 }
 
-fn group_label(m: &Meeting, now: chrono::DateTime<chrono::Utc>) -> &'static str {
-    let today = now.with_timezone(&Local).date_naive();
+fn group_label(m: &Meeting, today: NaiveDate) -> &'static str {
     let d = m.created_at.with_timezone(&Local).date_naive();
     let days = (today - d).num_days();
     match days {
@@ -100,17 +101,18 @@ fn sidebar(s: &App, k: &Kit, ink: &Ink) -> El {
         let searching = s.hits.is_empty() && s.search_results.is_pending();
         let heading = if searching { "Searching…".to_owned() } else { format!("{} result{}", s.hits.len(), if s.hits.len() == 1 { "" } else { "s" }) };
         let mut section = SidebarSection::new(heading).key("results");
+        let by_id: Option<HashMap<&str, &Meeting>> = (s.hits.len() > 4).then(|| s.meetings.iter().map(|m| (m.id.as_str(), m)).collect());
         for (i, h) in s.hits.iter().enumerate() {
-            let Some(m) = s.meeting(&h.meeting_id) else {
+            let Some(m) = by_id.as_ref().map_or_else(|| s.meeting(&h.meeting_id), |map| map.get(h.meeting_id.as_str()).copied()) else {
                 continue;
             };
             let id = h.meeting_id.clone();
             let at = h.at_ms;
             let in_notes = h.field == Field::Notes;
             let field = match h.field {
-                Field::Title => "Title".to_owned(),
-                Field::Notes => "Notes".to_owned(),
-                Field::Transcript => h.speaker.clone().unwrap_or_else(|| "Transcript".into()),
+                Field::Title => "Title",
+                Field::Notes => "Notes",
+                Field::Transcript => h.speaker.as_deref().unwrap_or("Transcript"),
             };
             let subtitle = format!("{field}: {}", h.snippet);
             section = section.row(
@@ -146,10 +148,11 @@ fn sidebar(s: &App, k: &Kit, ink: &Ink) -> El {
         }
         sb = sb.section(section);
     } else {
+        let today = s.now.with_timezone(&Local).date_naive();
         let mut current: Option<&'static str> = None;
         let mut section: Option<SidebarSection> = None;
         for m in &s.meetings {
-            let g = group_label(m, s.now);
+            let g = group_label(m, today);
             if current != Some(g) {
                 if let Some(sec) = section.take() {
                     sb = sb.section(sec);
@@ -329,9 +332,4 @@ pub fn view(s: &App, cx: &mut Cx<App>, k: &Kit, ink: &Ink, layer: &mut Vec<El>) 
         .sidebar_padding(14.0, 10.0)
         .reduced_motion(cx.is_reduced_motion())
         .build(k)
-}
-
-#[allow(dead_code)]
-fn _keep(_: &Tx) {
-    let _ = w::rule;
 }

@@ -15,6 +15,6 @@ getrandom = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }
-resvg = "0.45"
+resvg = "0.50"
 hound = { workspace = true }
 chrono = { workspace = true }

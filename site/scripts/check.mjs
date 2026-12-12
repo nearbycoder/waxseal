@@ -41,8 +41,14 @@ async function walk(dir, out = []) {
 const files = await walk(DIST);
 const html = files.filter((f) => f.endsWith('.html'));
 const docs = new Map();
-for (const f of html) docs.set(f, await readFile(f, 'utf8'));
-const idsOf = (src) => new Set([...src.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+const idsByFile = new Map();
+await Promise.all(
+  html.map(async (f) => {
+    const src = await readFile(f, 'utf8');
+    docs.set(f, src);
+    idsByFile.set(f, new Set([...src.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])));
+  }),
+);
 
 function resolveLocal(pathname) {
   if (base && !pathname.startsWith(base + '/')) return null;
@@ -52,8 +58,15 @@ function resolveLocal(pathname) {
   return existsSync(p) ? p : null;
 }
 
+const metaReCache = new Map();
 const meta = (src, attr, name) => {
-  const m = src.match(new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`));
+  const key = `${attr}:${name}`;
+  let re = metaReCache.get(key);
+  if (!re) {
+    re = new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`);
+    metaReCache.set(key, re);
+  }
+  const m = src.match(re);
   return m ? m[1] : null;
 };
 
@@ -103,7 +116,7 @@ for (const [file, src] of docs) {
     }
     const target = pathname ? resolveLocal(pathname) : file;
     if (!target) fail(file, `broken link: ${ref}`);
-    else if (frag && target.endsWith('.html') && !idsOf(docs.get(target) ?? '').has(frag)) fail(file, `missing anchor: ${ref}`);
+    else if (frag && target.endsWith('.html') && !idsByFile.get(target)?.has(frag)) fail(file, `missing anchor: ${ref}`);
   }
 }
 
@@ -130,7 +143,7 @@ if (process.argv.includes('--validate')) {
   try {
     await promisify(execFile)(
       'npx',
-      ['--yes', 'html-validate@11.24.0', '--config', join(SITE, 'scripts/html-validate.json'), join(DIST, '**/*.html')],
+      ['--yes', 'html-validate@11.28.0', '--config', join(SITE, 'scripts/html-validate.json'), join(DIST, '**/*.html')],
       { maxBuffer: 16 * 1024 * 1024 },
     );
     console.log('html-validate: no problems');

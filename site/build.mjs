@@ -120,33 +120,41 @@ async function build({ dev = false } = {}) {
   const warnings = new Set();
   const warn = (m) => warnings.add(m);
 
-  // Static assets
-  for (const dir of ['fonts', 'brand', 'icons', 'og']) await copyDir(join(SRC, 'assets', dir), join(out, 'assets', dir));
-  await copyDir(join(SRC, 'static'), out);
-
+  // Static assets, CSS, JS, and demo media processed in parallel.
   const assets = { js: {}, jsIntegrity: {} };
-  const css = minifyCss(await readFile(join(SRC, 'assets/css/site.css'), 'utf8'));
-  await writeFile(join(out, 'assets/site.css'), css);
-  assets.css = `${url('/assets/site.css')}?v=${hash(css)}`;
-  assets.cssIntegrity = sri(css);
-  for (const f of (await readdir(join(SRC, 'assets/js'))).filter((f) => f.endsWith('.js'))) {
-    const js = minifyJs(await readFile(join(SRC, 'assets/js', f), 'utf8'));
-    await mkdir(join(out, 'assets/js'), { recursive: true });
-    await writeFile(join(out, 'assets/js', f), js);
-    assets.js[f.replace(/\.js$/, '')] = `${url('/assets/js/' + f)}?v=${hash(js)}`;
-    assets.jsIntegrity[f.replace(/\.js$/, '')] = sri(js);
-  }
+  const jsFiles = (await readdir(join(SRC, 'assets/js'))).filter((f) => f.endsWith('.js')).sort();
+  if (jsFiles.length) await mkdir(join(out, 'assets/js'), { recursive: true });
 
-  const media = await processDemoMedia({
-    srcDir: join(REPO, 'docs/images'),
-    outDir: join(out, 'assets/screens'),
-    cacheDir: join(SITE, '.cache/media'),
-    urlFor: (name) => url('/assets/screens/' + name),
-    only: SITE_SCREENSHOTS,
-    log: warn,
-  });
-
-  const ogImages = new Set(existsSync(join(SRC, 'assets/og')) ? await readdir(join(SRC, 'assets/og')) : []);
+  const [, , media, ogImages] = await Promise.all([
+    Promise.all([
+      ...['fonts', 'brand', 'icons', 'og'].map((dir) => copyDir(join(SRC, 'assets', dir), join(out, 'assets', dir))),
+      copyDir(join(SRC, 'static'), out),
+    ]),
+    Promise.all([
+      (async () => {
+        const css = minifyCss(await readFile(join(SRC, 'assets/css/site.css'), 'utf8'));
+        await writeFile(join(out, 'assets/site.css'), css);
+        assets.css = `${url('/assets/site.css')}?v=${hash(css)}`;
+        assets.cssIntegrity = sri(css);
+      })(),
+      ...jsFiles.map(async (f) => {
+        const js = minifyJs(await readFile(join(SRC, 'assets/js', f), 'utf8'));
+        await writeFile(join(out, 'assets/js', f), js);
+        const key = f.replace(/\.js$/, '');
+        assets.js[key] = `${url('/assets/js/' + f)}?v=${hash(js)}`;
+        assets.jsIntegrity[key] = sri(js);
+      }),
+    ]),
+    processDemoMedia({
+      srcDir: join(REPO, 'docs/images'),
+      outDir: join(out, 'assets/screens'),
+      cacheDir: join(SITE, '.cache/media'),
+      urlFor: (name) => url('/assets/screens/' + name),
+      only: SITE_SCREENSHOTS,
+      log: warn,
+    }),
+    existsSync(join(SRC, 'assets/og')) ? readdir(join(SRC, 'assets/og')).then((l) => new Set(l)) : Promise.resolve(new Set()),
+  ]);
 
   const ctx = {
     config,
@@ -166,20 +174,29 @@ async function build({ dev = false } = {}) {
     readSrcFile: (rel) => readOptional(join(SRC, rel)),
   };
 
-  const { renderPage } = await import(pathToFileURL(join(SRC, 'templates/layout.mjs')).href);
-  const pages = [];
-  for (const f of (await readdir(join(SRC, 'pages'))).filter((f) => f.endsWith('.mjs')).sort()) {
-    const mod = await import(pathToFileURL(join(SRC, 'pages', f)).href);
-    const result = await mod.default(ctx);
-    pages.push(...[].concat(result));
-  }
+  const [{ renderPage }, pageFiles] = await Promise.all([
+    import(pathToFileURL(join(SRC, 'templates/layout.mjs')).href),
+    readdir(join(SRC, 'pages')).then((l) => l.filter((f) => f.endsWith('.mjs')).sort()),
+  ]);
+  const pageGroups = await Promise.all(
+    pageFiles.map(async (f) => {
+      const mod = await import(pathToFileURL(join(SRC, 'pages', f)).href);
+      return [].concat(await mod.default(ctx));
+    }),
+  );
+  const pages = pageGroups.flat();
 
-  for (const page of pages) {
-    const html = renderPage(page, ctx);
-    const file = page.output ?? (page.path === '/' ? 'index.html' : `${page.path.replace(/^\/|\/$/g, '')}/index.html`);
-    await mkdir(dirname(join(out, file)), { recursive: true });
-    await writeFile(join(out, file), html);
-  }
+  const renderedDocs = new Map();
+  await Promise.all(
+    pages.map(async (page) => {
+      const html = renderPage(page, ctx);
+      const file = page.output ?? (page.path === '/' ? 'index.html' : `${page.path.replace(/^\/|\/$/g, '')}/index.html`);
+      const fullPath = join(out, file);
+      renderedDocs.set(fullPath, html);
+      await mkdir(dirname(fullPath), { recursive: true });
+      await writeFile(fullPath, html);
+    }),
+  );
 
   // sitemap.xml and robots.txt
   const today = new Date().toISOString().slice(0, 10);
@@ -194,10 +211,12 @@ ${inSitemap
   .join('\n')}
 </urlset>
 `;
-  await writeFile(join(out, 'sitemap.xml'), sitemap);
-  await writeFile(join(out, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${abs('/sitemap.xml')}\n`);
+  await Promise.all([
+    writeFile(join(out, 'sitemap.xml'), sitemap),
+    writeFile(join(out, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${abs('/sitemap.xml')}\n`),
+  ]);
 
-  await checkLinks(out, config, warn);
+  await checkLinks(out, config, warn, renderedDocs);
 
   await rm(DIST, { recursive: true, force: true });
   await rename(out, DIST);
@@ -208,7 +227,7 @@ ${inSitemap
 
 // Every internal href/src in the built HTML must resolve to a file in dist,
 // and every #fragment to an id on the target page.
-async function checkLinks(out, config, warn) {
+async function checkLinks(out, config, warn, renderedDocs = new Map()) {
   const files = [];
   const walk = async (d) => {
     for (const e of await readdir(d, { withFileTypes: true })) {
@@ -221,11 +240,13 @@ async function checkLinks(out, config, warn) {
   const htmlFiles = files.filter((f) => f.endsWith('.html'));
   const ids = new Map();
   const docs = new Map();
-  for (const f of htmlFiles) {
-    const html = await readFile(f, 'utf8');
-    docs.set(f, html);
-    ids.set(f, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])));
-  }
+  await Promise.all(
+    htmlFiles.map(async (f) => {
+      const html = renderedDocs.get(f) ?? (await readFile(f, 'utf8'));
+      docs.set(f, html);
+      ids.set(f, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])));
+    }),
+  );
   const base = config.basePath;
   const resolveTarget = (pathname) => {
     if (base && !pathname.startsWith(base + '/') && pathname !== base) return null;
@@ -343,18 +364,25 @@ async function sendFile(req, res, file, st, status, dev, gzCache) {
     'x-content-type-options': 'nosniff',
   };
   if (ext === '.html') {
-    let html = await readFile(file, 'utf8');
-    if (dev) html = html.replace('</body>', '<script src="/__dev/reload.js"></script>\n</body>');
-    return sendBody(req, res, status, headers, Buffer.from(html), true);
+    const key = `${file}:${st.mtimeMs}:${dev ? 1 : 0}`;
+    let entry = gzCache.get(key);
+    if (!entry) {
+      let html = await readFile(file, 'utf8');
+      if (dev) html = html.replace('</body>', '<script src="/__dev/reload.js"></script>\n</body>');
+      const raw = Buffer.from(html);
+      entry = { raw, gz: null };
+      gzCache.set(key, entry);
+    }
+    return sendCachedBody(req, res, status, headers, entry);
   }
   if (COMPRESSIBLE.has(ext)) {
     const key = `${file}:${st.mtimeMs}`;
-    let body = gzCache.get(key);
-    if (!body) {
-      body = await readFile(file);
-      gzCache.set(key, body);
+    let entry = gzCache.get(key);
+    if (!entry) {
+      entry = { raw: await readFile(file), gz: null };
+      gzCache.set(key, entry);
     }
-    return sendBody(req, res, status, headers, body, true);
+    return sendCachedBody(req, res, status, headers, entry);
   }
   headers['accept-ranges'] = 'bytes';
   res.writeHead(status, { ...headers, 'content-length': st.size });
@@ -362,9 +390,9 @@ async function sendFile(req, res, file, st, status, dev, gzCache) {
   createReadStream(file).pipe(res);
 }
 
-function sendBody(req, res, status, headers, body, compressible) {
-  const gzip = compressible && /\bgzip\b/.test(req.headers?.['accept-encoding'] ?? '');
-  const data = gzip ? gzipSync(body, { level: 9 }) : body;
+function sendCachedBody(req, res, status, headers, entry) {
+  const gzip = /\bgzip\b/.test(req.headers?.['accept-encoding'] ?? '');
+  const data = gzip ? (entry.gz ??= gzipSync(entry.raw, { level: 9 })) : entry.raw;
   res.writeHead(status, {
     ...headers,
     ...(gzip ? { 'content-encoding': 'gzip', vary: 'Accept-Encoding' } : {}),

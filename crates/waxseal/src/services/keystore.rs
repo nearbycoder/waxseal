@@ -24,7 +24,7 @@ impl KeyStore for SystemKeyStore {
     }
 
     fn delete(&self, _account: &str) -> Result<(), String> {
-        Credentials::system().delete(KEYCHAIN_SERVICE).map_err(|e| e.to_string())
+        Credentials::system().delete(KEYCHAIN_SERVICE).map(|_| ()).map_err(|e| e.to_string())
     }
 }
 
