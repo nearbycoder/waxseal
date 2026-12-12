@@ -1,28 +1,56 @@
 //! Downmixing and streaming sample-rate conversion to 16 kHz.
 //!
-//! A windowed-sinc (Blackman) interpolator with a cutoff just below the output Nyquist
-//! frequency: plenty for speech recognition, cheap (a few million multiply-adds per second),
-//! and it works for any input rate, integer ratio or not.
+//! A precomputed polyphase windowed-sinc (Blackman) FIR interpolator with a cutoff just below
+//! the output Nyquist frequency: exact zero-trig FIR for integer ratios (48 kHz → 16 kHz,
+//! 32 kHz → 16 kHz) and 256-phase linearly interpolated LUT for fractional ratios (44.1 kHz →
+//! 16 kHz, etc.).
 
 use std::f64::consts::PI;
 
+const LUT_PHASES: usize = 256;
+
 /// Averages interleaved `channels` into mono.
 pub fn downmix(interleaved: &[f32], channels: usize, out: &mut Vec<f32>) {
-    if channels <= 1 {
-        out.extend_from_slice(interleaved);
-        return;
+    match channels {
+        0 | 1 => out.extend_from_slice(interleaved),
+        2 => {
+            out.reserve(interleaved.len() / 2);
+            for &[l, r] in interleaved.as_chunks::<2>().0 {
+                out.push((l + r) * 0.5);
+            }
+        }
+        ch => {
+            out.reserve(interleaved.len() / ch);
+            let inv = 1.0 / ch as f32;
+            for frame in interleaved.chunks_exact(ch) {
+                out.push(frame.iter().sum::<f32>() * inv);
+            }
+        }
     }
-    let inv = 1.0 / channels as f32;
-    for frame in interleaved.chunks_exact(channels) {
-        out.push(frame.iter().sum::<f32>() * inv);
+}
+
+fn kernel(x: f64, half: usize, cutoff: f64) -> f64 {
+    // sinc(cutoff * x) * cutoff, Blackman window over [-half, half].
+    let w = half as f64;
+    if x.abs() >= w {
+        return 0.0;
     }
+    let sinc = if x.abs() < 1e-9 { 1.0 } else { (PI * cutoff * x).sin() / (PI * cutoff * x) };
+    let n = (x + w) / (2.0 * w);
+    let window = 0.42 - 0.5 * (2.0 * PI * n).cos() + 0.08 * (4.0 * PI * n).cos();
+    cutoff * sinc * window
 }
 
 pub struct Resampler {
     ratio: f64,
-    /// Half-width of the filter in input samples.
+    /// Half-width of the filter in input samples (`taps = 2 * half`).
     half: usize,
-    cutoff: f64,
+    taps: usize,
+    /// True when `ratio` is an exact integer (e.g. 48 kHz → 16 kHz = 3): phase is always 0.
+    integer_ratio: bool,
+    /// Polyphase FIR coefficients: 1 phase of `taps` floats when `integer_ratio`, else
+    /// `(LUT_PHASES + 1) * taps` floats for linear phase interpolation.
+    table: Vec<f32>,
     /// Input samples not yet fully consumed, starting at absolute index `base`.
     buf: Vec<f32>,
     base: u64,
@@ -32,28 +60,30 @@ pub struct Resampler {
 
 impl Resampler {
     pub fn new(in_rate: u32, out_rate: u32) -> Self {
+        if in_rate == 0 || out_rate == 0 || in_rate == out_rate {
+            return Self { ratio: 1.0, half: 0, taps: 0, integer_ratio: true, table: Vec::new(), buf: Vec::new(), base: 0, pos: 0.0 };
+        }
         let ratio = in_rate as f64 / out_rate as f64;
         // Cutoff relative to the input rate's Nyquist: below the output Nyquist when
         // downsampling, with a little guard band.
         let cutoff = if ratio > 1.0 { 0.92 / ratio } else { 0.92 };
         let half = ((16.0 * ratio.max(1.0)).ceil() as usize).max(8);
-        Self { ratio, half, cutoff, buf: Vec::new(), base: 0, pos: 0.0 }
+        let taps = 2 * half;
+        let integer_ratio = (ratio - ratio.round()).abs() < 1e-9;
+        let phases = if integer_ratio { 1 } else { LUT_PHASES + 1 };
+        let mut table = Vec::with_capacity(phases * taps);
+        for p in 0..phases {
+            let frac = if integer_ratio { 0.0 } else { p as f64 / LUT_PHASES as f64 };
+            for t in 0..taps {
+                let x = frac + (half as i64 - 1 - t as i64) as f64;
+                table.push(kernel(x, half, cutoff) as f32);
+            }
+        }
+        Self { ratio, half, taps, integer_ratio, table, buf: Vec::new(), base: 0, pos: 0.0 }
     }
 
     pub fn is_passthrough(&self) -> bool {
         (self.ratio - 1.0).abs() < 1e-9
-    }
-
-    fn kernel(&self, x: f64) -> f64 {
-        // sinc(cutoff * x) * cutoff, Blackman window over [-half, half].
-        let w = self.half as f64;
-        if x.abs() >= w {
-            return 0.0;
-        }
-        let sinc = if x.abs() < 1e-9 { 1.0 } else { (PI * self.cutoff * x).sin() / (PI * self.cutoff * x) };
-        let n = (x + w) / (2.0 * w);
-        let window = 0.42 - 0.5 * (2.0 * PI * n).cos() + 0.08 * (4.0 * PI * n).cos();
-        self.cutoff * sinc * window
     }
 
     /// Feeds mono input and appends every output sample that can now be computed.
@@ -64,27 +94,62 @@ impl Resampler {
         }
         self.buf.extend_from_slice(input);
         let end = self.base + self.buf.len() as u64;
+        let est_out = ((input.len() as f64) / self.ratio).ceil() as usize + 2;
+        out.reserve(est_out);
+        let half = self.half;
+        let taps = self.taps;
+        let half_i64 = half as i64;
         loop {
             let center = self.pos.floor() as i64;
             // Need input up to center + half.
-            if (center + self.half as i64) as u64 >= end {
+            if (center + half_i64) as u64 >= end {
                 break;
             }
-            let lo = center - self.half as i64 + 1;
-            let hi = center + self.half as i64;
-            let mut acc = 0.0f64;
-            for k in lo..=hi {
-                if k < self.base as i64 {
-                    continue; // before the stream started: silence
+            let lo = center - half_i64 + 1;
+            let acc = if self.integer_ratio {
+                let coeffs = &self.table[..taps];
+                if lo >= self.base as i64 {
+                    let start = (lo as u64 - self.base) as usize;
+                    let slice = &self.buf[start..start + taps];
+                    slice.iter().zip(coeffs).map(|(&s, &w)| s * w).sum::<f32>()
+                } else {
+                    let skip = (self.base as i64 - lo) as usize;
+                    let slice = &self.buf[..taps - skip];
+                    slice.iter().zip(&coeffs[skip..]).map(|(&s, &w)| s * w).sum::<f32>()
                 }
-                let s = self.buf[(k as u64 - self.base) as usize] as f64;
-                acc += s * self.kernel(self.pos - k as f64);
-            }
-            out.push(acc as f32);
+            } else {
+                let frac = self.pos - center as f64;
+                let scaled = frac * LUT_PHASES as f64;
+                let p0 = (scaled as usize).min(LUT_PHASES - 1);
+                let alpha = (scaled - p0 as f64) as f32;
+                let c0 = &self.table[p0 * taps..(p0 + 1) * taps];
+                let c1 = &self.table[(p0 + 1) * taps..(p0 + 2) * taps];
+                if lo >= self.base as i64 {
+                    let start = (lo as u64 - self.base) as usize;
+                    let slice = &self.buf[start..start + taps];
+                    let (mut a0, mut a1) = (0.0f32, 0.0f32);
+                    for i in 0..taps {
+                        let s = slice[i];
+                        a0 += s * c0[i];
+                        a1 += s * c1[i];
+                    }
+                    a0 + (a1 - a0) * alpha
+                } else {
+                    let skip = (self.base as i64 - lo) as usize;
+                    let slice = &self.buf[..taps - skip];
+                    let (mut a0, mut a1) = (0.0f32, 0.0f32);
+                    for (i, &s) in slice.iter().enumerate() {
+                        a0 += s * c0[skip + i];
+                        a1 += s * c1[skip + i];
+                    }
+                    a0 + (a1 - a0) * alpha
+                }
+            };
+            out.push(acc);
             self.pos += self.ratio;
         }
         // Drop input no longer needed.
-        let keep_from = (self.pos.floor() as i64 - self.half as i64).max(self.base as i64) as u64;
+        let keep_from = (self.pos.floor() as i64 - half_i64).max(self.base as i64) as u64;
         let drop = (keep_from - self.base) as usize;
         if drop > 0 {
             self.buf.drain(..drop.min(self.buf.len()));
@@ -106,11 +171,13 @@ impl ToSpeech {
     }
 
     pub fn process(&mut self, interleaved: &[f32], out: &mut Vec<f32>) {
+        if self.channels == 1 {
+            self.resampler.process(interleaved, out);
+            return;
+        }
         self.mono.clear();
         downmix(interleaved, self.channels, &mut self.mono);
-        let mono = std::mem::take(&mut self.mono);
-        self.resampler.process(&mono, out);
-        self.mono = mono;
+        self.resampler.process(&self.mono, out);
     }
 }
 

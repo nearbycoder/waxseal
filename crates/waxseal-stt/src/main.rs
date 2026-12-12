@@ -43,6 +43,7 @@ fn parse_args() -> Result<Args> {
     if args.model.is_empty() {
         return Err(anyhow!("--model is required"));
     }
+    args.threads = args.threads.max(1);
     Ok(args)
 }
 
@@ -61,8 +62,19 @@ fn backend_name(gpu: bool) -> &'static str {
 }
 
 /// Transcribes `pcm` (16 kHz mono) and returns segments with times relative to its start.
-fn transcribe(state: &mut WhisperState, pcm: &[i16], language: &str, prompt: &str, threads: i32) -> Result<(String, Vec<TranscribedSegment>)> {
-    let mut samples: Vec<f32> = pcm.iter().map(|&s| s as f32 / 32768.0).collect();
+/// Reuses `samples` across chunks to avoid repeated allocations.
+fn transcribe(
+    state: &mut WhisperState,
+    pcm: &[i16],
+    samples: &mut Vec<f32>,
+    language: &str,
+    prompt: &str,
+    threads: i32,
+) -> Result<(String, Vec<TranscribedSegment>)> {
+    samples.clear();
+    let target_len = pcm.len().max(17_600);
+    samples.reserve(target_len.saturating_sub(samples.capacity()));
+    samples.extend(pcm.iter().map(|&s| s as f32 / 32768.0));
     // whisper.cpp wants at least a second of audio; pad short chunks with silence.
     if samples.len() < 17_600 {
         samples.resize(17_600, 0.0);
@@ -82,7 +94,7 @@ fn transcribe(state: &mut WhisperState, pcm: &[i16], language: &str, prompt: &st
     if !prompt.trim().is_empty() {
         params.set_initial_prompt(prompt);
     }
-    state.full(params, &samples).context("transcribing")?;
+    state.full(params, samples).context("transcribing")?;
     let lang = whisper_rs::get_lang_str(state.full_lang_id_from_state()).unwrap_or(if language == "auto" { "en" } else { language }).to_owned();
     let mut segments = Vec::new();
     for seg in state.as_iter() {
@@ -117,6 +129,7 @@ fn run() -> Result<()> {
     let mut state = ctx.create_state().context("creating the whisper state")?;
     let name = std::path::Path::new(&args.model).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
 
+    let mut sample_buf = Vec::with_capacity(16_000 * 30);
     if let Some(file) = &args.file {
         let reader = hound::WavReader::open(file)?;
         let spec = reader.spec();
@@ -125,7 +138,7 @@ fn run() -> Result<()> {
         }
         let pcm: Vec<i16> = reader.into_samples::<i16>().collect::<Result<_, _>>()?;
         let t = Instant::now();
-        let (lang, segs) = transcribe(&mut state, &pcm, &args.language, "", args.threads)?;
+        let (lang, segs) = transcribe(&mut state, &pcm, &mut sample_buf, &args.language, "", args.threads)?;
         for s in &segs {
             println!("[{:>6} → {:>6}] {}", s.start_ms, s.end_ms, s.text);
         }
@@ -133,16 +146,14 @@ fn run() -> Result<()> {
         return Ok(());
     }
 
-    ipc::write_reply(
-        &mut io::stdout().lock(),
-        &Reply::Ready { model: name, backend: backend_name(args.gpu).into(), n_ctx: 0, load_secs: started.elapsed().as_secs_f32() },
-    )?;
+    let mut stdout = io::stdout().lock();
+    ipc::write_reply(&mut stdout, &Reply::Ready { model: name, backend: backend_name(args.gpu).into(), n_ctx: 0, load_secs: started.elapsed().as_secs_f32() })?;
     let mut stdin = BufReader::new(io::stdin().lock());
     while let Some((req, pcm)) = ipc::read_request(&mut stdin)? {
         match req {
             Request::Transcribe { id, offset_ms, language, prompt, .. } => {
                 let t = Instant::now();
-                let reply = match transcribe(&mut state, &pcm, &language, &prompt, args.threads) {
+                let reply = match transcribe(&mut state, &pcm, &mut sample_buf, &language, &prompt, args.threads) {
                     Ok((lang, mut segments)) => {
                         let len_ms = pcm.len() as u64 * 1000 / ipc::SAMPLE_RATE as u64;
                         for s in &mut segments {
@@ -153,11 +164,11 @@ fn run() -> Result<()> {
                     }
                     Err(e) => Reply::Error { id: Some(id), message: format!("{e:#}") },
                 };
-                ipc::write_reply(&mut io::stdout().lock(), &reply)?;
+                ipc::write_reply(&mut stdout, &reply)?;
             }
             Request::Shutdown => break,
             Request::Complete { id, .. } => {
-                ipc::write_reply(&mut io::stdout().lock(), &Reply::Error { id: Some(id), message: "this is the speech engine".into() })?;
+                ipc::write_reply(&mut stdout, &Reply::Error { id: Some(id), message: "this is the speech engine".into() })?;
             }
         }
     }

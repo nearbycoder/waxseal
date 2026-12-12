@@ -11,6 +11,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use waxseal_core::crypto::{self, DataKey, StreamInfo, StreamSealer};
+use zeroize::Zeroizing;
 
 use crate::capture::Source;
 
@@ -22,6 +23,10 @@ pub struct SealedWriter {
     channels: u8,
     me: VecDeque<f32>,
     them: VecDeque<f32>,
+    /// Reused per-second plaintext PCM scratch buffer, zeroized on drop.
+    pcm_buf: Zeroizing<Vec<u8>>,
+    /// Reused per-second sealed ciphertext output buffer.
+    ct_buf: Vec<u8>,
     frames: u64,
 }
 
@@ -36,7 +41,18 @@ impl SealedWriter {
         let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
         file.write_all(sealer.header())?;
         file.flush()?;
-        Ok(Self { file, sealer, channels, me: VecDeque::new(), them: VecDeque::new(), frames: 0 })
+        let cap = RATE as usize * 2;
+        let second_bytes = RATE as usize * 2 * channels.max(1) as usize;
+        Ok(Self {
+            file,
+            sealer,
+            channels,
+            me: VecDeque::with_capacity(cap),
+            them: if channels > 1 { VecDeque::with_capacity(cap) } else { VecDeque::new() },
+            pcm_buf: Zeroizing::new(Vec::with_capacity(second_bytes)),
+            ct_buf: Vec::with_capacity(second_bytes + 4 + crypto::TAG_LEN),
+            frames: 0,
+        })
     }
 
     pub fn duration_ms(&self) -> u64 {
@@ -72,17 +88,22 @@ impl SealedWriter {
                 return Ok(());
             }
             let n = avail.min(second);
-            let mut bytes = Vec::with_capacity(n * 2 * self.channels as usize);
-            for _ in 0..n {
-                let l = self.me.pop_front().unwrap_or(0.0);
-                bytes.extend_from_slice(&to_i16(l).to_le_bytes());
-                if self.channels == 2 {
+            self.pcm_buf.clear();
+            if self.channels == 1 {
+                for _ in 0..n {
+                    let l = self.me.pop_front().unwrap_or(0.0);
+                    self.pcm_buf.extend_from_slice(&to_i16(l).to_le_bytes());
+                }
+            } else {
+                for _ in 0..n {
+                    let l = self.me.pop_front().unwrap_or(0.0);
                     let r = self.them.pop_front().unwrap_or(0.0);
-                    bytes.extend_from_slice(&to_i16(r).to_le_bytes());
+                    self.pcm_buf.extend_from_slice(&to_i16(l).to_le_bytes());
+                    self.pcm_buf.extend_from_slice(&to_i16(r).to_le_bytes());
                 }
             }
-            let sealed = self.sealer.push(&bytes).map_err(io::Error::other)?;
-            self.file.write_all(&sealed)?;
+            self.sealer.push_into(&self.pcm_buf, &mut self.ct_buf).map_err(io::Error::other)?;
+            self.file.write_all(&self.ct_buf)?;
             self.file.flush()?;
             self.frames += n as u64;
         }
@@ -109,20 +130,31 @@ pub struct Decoded {
 
 impl Decoded {
     pub fn duration_ms(&self) -> u64 {
-        self.samples.len() as u64 * 1000 / (self.sample_rate as u64 * self.channels.max(1) as u64)
+        let denom = self.sample_rate as u64 * self.channels.max(1) as u64;
+        (self.samples.len() as u64 * 1000).checked_div(denom).unwrap_or(0)
     }
 
     /// One channel (0 = me/room, 1 = them) as f32, for re-transcription.
     pub fn channel_f32(&self, ch: usize) -> Vec<f32> {
         let n = self.channels.max(1) as usize;
-        self.samples.iter().skip(ch.min(n - 1)).step_by(n).map(|&s| s as f32 / 32768.0).collect()
+        let idx = ch.min(n - 1);
+        let mut out = Vec::with_capacity(self.samples.len() / n);
+        if n == 1 {
+            out.extend(self.samples.iter().map(|&s| s as f32 / 32768.0));
+        } else {
+            out.extend(self.samples.chunks_exact(n).map(|frame| frame[idx] as f32 / 32768.0));
+        }
+        out
     }
 }
 
 pub fn read(path: &Path, key: &DataKey, context: &str) -> io::Result<Decoded> {
-    let bytes = std::fs::read(path)?;
-    let opened = crypto::open_stream(key, context, &bytes).map_err(io::Error::other)?;
-    let samples = opened.data.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    let opened = {
+        let bytes = std::fs::read(path)?;
+        crypto::open_stream(key, context, &bytes).map_err(io::Error::other)?
+    };
+    let data = Zeroizing::new(opened.data);
+    let samples = data.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
     Ok(Decoded { sample_rate: opened.info.sample_rate, channels: opened.info.channels, samples, complete: opened.complete })
 }
 

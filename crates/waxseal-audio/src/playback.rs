@@ -14,6 +14,8 @@ use crate::sealed::Decoded;
 struct Shared {
     /// Playback position in source frames, as f64 bits.
     pos: AtomicU64,
+    /// Incremented by `seek_ms` so an in-flight audio callback never overwrites a concurrent seek.
+    seek_gen: AtomicU64,
     playing: AtomicBool,
     finished: AtomicBool,
 }
@@ -29,7 +31,15 @@ pub struct Playback {
 impl Playback {
     /// Opens the default output for `audio` (paused at the start).
     pub fn new(audio: Decoded) -> Result<Playback, String> {
-        let shared = Arc::new(Shared { pos: AtomicU64::new(0f64.to_bits()), playing: AtomicBool::new(false), finished: AtomicBool::new(false) });
+        if audio.sample_rate == 0 {
+            return Err("invalid audio sample rate".into());
+        }
+        let shared = Arc::new(Shared {
+            pos: AtomicU64::new(0f64.to_bits()),
+            seek_gen: AtomicU64::new(0),
+            playing: AtomicBool::new(false),
+            finished: AtomicBool::new(false),
+        });
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
         let rate = audio.sample_rate;
@@ -49,37 +59,62 @@ impl Playback {
                     let _ = ready_tx.send(Err("couldn't read the output format".into()));
                     return;
                 };
-                let out_rate = config.sample_rate() as f64;
-                let out_ch = config.channels() as usize;
+                let out_rate = config.sample_rate().max(1) as f64;
+                let out_ch = config.channels().max(1) as usize;
                 let step = rate as f64 / out_rate;
                 let sh2 = sh.clone();
                 let samples2 = samples.clone();
                 let render = move |out: &mut [f32]| {
-                    let playing = sh2.playing.load(Ordering::Relaxed);
-                    let mut pos = f64::from_bits(sh2.pos.load(Ordering::Relaxed));
-                    for frame in out.chunks_mut(out_ch) {
-                        let mut l = 0.0f32;
-                        let mut r = 0.0f32;
-                        if playing {
-                            let i = pos as u64;
-                            if i + 1 >= frames {
-                                sh2.playing.store(false, Ordering::Relaxed);
-                                sh2.finished.store(true, Ordering::Relaxed);
-                            } else {
-                                let t = (pos - i as f64) as f32;
-                                let at = |k: u64, c: usize| samples2[(k as usize) * channels + c.min(channels - 1)] as f32 / 32768.0;
-                                l = at(i, 0) * (1.0 - t) + at(i + 1, 0) * t;
-                                r = at(i, 1) * (1.0 - t) + at(i + 1, 1) * t;
-                                pos += step;
-                            }
-                        }
-                        // Both voices centred: a call reads better mixed than split L/R.
-                        let mono = if channels == 2 { (l + r) * 0.5 } else { l };
-                        for (c, s) in frame.iter_mut().enumerate() {
-                            *s = if out_ch >= 2 && channels == 2 { if c % 2 == 0 { mono * 0.9 + l * 0.1 } else { mono * 0.9 + r * 0.1 } } else { mono };
-                        }
+                    if !sh2.playing.load(Ordering::Relaxed) {
+                        out.fill(0.0);
+                        return;
                     }
-                    sh2.pos.store(pos.to_bits(), Ordering::Relaxed);
+                    let gen_before = sh2.seek_gen.load(Ordering::Acquire);
+                    let start_bits = sh2.pos.load(Ordering::Relaxed);
+                    let mut pos = f64::from_bits(start_bits);
+                    let mut ended = false;
+                    let scale = 1.0 / 32768.0;
+                    for frame in out.chunks_mut(out_ch) {
+                        if ended {
+                            frame.fill(0.0);
+                            continue;
+                        }
+                        let i = pos as u64;
+                        if i + 1 >= frames {
+                            sh2.playing.store(false, Ordering::Relaxed);
+                            sh2.finished.store(true, Ordering::Relaxed);
+                            ended = true;
+                            frame.fill(0.0);
+                            continue;
+                        }
+                        let t = (pos - i as f64) as f32;
+                        let one_minus_t = 1.0 - t;
+                        let idx0 = (i as usize) * channels;
+                        let idx1 = idx0 + channels;
+                        if channels == 2 {
+                            let l = (samples2[idx0] as f32 * one_minus_t + samples2[idx1] as f32 * t) * scale;
+                            let r = (samples2[idx0 + 1] as f32 * one_minus_t + samples2[idx1 + 1] as f32 * t) * scale;
+                            // Both voices centred: a call reads better mixed than split L/R.
+                            let mono = (l + r) * 0.5;
+                            if out_ch >= 2 {
+                                let out_l = mono * 0.9 + l * 0.1;
+                                let out_r = mono * 0.9 + r * 0.1;
+                                for (c, s) in frame.iter_mut().enumerate() {
+                                    *s = if c % 2 == 0 { out_l } else { out_r };
+                                }
+                            } else {
+                                frame[0] = mono;
+                            }
+                        } else {
+                            let mono = (samples2[idx0] as f32 * one_minus_t + samples2[idx1] as f32 * t) * scale;
+                            frame.fill(mono);
+                        }
+                        pos += step;
+                    }
+                    // Only commit the advanced position if no concurrent seek intervened.
+                    if sh2.seek_gen.load(Ordering::Acquire) == gen_before {
+                        let _ = sh2.pos.compare_exchange(start_bits, pos.to_bits(), Ordering::Relaxed, Ordering::Relaxed);
+                    }
                 };
                 let stream_config: cpal::StreamConfig = config.config();
                 let stream = match config.sample_format() {
@@ -87,7 +122,7 @@ impl Playback {
                         device.build_output_stream::<f32, _, _>(stream_config, move |out: &mut [f32], _| render(out), |_| {}, Some(Duration::from_secs(5)))
                     }
                     cpal::SampleFormat::I16 => {
-                        let mut buf = Vec::new();
+                        let mut buf = Vec::with_capacity(4096);
                         device.build_output_stream::<i16, _, _>(
                             stream_config,
                             move |out: &mut [i16], _| {
@@ -145,14 +180,18 @@ impl Playback {
         let frame = (ms * self.rate as u64 / 1000).min(self.frames.saturating_sub(1));
         self.shared.finished.store(false, Ordering::Relaxed);
         self.shared.pos.store((frame as f64).to_bits(), Ordering::Relaxed);
+        self.shared.seek_gen.fetch_add(1, Ordering::Release);
     }
 
     pub fn position_ms(&self) -> u64 {
+        if self.rate == 0 {
+            return 0;
+        }
         (f64::from_bits(self.shared.pos.load(Ordering::Relaxed)) * 1000.0 / self.rate as f64) as u64
     }
 
     pub fn duration_ms(&self) -> u64 {
-        self.frames * 1000 / self.rate as u64
+        (self.frames * 1000).checked_div(self.rate as u64).unwrap_or(0)
     }
 }
 

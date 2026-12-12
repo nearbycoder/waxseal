@@ -12,6 +12,7 @@ publish.workspace = true
 waxseal-core = { workspace = true }
 hound = { workspace = true }
 thiserror = { workspace = true }
+zeroize = { workspace = true }
 symphonia = { version = "0.6", default-features = false, features = ["aac", "aiff", "alac", "caf", "flac", "isomp4", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"] }
 
 # Core Audio (process taps for system audio) on macOS, WASAPI (loopback) on Windows.

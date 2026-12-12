@@ -12,7 +12,7 @@
 //! Streams live on a capture thread for the length of a recording; audio callbacks only
 //! convert and forward packets.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -92,6 +92,8 @@ pub struct Capture {
     pub levels: Arc<Levels>,
     pub mic: Arc<Mutex<SourceState>>,
     pub system: Arc<Mutex<SourceState>>,
+    /// Incremented whenever `mic` or `system` changes, so callers don't lock mutexes on every tick.
+    pub state_version: Arc<AtomicU64>,
 }
 
 fn host() -> cpal::Host {
@@ -182,11 +184,17 @@ impl Converter {
     }
 }
 
-fn build(device: &cpal::Device, config: &cpal::SupportedStreamConfig, mut conv: Converter, errors: Sender<(Source, String)>) -> Result<cpal::Stream, String> {
-    let source = conv.source;
+fn build(
+    device: &cpal::Device,
+    config: &cpal::SupportedStreamConfig,
+    mut conv: Converter,
+    state: Arc<Mutex<SourceState>>,
+    state_version: Arc<AtomicU64>,
+) -> Result<cpal::Stream, String> {
     let stream_config: cpal::StreamConfig = config.config();
     let err = move |e: cpal::Error| {
-        let _ = errors.send((source, e.to_string()));
+        *state.lock().unwrap_or_else(|e| e.into_inner()) = SourceState::Failed(e.to_string());
+        state_version.fetch_add(1, Ordering::Release);
     };
     macro_rules! stream {
         ($t:ty, $conv:expr) => {{
@@ -207,7 +215,17 @@ fn build(device: &cpal::Device, config: &cpal::SupportedStreamConfig, mut conv: 
         }};
     }
     match config.sample_format() {
-        cpal::SampleFormat::F32 => stream!(f32, |s: &f32| *s),
+        // Zero-copy fast path for the native F32 format on macOS Core Audio and Windows WASAPI.
+        cpal::SampleFormat::F32 => device
+            .build_input_stream::<f32, _, _>(
+                stream_config,
+                move |data: &[f32], _| {
+                    conv.push(data);
+                },
+                err,
+                Some(Duration::from_secs(5)),
+            )
+            .map_err(|e| e.to_string()),
         cpal::SampleFormat::I16 => stream!(i16, |s: &i16| *s as f32 / 32768.0),
         cpal::SampleFormat::I32 => stream!(i32, |s: &i32| *s as f32 / 2_147_483_648.0),
         cpal::SampleFormat::U16 => stream!(u16, |s: &u16| (*s as f32 - 32768.0) / 32768.0),
@@ -222,7 +240,8 @@ fn start_source(
     opts: &CaptureOptions,
     tx: &Sender<Packet>,
     levels: &Arc<Levels>,
-    errors: &Sender<(Source, String)>,
+    state: Arc<Mutex<SourceState>>,
+    state_version: Arc<AtomicU64>,
 ) -> Result<(cpal::Stream, SourceState), String> {
     let device = match source {
         Source::Mic => find_mic(host, opts.mic_device.as_deref()).ok_or("no microphone found")?,
@@ -243,12 +262,12 @@ fn start_source(
     let conv = Converter {
         source,
         to_speech: ToSpeech::new(rate, channels),
-        scratch: Vec::with_capacity(8192),
+        scratch: if config.sample_format() == cpal::SampleFormat::F32 { Vec::new() } else { Vec::with_capacity(8192) },
         out: Vec::with_capacity(4096),
         tx: tx.clone(),
         levels: levels.clone(),
     };
-    let stream = build(&device, &config, conv, errors.clone())?;
+    let stream = build(&device, &config, conv, state, state_version)?;
     stream.play().map_err(|e| e.to_string())?;
     Ok((stream, SourceState::Running { device: device_name(&device), rate, channels }))
 }
@@ -263,39 +282,39 @@ impl Capture {
         let levels = Arc::new(Levels::default());
         let mic_state = Arc::new(Mutex::new(SourceState::Off));
         let system_state = Arc::new(Mutex::new(SourceState::Off));
-        let stop_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let state_version = Arc::new(AtomicU64::new(0));
         let mut threads = Vec::new();
+        let mut source_stops: Vec<Sender<()>> = Vec::new();
         let mut ready = Vec::new();
         for (source, wanted, state) in [(Source::Mic, opts.mic, mic_state.clone()), (Source::System, opts.system, system_state.clone())] {
             if !wanted {
                 continue;
             }
             let (ready_tx, ready_rx) = mpsc::channel::<bool>();
+            let (src_stop_tx, src_stop_rx) = mpsc::channel::<()>();
+            source_stops.push(src_stop_tx);
             ready.push((source, ready_rx));
-            let (lv, tx, opts, stop) = (levels.clone(), tx.clone(), opts.clone(), stop_flag.clone());
+            let (lv, tx, opts, ver) = (levels.clone(), tx.clone(), opts.clone(), state_version.clone());
             let handle = std::thread::Builder::new()
                 .name(format!("waxseal-capture-{source:?}").to_lowercase())
                 .spawn(move || {
                     let host = host();
-                    let (err_tx, err_rx) = mpsc::channel::<(Source, String)>();
-                    let stream = match start_source(&host, source, &opts, &tx, &lv, &err_tx) {
+                    let stream = match start_source(&host, source, &opts, &tx, &lv, state.clone(), ver.clone()) {
                         Ok((stream, st)) => {
                             *state.lock().unwrap_or_else(|e| e.into_inner()) = st;
+                            ver.fetch_add(1, Ordering::Release);
                             let _ = ready_tx.send(true);
                             stream
                         }
                         Err(e) => {
                             *state.lock().unwrap_or_else(|e| e.into_inner()) = SourceState::Failed(e);
+                            ver.fetch_add(1, Ordering::Release);
                             let _ = ready_tx.send(false);
                             return;
                         }
                     };
-                    while !stop.load(Ordering::Relaxed) {
-                        std::thread::sleep(Duration::from_millis(100));
-                        while let Ok((_, e)) = err_rx.try_recv() {
-                            *state.lock().unwrap_or_else(|e| e.into_inner()) = SourceState::Failed(e);
-                        }
-                    }
+                    // Block with zero polling wakeups until stop is requested.
+                    let _ = src_stop_rx.recv();
                     drop(stream);
                 })
                 .map_err(|e| CaptureError::Start(e.to_string()))?;
@@ -308,16 +327,18 @@ impl Capture {
                 Err(_) => {
                     let state = if source == Source::Mic { &mic_state } else { &system_state };
                     *state.lock().unwrap_or_else(|e| e.into_inner()) = SourceState::Failed("timed out opening the device".into());
+                    state_version.fetch_add(1, Ordering::Release);
                 }
             }
         }
-        // The stop channel lets `stop()` wake a watcher; the flag stops the source threads.
-        let flag = stop_flag.clone();
+        // The stop channel wakes the watcher, which signals every source thread immediately.
         let watcher = std::thread::Builder::new()
             .name("waxseal-capture".into())
             .spawn(move || {
                 let _ = stop_rx.recv();
-                flag.store(true, Ordering::Relaxed);
+                for s in source_stops {
+                    let _ = s.send(());
+                }
                 for t in threads {
                     let _ = t.join();
                 }
@@ -332,7 +353,7 @@ impl Capture {
             };
             return Err(if mic_err.contains("no microphone") { CaptureError::NoMicrophone } else { CaptureError::Start(mic_err) });
         }
-        Ok(Capture { stop: stop_tx, thread: Some(watcher), levels, mic: mic_state, system: system_state })
+        Ok(Capture { stop: stop_tx, thread: Some(watcher), levels, mic: mic_state, system: system_state, state_version })
     }
 
     pub fn stop(mut self) {

@@ -44,10 +44,18 @@ pub fn decode_to_speech(path: &Path, progress: &mut dyn FnMut(f32)) -> Result<Ve
     let mut decoder = symphonia::default::get_codecs()
         .make_audio_decoder(audio_params, &AudioDecoderOptions::default())
         .map_err(|e| ImportError::Unsupported(e.to_string()))?;
-    let mut out = Vec::new();
+    // Pre-allocate the 16 kHz output vector when the container declares its length (capped at
+    // ~4 hours to avoid trusting corrupt headers with huge allocations).
+    let est_samples = total_frames
+        .zip(audio_params.sample_rate)
+        .filter(|&(frames, rate)| frames > 0 && rate > 0)
+        .map(|(frames, rate)| ((frames as u128 * 16_000 / rate as u128) as usize).min(16_000 * 3600 * 4))
+        .unwrap_or(0);
+    let mut out = Vec::with_capacity(est_samples);
     let mut buf: Vec<f32> = Vec::new();
     let mut conv: Option<ToSpeech> = None;
     let mut frames_done = 0u64;
+    let mut last_reported = -1.0f32;
     loop {
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
@@ -72,7 +80,11 @@ pub fn decode_to_speech(path: &Path, progress: &mut dyn FnMut(f32)) -> Result<Ve
         c.process(&buf, &mut out);
         frames_done += frames as u64;
         if let Some(total) = total_frames.filter(|t| *t > 0) {
-            progress((frames_done as f32 / total as f32).min(1.0));
+            let frac = (frames_done as f32 / total as f32).min(1.0);
+            if frac - last_reported >= 0.005 {
+                last_reported = frac;
+                progress(frac);
+            }
         }
     }
     progress(1.0);
