@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -37,6 +37,7 @@ pub struct Hub {
     engines: Arc<Engines>,
     session: Option<recorder::Session>,
     playback: Arc<Mutex<Option<(String, Playback)>>>,
+    playback_clock_gen: Arc<AtomicU64>,
     downloads: HashMap<ModelKind, Arc<AtomicBool>>,
     summaries: HashMap<String, Arc<AtomicBool>>,
 }
@@ -66,6 +67,7 @@ impl Hub {
             engines,
             session: None,
             playback: Arc::new(Mutex::new(None)),
+            playback_clock_gen: Arc::new(AtomicU64::new(0)),
             downloads: HashMap::new(),
             summaries: HashMap::new(),
         }
@@ -81,6 +83,14 @@ impl Hub {
 
     pub fn run(mut self, rx: Receiver<Cmd>) {
         self.report_models();
+        // Enumerate audio input devices off the UI thread so window startup never blocks on OS audio APIs.
+        {
+            let handle = self.handle.clone();
+            std::thread::Builder::new()
+                .name("waxseal-devices".into())
+                .spawn(move || emit(&handle, Event::Devices(waxseal_audio::capture::input_devices())))
+                .ok();
+        }
         super::keystore::remove_legacy_trial();
         // The window asks for the first update check at launch; after that, once a day for as
         // long as the app keeps running (in the menu bar for days, say).
@@ -334,17 +344,37 @@ impl Hub {
             }
             Cmd::Import(path, template) => self.import(path, template),
             Cmd::Export(m, format, include, path, header) => {
-                let md = notes::document_markdown(&m, include);
-                let meta = notes::doc_meta(&m, &header);
-                let result = match format {
-                    ExportFormat::Markdown => Ok(notes::standalone_markdown(&m, include, &header).into_bytes()),
-                    ExportFormat::Pdf => export::to_pdf(&md, &meta).map_err(|e| e.to_string()),
-                    ExportFormat::Docx => export::to_docx(&md, &meta).map_err(|e| e.to_string()),
-                };
-                match result.and_then(|bytes| std::fs::write(&path, bytes).map_err(|e| e.to_string())) {
-                    Ok(()) => self.toast(format!("Exported {}", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), false),
-                    Err(e) => self.toast(format!("Export failed: {e}"), true),
-                }
+                // Run PDF/DOCX/Markdown export off the hub thread so large meetings never stall
+                // saving, playback, or recording commands.
+                let handle = self.handle.clone();
+                std::thread::Builder::new()
+                    .name("waxseal-export".into())
+                    .spawn(move || {
+                        let result = match format {
+                            ExportFormat::Markdown => Ok(notes::standalone_markdown(&m, include, &header).into_bytes()),
+                            ExportFormat::Pdf => {
+                                let md = notes::document_markdown(&m, include);
+                                let meta = notes::doc_meta(&m, &header);
+                                export::to_pdf(&md, &meta).map_err(|e| e.to_string())
+                            }
+                            ExportFormat::Docx => {
+                                let md = notes::document_markdown(&m, include);
+                                let meta = notes::doc_meta(&m, &header);
+                                export::to_docx(&md, &meta).map_err(|e| e.to_string())
+                            }
+                        };
+                        match result.and_then(|bytes| std::fs::write(&path, bytes).map_err(|e| e.to_string())) {
+                            Ok(()) => emit(
+                                &handle,
+                                Event::Toast {
+                                    text: format!("Exported {}", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+                                    error: false,
+                                },
+                            ),
+                            Err(e) => emit(&handle, Event::Toast { text: format!("Export failed: {e}"), error: true }),
+                        }
+                    })
+                    .ok();
             }
             Cmd::Download(spec) => self.download(spec),
             Cmd::CancelDownload(kind) => {
@@ -369,10 +399,19 @@ impl Hub {
                 if !loaded {
                     self.play(id.clone());
                 }
-                if let Some((id, p)) = self.playback.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-                    p.seek_ms(ms);
-                    p.play();
-                    self.emit(Event::Playback { meeting_id: id.clone(), playing: true, position_ms: ms, duration_ms: p.duration_ms() });
+                let sought = {
+                    let guard = self.playback.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some((pid, p)) = guard.as_ref().filter(|(pid, _)| *pid == id) {
+                        p.seek_ms(ms);
+                        p.play();
+                        self.emit(Event::Playback { meeting_id: pid.clone(), playing: true, position_ms: ms, duration_ms: p.duration_ms() });
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if sought {
+                    self.spawn_playback_clock(id);
                 }
             }
             Cmd::TestSystemAudio => {
@@ -434,6 +473,31 @@ impl Hub {
             .ok();
     }
 
+    fn spawn_playback_clock(&self, id: String) {
+        let generation = self.playback_clock_gen.fetch_add(1, Ordering::Relaxed) + 1;
+        let (handle, pb, clock_gen) = (self.handle.clone(), self.playback.clone(), self.playback_clock_gen.clone());
+        std::thread::Builder::new()
+            .name("waxseal-playback-clock".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(Duration::from_millis(250));
+                    if clock_gen.load(Ordering::Relaxed) != generation {
+                        return;
+                    }
+                    let guard = pb.lock().unwrap_or_else(|e| e.into_inner());
+                    let Some((pid, p)) = guard.as_ref().filter(|(pid, _)| *pid == id) else {
+                        return;
+                    };
+                    let playing = p.is_playing();
+                    emit(&handle, Event::Playback { meeting_id: pid.clone(), playing, position_ms: p.position_ms(), duration_ms: p.duration_ms() });
+                    if !playing {
+                        return;
+                    }
+                }
+            })
+            .ok();
+    }
+
     fn play(&mut self, id: String) {
         let Some(store) = self.store.clone() else {
             return;
@@ -443,7 +507,9 @@ impl Hub {
             && *pid == id
         {
             p.play();
-            self.emit(Event::Playback { meeting_id: id, playing: true, position_ms: p.position_ms(), duration_ms: p.duration_ms() });
+            self.emit(Event::Playback { meeting_id: id.clone(), playing: true, position_ms: p.position_ms(), duration_ms: p.duration_ms() });
+            drop(slot);
+            self.spawn_playback_clock(id);
             return;
         }
         *slot = None;
@@ -453,25 +519,7 @@ impl Hub {
                 self.emit(Event::Playback { meeting_id: id.clone(), playing: true, position_ms: 0, duration_ms: p.duration_ms() });
                 *slot = Some((id.clone(), p));
                 drop(slot);
-                // Report the position while playing.
-                let (handle, pb) = (self.handle.clone(), self.playback.clone());
-                std::thread::Builder::new()
-                    .name("waxseal-playback-clock".into())
-                    .spawn(move || {
-                        loop {
-                            std::thread::sleep(Duration::from_millis(250));
-                            let guard = pb.lock().unwrap_or_else(|e| e.into_inner());
-                            let Some((pid, p)) = guard.as_ref().filter(|(pid, _)| *pid == id) else {
-                                return;
-                            };
-                            let playing = p.is_playing();
-                            emit(&handle, Event::Playback { meeting_id: pid.clone(), playing, position_ms: p.position_ms(), duration_ms: p.duration_ms() });
-                            if !playing {
-                                return;
-                            }
-                        }
-                    })
-                    .ok();
+                self.spawn_playback_clock(id);
             }
             Err(e) => self.toast(format!("Couldn't play the recording: {e}"), true),
         }
@@ -492,7 +540,9 @@ impl Hub {
                 m.status = MeetingStatus::Transcribing;
                 let id = m.id.clone();
                 emit(&handle, Event::JobProgress { meeting_id: id.clone(), job: Job::Importing { fraction: 0.0 } });
-                let pcm = match waxseal_audio::import::decode_to_speech(&path, &mut |_| {}) {
+                let pcm = match waxseal_audio::import::decode_to_speech(&path, &mut |f| {
+                    emit(&handle, Event::JobProgress { meeting_id: id.clone(), job: Job::Importing { fraction: f * 0.3 } });
+                }) {
                     Ok(p) => p,
                     Err(e) => {
                         emit(&handle, Event::JobFinished { meeting_id: id });
@@ -513,9 +563,11 @@ impl Hub {
                 chunks.extend(seg.flush());
                 let total = chunks.len().max(1);
                 let mut lang = "auto".to_owned();
+                let mut i16s: Vec<i16> = Vec::new();
                 for (i, chunk) in chunks.into_iter().enumerate() {
-                    emit(&handle, Event::JobProgress { meeting_id: id.clone(), job: Job::Importing { fraction: i as f32 / total as f32 } });
-                    let i16s: Vec<i16> = chunk.samples.iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
+                    emit(&handle, Event::JobProgress { meeting_id: id.clone(), job: Job::Importing { fraction: 0.3 + 0.7 * i as f32 / total as f32 } });
+                    i16s.clear();
+                    i16s.extend(chunk.samples.iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16));
                     let tail = transcript::tail_for(&m, "room", 200);
                     match engines.transcribe(&i16s, chunk.start_ms, &lang, &tail) {
                         Ok((detected, segs)) => {

@@ -156,7 +156,7 @@ const LANGUAGES: &[(&str, &str)] = &[
     ("ko", "Korean"),
 ];
 
-fn chips<T: Clone + PartialEq + 'static>(key: &str, label: &str, options: &[(T, &str)], current: &T, ink: &Ink, f: fn(&mut App, T)) -> El {
+fn chips<T: Clone + PartialEq<U> + 'static, U>(key: &str, label: &str, options: &[(T, &str)], current: &U, ink: &Ink, f: fn(&mut App, T)) -> El {
     let mut r = row().key(key.to_owned()).role("radiogroup").label(label.to_owned()).gap(6.0).flex_wrap().focus_group();
     for (v, name) in options {
         let selected = v == current;
@@ -249,17 +249,16 @@ fn recording(s: &App, k: &Kit, ink: &Ink) -> El {
 }
 
 fn transcription(s: &App, k: &Kit, ink: &Ink) -> El {
-    let langs: Vec<(String, &str)> = LANGUAGES.iter().map(|(c, n)| ((*c).to_owned(), *n)).collect();
     section("settings-transcription", "Transcription", ink)
         .child(model_list(s, ModelKind::Speech, ink))
         .child(col().gap(6.0).child(text("Language").font(theme::UI_MEDIUM).color(ink.ink)).child(chips(
             "lang",
             "Language",
-            &langs,
-            &s.prefs.language,
+            LANGUAGES,
+            &s.prefs.language.as_str(),
             ink,
             |s, v| {
-                s.prefs.language = v;
+                s.prefs.language = v.to_owned();
                 s.save_prefs();
             },
         )))
@@ -360,7 +359,7 @@ fn security(s: &App, k: &Kit, ink: &Ink) -> El {
         None => ("Encrypted", ""),
     };
     let passcode = matches!(s.protection, Some(Protection::Passcode { .. }));
-    let lock_opts: Vec<(Option<u32>, &str)> = vec![(Some(5), "5 minutes"), (Some(15), "15 minutes"), (Some(60), "1 hour"), (None, "Only when I quit")];
+    let lock_opts: [(Option<u32>, &str); 4] = [(Some(5), "5 minutes"), (Some(15), "15 minutes"), (Some(60), "1 hour"), (None, "Only when I quit")];
     let mut c = section("settings-security", "Privacy & security", ink).child(
         card(ink)
             .child(row().gap(10.0).center_y().child(icon(&LOCK, 15.0).color(ink.sage)).child(text(status).font(theme::UI_MEDIUM).color(ink.ink)))

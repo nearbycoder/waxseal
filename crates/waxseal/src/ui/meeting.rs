@@ -24,7 +24,7 @@ fn speaker_color(m: &Meeting, speaker: &str, ink: &Ink) -> rune::Color {
 fn header(s: &App, m: &Meeting, ink: &Ink, k: &Kit) -> El {
     let local = m.created_at.with_timezone(&chrono::Local);
     let who = m.speakers.iter().map(|s| s.label.as_str()).collect::<Vec<_>>().join(", ");
-    let template = s.template(&m.template_id);
+    let template_name = &s.template_ref(&m.template_id).name;
     let source = match &m.source {
         MeetingSource::Recorded { app: Some(a), .. } => format!(" · {a}"),
         MeetingSource::Imported { file_name } => format!(" · imported from {file_name}"),
@@ -77,7 +77,7 @@ fn header(s: &App, m: &Meeting, ink: &Ink, k: &Kit) -> El {
             ink,
         ))
         .child(title)
-        .child(text(format!("{who} · {}", template.name)).font(theme::SMALL).color(ink.ink3))
+        .child(text(format!("{who} · {template_name}")).font(theme::SMALL).color(ink.ink3))
         .child(row().w_full().justify_between().center_y().mt(6.0).child(tabs).child(actions_row(s, m, ink)))
 }
 
@@ -111,7 +111,7 @@ fn actions_row(s: &App, m: &Meeting, ink: &Ink) -> El {
     r
 }
 
-fn export_menu(s: &App, ink: &Ink, k: &Kit, layer: &mut Vec<El>) {
+fn export_menu(s: &App, ink: &Ink, layer: &mut Vec<El>) {
     if !s.export_menu {
         return;
     }
@@ -132,9 +132,6 @@ fn export_menu(s: &App, ink: &Ink, k: &Kit, layer: &mut Vec<El>) {
             .on_press(f)
             .child(text(label.to_owned()).font(theme::UI).color(ink.ink))
     };
-    let notes_only = Include { notes: true, transcript: false };
-    let both = Include { notes: true, transcript: true };
-    let _ = (notes_only, both);
     let menu = col()
         .key("export-menu")
         .role("menu")
@@ -164,11 +161,10 @@ fn export_menu(s: &App, ink: &Ink, k: &Kit, layer: &mut Vec<El>) {
         .child(section_label("Copy", ink).px(12.0).py(4.0))
         .child(item("copy-notes", "Copy notes", |s, tx| actions::copy(s, Include { notes: true, transcript: false }, tx)))
         .child(item("copy-transcript", "Copy transcript", |s, tx| actions::copy(s, Include { notes: false, transcript: true }, tx)));
-    let _ = k;
     layer.push(menu);
 }
 
-fn job_status(s: &App, m: &Meeting, ink: &Ink) -> Option<El> {
+fn job_status(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> Option<El> {
     let (label, fraction) = match s.jobs.get(&m.id) {
         Some(Job::Summarizing { stage, fraction }) => (format!("{stage}…"), Some(*fraction)),
         Some(Job::Transcribing { total, .. }) => (format!("Transcribing… {total} part{} left", if *total == 1 { "" } else { "s" }), None),
@@ -181,7 +177,7 @@ fn job_status(s: &App, m: &Meeting, ink: &Ink) -> Option<El> {
     };
     let bar = match fraction {
         Some(f) => progress("job-progress", f, &label, 120.0, ink),
-        None => rune_kit::Spinner::new().build(&theme::kit(ink)),
+        None => rune_kit::Spinner::new().build(k),
     };
     Some(
         row()
@@ -212,70 +208,73 @@ fn notes_tab(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
             )));
     }
     let mut c = col().key("notes").w_full().gap(14.0);
-    if let Some(j) = job_status(s, m, ink) {
+    if let Some(j) = job_status(s, m, k, ink) {
         c = c.child(j);
     }
-    match notes::current_notes_markdown(m) {
-        Some(md) => {
-            let header = s.template(&m.template_id).header_note;
-            if !header.is_empty() {
-                c = c.child(text(header.to_uppercase()).font(theme::LABEL).color(ink.wax_ink).key("header-note"));
-            }
-            let md_el = |md: &str, key: &str| Markdown::new(md).selectable(true).tasks_read_only().style(theme::markdown(k, ink)).build(k).key(key);
-            match &m.notes {
-                // Generated notes show their action items as a checklist you can tick off, in
-                // the place the Markdown would list them.
-                Some(n) if !n.action_items.is_empty() && m.notes_markdown.is_none() => {
-                    let (head, tail) = notes::notes_markdown_split(n);
-                    c = c.child(md_el(&head, "notes-body"));
-                    c = c.child(md_el("## Action items", "action-items-heading"));
-                    c = c.child(action_items(m, n, ink));
-                    if !tail.trim().is_empty() {
-                        c = c.child(md_el(&tail, "notes-tail"));
-                    }
+    let has_notes = m.notes_markdown.is_some() || m.notes.is_some();
+    if has_notes {
+        let header = s.template_ref(&m.template_id).header_note.as_str();
+        if !header.is_empty() {
+            c = c.child(text(header.to_uppercase()).font(theme::LABEL).color(ink.wax_ink).key("header-note"));
+        }
+        let md_style = theme::markdown(k, ink);
+        let md_el = |md: &str, key: &str| Markdown::new(md).selectable(true).tasks_read_only().style(md_style.clone()).build(k).key(key);
+        match (&m.notes_markdown, &m.notes) {
+            (Some(edited), _) => c = c.child(md_el(edited, "notes-body")),
+            // Generated notes show their action items as a checklist you can tick off, in
+            // the place the Markdown would list them.
+            (None, Some(n)) if !n.action_items.is_empty() => {
+                let (head, tail) = notes::notes_markdown_split(n);
+                c = c.child(md_el(&head, "notes-body"));
+                c = c.child(md_el("## Action items", "action-items-heading"));
+                c = c.child(action_items(m, n, ink));
+                if !tail.trim().is_empty() {
+                    c = c.child(md_el(&tail, "notes-tail"));
                 }
-                _ => c = c.child(md_el(&md, "notes-body")),
             }
-            let model = m.notes.as_ref().and_then(|n| n.model.clone()).map(|x| format!("Written on this computer by {x}. ")).unwrap_or_default();
-            c = c.child(
-                row()
-                    .gap(8.0)
-                    .mt(8.0)
-                    .center_y()
-                    .child(quiet_button("notes-edit", "Edit", Some(&EDIT), ink, |s, _| actions::start_notes_edit(s)))
-                    .child(quiet_button("notes-redo", "Rewrite with a template…", Some(&SPARK), ink, |s, _| s.regenerate_open = true))
-                    .child(muted(format!("{model}Check important details against the transcript."), ink).grow(1.0)),
-            );
+            (None, Some(n)) => {
+                let md = notes::notes_markdown(n);
+                c = c.child(md_el(&md, "notes-body"));
+            }
+            (None, None) => {}
         }
-        None if m.segments.is_empty() => {
-            c = c.child(empty_hint("No transcript yet", "Notes are written from the transcript once there is one.", ink));
-        }
-        None => {
-            let ready = s.llm_model == ModelState::Ready;
-            c = c.child(
-                card(ink)
-                    .key("no-notes")
-                    .child(text("No notes yet").font(theme::SUBHEAD).color(ink.ink))
-                    .child(body(
-                        if ready {
-                            "Write structured notes from the transcript with the local model. It takes a few seconds to a few minutes, depending on length."
-                        } else {
-                            "Download the notes model to write notes on this computer (Settings → Notes)."
-                        },
-                        ink,
-                    ))
-                    .child(
-                        row()
-                            .gap(8.0)
-                            .child(wax_button("write-notes", "Write notes", Some(&SPARK), ink, ready && !s.jobs.contains_key(&m.id), |s, _| {
-                                if let Some(id) = s.selected.clone() {
-                                    actions::write_notes(s, &id, None);
-                                }
-                            }))
-                            .child(quiet_button("choose-template", "Choose template…", None, ink, |s, _| s.regenerate_open = true)),
-                    ),
-            );
-        }
+        let model = m.notes.as_ref().and_then(|n| n.model.as_deref()).map(|x| format!("Written on this computer by {x}. ")).unwrap_or_default();
+        c = c.child(
+            row()
+                .gap(8.0)
+                .mt(8.0)
+                .center_y()
+                .child(quiet_button("notes-edit", "Edit", Some(&EDIT), ink, |s, _| actions::start_notes_edit(s)))
+                .child(quiet_button("notes-redo", "Rewrite with a template…", Some(&SPARK), ink, |s, _| s.regenerate_open = true))
+                .child(muted(format!("{model}Check important details against the transcript."), ink).grow(1.0)),
+        );
+    } else if m.segments.is_empty() {
+        c = c.child(empty_hint("No transcript yet", "Notes are written from the transcript once there is one.", ink));
+    } else {
+        let ready = s.llm_model == ModelState::Ready;
+        c = c.child(
+            card(ink)
+                .key("no-notes")
+                .child(text("No notes yet").font(theme::SUBHEAD).color(ink.ink))
+                .child(body(
+                    if ready {
+                        "Write structured notes from the transcript with the local model. It takes a few seconds to a few minutes, depending on length."
+                    } else {
+                        "Download the notes model to write notes on this computer (Settings → Notes)."
+                    },
+                    ink,
+                ))
+                .child(
+                    row()
+                        .gap(8.0)
+                        .child(wax_button("write-notes", "Write notes", Some(&SPARK), ink, ready && !s.jobs.contains_key(&m.id), |s, _| {
+                            if let Some(id) = s.selected.clone() {
+                                actions::write_notes(s, &id, None);
+                            }
+                        }))
+                        .child(quiet_button("choose-template", "Choose template…", None, ink, |s, _| s.regenerate_open = true)),
+                ),
+        );
     }
     c
 }
@@ -323,9 +322,9 @@ fn empty_hint(title: &str, detail: &str, ink: &Ink) -> El {
         .child(muted(detail.to_owned(), ink))
 }
 
-fn transcript_tab(s: &App, m: &Meeting, ink: &Ink) -> El {
+fn transcript_tab(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
     let mut c = col().key("transcript").w_full().gap(2.0);
-    if let Some(j) = job_status(s, m, ink) {
+    if let Some(j) = job_status(s, m, k, ink) {
         c = c.child(j);
     }
     if m.segments.is_empty() {
@@ -337,21 +336,30 @@ fn transcript_tab(s: &App, m: &Meeting, ink: &Ink) -> El {
         ));
     }
     let playing_here = s.playback.as_ref().filter(|p| p.0 == m.id);
+    let can_play = m.has_audio();
     for b in transcript::blocks(m) {
         let speaker = b.speaker.clone();
         let label = m.speaker_label(&b.speaker).to_owned();
         let color = speaker_color(m, &b.speaker, ink);
-        let words = b.segments.iter().map(|&i| m.segments[i].text.as_str()).collect::<Vec<_>>().join(" ");
+        let words_cap: usize = b.segments.iter().map(|&i| m.segments[i].text.len() + 1).sum();
+        let mut words = String::with_capacity(words_cap);
+        for (idx, &i) in b.segments.iter().enumerate() {
+            if idx > 0 {
+                words.push(' ');
+            }
+            words.push_str(&m.segments[i].text);
+        }
         let start = b.start_ms;
+        let ts = fmt_ts(start);
         let current = playing_here.is_some_and(|p| p.2 >= b.start_ms && p.2 <= b.end_ms + 500);
         let id = m.id.clone();
-        let can_play = m.has_audio();
-        let stamp = text(fmt_ts(start))
+        let stamp_label = format!("Play from {ts}");
+        let stamp = text(ts)
             .font(theme::MONO)
             .color(if current { ink.wax_ink } else { ink.ink3 })
             .key(format!("ts-{start}"))
             .role(if can_play { "button" } else { "text" })
-            .label(format!("Play from {}", fmt_ts(start)))
+            .label(stamp_label)
             .focusable(can_play)
             .cursor(if can_play { rune::Cursor::Pointer } else { rune::Cursor::Default })
             .on_press(move |s: &mut App| {
@@ -404,7 +412,7 @@ fn details_tab(s: &App, m: &Meeting, ink: &Ink) -> El {
             "{} encrypted, {} ({})",
             fmt_duration(*duration_ms),
             if *channels == 2 { "two channels: you and them" } else { "one channel" },
-            waxseal_core::engines::human_bytes(s.backend.as_ref().map(|_| 0).unwrap_or(0) + duration_ms * 32 * *channels as u64)
+            waxseal_core::engines::human_bytes(duration_ms.saturating_mul(32).saturating_mul(*channels as u64))
         ),
         AudioState::Deleted { at } => format!("Deleted {}", at.with_timezone(&chrono::Local).format("%-d %b %Y")),
         AudioState::None => "Not kept".into(),
@@ -415,13 +423,13 @@ fn details_tab(s: &App, m: &Meeting, ink: &Ink) -> El {
         .gap(0.0)
         .child(line("Started", local.format("%A %-d %B %Y at %H:%M").to_string()))
         .child(line("Length", fmt_duration(m.duration_ms)))
-        .child(line("Speakers", m.speakers.iter().map(|s| s.label.clone()).collect::<Vec<_>>().join(", ")))
+        .child(line("Speakers", m.speakers.iter().map(|s| s.label.as_str()).collect::<Vec<_>>().join(", ")))
         .child(line(
             "Language",
             m.language.as_deref().and_then(|l| waxseal_core::summarize::language_name(Some(l))).unwrap_or("Detected automatically").to_owned(),
         ))
         .child(line("Words", m.word_count().to_string()))
-        .child(line("Template", s.template(&m.template_id).name))
+        .child(line("Template", s.template_ref(&m.template_id).name.clone()))
         .child(line("Notes written by", m.notes.as_ref().and_then(|n| n.model.clone()).unwrap_or_else(|| "—".into())))
         .child(line("Audio", audio))
         .child(line("Stored", "Encrypted on this computer (XChaCha20-Poly1305). Never uploaded.".into()));
@@ -525,6 +533,8 @@ fn recording_view(_s: &App, m: &Meeting, r: &Recording, ink: &Ink) -> El {
     } else {
         "Transcribing as you go. Nothing leaves this computer.".to_owned()
     };
+    let elapsed = fmt_ts(r.elapsed_ms);
+    let elapsed_label = format!("Elapsed {elapsed}");
     col()
         .key("recording-panel")
         .w_full()
@@ -549,14 +559,7 @@ fn recording_view(_s: &App, m: &Meeting, r: &Recording, ink: &Ink) -> El {
                                 .child(el().size(9.0, 9.0).radius(4.5).fill(ink.wax_ink).cycle(rune_motion_pulse()))
                                 .child(section_label("Recording", ink)),
                         )
-                        .child(
-                            text(fmt_ts(r.elapsed_ms))
-                                .key("timer")
-                                .font(theme::TIMER)
-                                .color(ink.ink)
-                                .role("timer")
-                                .label(format!("Elapsed {}", fmt_ts(r.elapsed_ms))),
-                        ),
+                        .child(text(elapsed).key("timer").font(theme::TIMER).color(ink.ink).role("timer").label(elapsed_label)),
                 )
                 .child(
                     row().gap(8.0).center_y().child(quiet_button("bookmark", "Mark moment", Some(&BOOKMARK), ink, |s, _| actions::bookmark(s))).child(
@@ -576,7 +579,7 @@ fn rune_motion_pulse() -> rune::Cycle {
 
 pub fn view(s: &App, m: &Meeting, _cx: &mut Cx<App>, k: &Kit, ink: &Ink, layer: &mut Vec<El>) -> El {
     let recording = s.recording.as_ref().filter(|r| r.meeting_id == m.id);
-    export_menu(s, ink, k, layer);
+    export_menu(s, ink, layer);
     let mut page = col().w_full().max_w(860.0).px(36.0).pt(10.0).pb(60.0).gap(18.0).child(header(s, m, ink, k));
     if let Some(r) = recording {
         page = page.child(recording_view(s, m, r, ink));
@@ -584,7 +587,7 @@ pub fn view(s: &App, m: &Meeting, _cx: &mut Cx<App>, k: &Kit, ink: &Ink, layer: 
     page = page.child(rule(ink));
     page = page.child(match s.tab {
         Tab::Notes => notes_tab(s, m, k, ink),
-        Tab::Transcript => transcript_tab(s, m, ink),
+        Tab::Transcript => transcript_tab(s, m, k, ink),
         Tab::Details => details_tab(s, m, ink),
     });
     let scroll_spec = ScrollSpec::default();

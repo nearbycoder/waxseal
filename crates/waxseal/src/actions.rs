@@ -32,16 +32,19 @@ pub fn apply(s: &mut App, ev: Event, tx: &mut Tx) {
             }
             // Recover meetings a crash left mid-recording (what was captured is kept), and ones
             // the app quit while transcribing or writing notes.
-            let stale: Vec<(String, MeetingStatus)> = s.meetings.iter().map(|m| (m.id.clone(), m.status.clone())).collect();
-            for (id, status) in stale {
-                let next = match status {
-                    MeetingStatus::Recording => MeetingStatus::Failed { message: "Recording ended unexpectedly. What was captured is kept.".into() },
-                    MeetingStatus::Transcribing | MeetingStatus::Summarizing => MeetingStatus::Ready,
-                    _ => continue,
-                };
-                if let Some(m) = s.meeting_mut(&id) {
-                    m.status = next;
-                }
+            let stale: Vec<String> = s
+                .meetings
+                .iter_mut()
+                .filter_map(|m| {
+                    m.status = match m.status {
+                        MeetingStatus::Recording => MeetingStatus::Failed { message: "Recording ended unexpectedly. What was captured is kept.".into() },
+                        MeetingStatus::Transcribing | MeetingStatus::Summarizing => MeetingStatus::Ready,
+                        _ => return None,
+                    };
+                    Some(m.id.clone())
+                })
+                .collect();
+            for id in stale {
                 s.persist(&id);
             }
             if s.selected.is_none() {
@@ -84,7 +87,7 @@ pub fn apply(s: &mut App, ev: Event, tx: &mut Tx) {
             }
         }
         Event::Segments { meeting_id, segments, language } => {
-            if let Some(m) = s.meeting_mut(&meeting_id) {
+            if let Some(m) = s.meetings.iter_mut().find(|m| m.id == meeting_id) {
                 if m.language.is_none() {
                     m.language = language;
                 }
@@ -92,11 +95,9 @@ pub fn apply(s: &mut App, ev: Event, tx: &mut Tx) {
                     transcript::insert_segment(m, seg);
                 }
                 m.updated_at = Utc::now();
-            }
-            if let Some(m) = s.meeting(&meeting_id).cloned()
-                && let Ok(mut idx) = s.index.write()
-            {
-                idx.upsert(&m);
+                if let Ok(mut idx) = s.index.write() {
+                    idx.upsert(m);
+                }
             }
             if s.recording.as_ref().is_some_and(|r| r.meeting_id == meeting_id) {
                 tx.scroll_to_bottom("live-transcript");
@@ -232,6 +233,7 @@ pub fn apply(s: &mut App, ev: Event, tx: &mut Tx) {
         }
         Event::SystemAudioTest(r) => s.system_test = Some(r),
         Event::MicPermission(ok) => s.mic_permission = Some(ok),
+        Event::Devices(devices) => s.devices = devices,
         Event::LibraryStats { bytes } => s.library_bytes = bytes,
     }
 }
@@ -368,7 +370,9 @@ pub fn bookmark(s: &mut App) {
     if let Some(m) = s.meeting_mut(&id) {
         let n = m.bookmarks.len() + 1;
         m.bookmarks.push(waxseal_core::model::Bookmark { at_ms: at, label: format!("Moment {n}") });
+        m.updated_at = Utc::now();
     }
+    s.persist(&id);
     s.toast(format!("Marked {}", transcript::fmt_ts(at)), false);
 }
 
@@ -551,7 +555,7 @@ pub fn export(s: &mut App, format: ExportFormat, include: Include, tx: &mut Tx) 
     };
     let name = format!("{}.{ext}", notes::file_stem(&m));
     let options = FileDialogOptions { title: "Export".into(), file_name: Some(name), ..Default::default() }.filter(ext.to_uppercase().as_str(), &[ext]);
-    let header = s.template(&m.template_id).header_note;
+    let header = s.template_ref(&m.template_id).header_note.clone();
     tx.save_file(options, move |s: &mut App, result, _tx| match result {
         Ok(Some(path)) => {
             if let Some(b) = &s.backend {
@@ -568,9 +572,9 @@ pub fn copy(s: &mut App, include: Include, tx: &mut Tx) {
     let Some(m) = s.selected_meeting() else {
         return;
     };
-    let header = s.template(&m.template_id).header_note;
-    let md = notes::standalone_markdown(m, include, &header);
-    let meta = notes::doc_meta(m, &header);
+    let header = s.template_ref(&m.template_id).header_note.as_str();
+    let md = notes::standalone_markdown(m, include, header);
+    let meta = notes::doc_meta(m, header);
     let plain = waxseal_core::export::to_plain_text(&md);
     let html = waxseal_core::export::to_html(&md, &meta);
     tx.copy_rich(ClipboardContent::new(plain).with_html(html));

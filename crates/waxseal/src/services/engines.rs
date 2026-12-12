@@ -51,11 +51,11 @@ impl Engines {
                     std::thread::sleep(Duration::from_secs(20));
                     let Some(e) = weak.upgrade() else { return };
                     for (slot, idle) in [(&e.stt, 120), (&e.llm, 300)] {
-                        if let Ok(mut s) = slot.try_lock()
-                            && s.worker.is_some()
-                            && s.last_used.elapsed() > Duration::from_secs(idle)
-                            && let Some(w) = s.worker.take()
-                        {
+                        let expired = slot
+                            .try_lock()
+                            .ok()
+                            .and_then(|mut s| if s.worker.is_some() && s.last_used.elapsed() > Duration::from_secs(idle) { s.worker.take() } else { None });
+                        if let Some(w) = expired {
                             w.shutdown();
                         }
                     }
@@ -70,19 +70,25 @@ impl Engines {
             *g = on;
         }
         for slot in [&self.stt, &self.llm] {
-            if let Ok(mut s) = slot.lock() {
-                s.worker = None;
+            let old = slot.lock().ok().and_then(|mut s| s.worker.take());
+            if let Some(w) = old {
+                w.shutdown();
             }
         }
     }
 
     pub fn set_model(&self, spec: &'static ModelSpec) {
         let slot = if spec.kind == ModelKind::Speech { &self.stt } else { &self.llm };
-        if let Ok(mut s) = slot.lock()
-            && s.model.map(|m| m.id) != Some(spec.id)
-        {
-            s.model = Some(spec);
-            s.worker = None;
+        let old = slot.lock().ok().and_then(|mut s| {
+            if s.model.map(|m| m.id) != Some(spec.id) {
+                s.model = Some(spec);
+                s.worker.take()
+            } else {
+                None
+            }
+        });
+        if let Some(w) = old {
+            w.shutdown();
         }
     }
 

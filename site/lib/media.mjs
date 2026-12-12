@@ -8,12 +8,24 @@ import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readFile, readdir } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const WIDTHS = [480, 640, 800, 960, 1280, 1600, 1960];
 const QUALITY = 84;
+
+async function runPool(items, concurrency, fn) {
+  let next = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (next < items.length) {
+      const idx = next++;
+      await fn(items[idx], idx);
+    }
+  });
+  await Promise.all(workers);
+}
 
 async function which(cmd) {
   try {
@@ -74,51 +86,65 @@ export async function processDemoMedia({ srcDir, outDir, cacheDir, urlFor, only 
   const encoder = await detectEncoder();
   let warned = false;
   const allow = only ? new Set(only) : null;
+  const names = (await readdir(srcDir))
+    .sort()
+    .filter((name) => (!allow || allow.has(name)) && ['.png', '.jpg', '.jpeg', '.webp'].includes(extname(name).toLowerCase()));
 
-  for (const name of (await readdir(srcDir)).sort()) {
-    if (allow && !allow.has(name)) continue;
-    const ext = extname(name).toLowerCase();
-    const stem = basename(name, extname(name));
-    const file = join(srcDir, name);
+  const items = await Promise.all(
+    names.map(async (name) => {
+      const ext = extname(name).toLowerCase();
+      const stem = basename(name, extname(name));
+      const file = join(srcDir, name);
+      const buf = await readFile(file);
+      const size = pngSize(buf) ?? jpegSize(buf);
+      const hash = createHash('sha1').update(buf).digest('hex').slice(0, 12);
+      const entry = { kind: 'image', width: size?.width ?? 1960, height: size?.height ?? 1360, variants: [] };
+      const widths =
+        encoder && size && ext !== '.webp'
+          ? [...new Set([...WIDTHS.filter((w) => w < size.width), Math.min(size.width, WIDTHS[WIDTHS.length - 1])])]
+          : [];
+      return { name, stem, file, hash, entry, widths };
+    }),
+  );
 
-    if (!['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) continue;
-
-    const buf = await readFile(file);
-    const size = pngSize(buf) ?? jpegSize(buf);
-    const hash = createHash('sha1').update(buf).digest('hex').slice(0, 12);
-    const entry = { kind: 'image', width: size?.width ?? 1960, height: size?.height ?? 1360, variants: [] };
-
-    if (encoder && size && ext !== '.webp') {
-      const widths = WIDTHS.filter((w) => w < size.width);
-      widths.push(Math.min(size.width, WIDTHS[WIDTHS.length - 1]));
-      for (const w of [...new Set(widths)]) {
-        const cached = join(cacheDir, `${hash}-${w}-q${QUALITY}.webp`);
-        if (!existsSync(cached)) {
-          try {
-            await encodeWebp(encoder, file, cached, w);
-          } catch (err) {
-            log(`media: could not encode ${name} at ${w}px (${err.message.split('\n')[0]})`);
-            continue;
-          }
-        }
-        const outName = `${stem}-${w}.webp`;
-        await copyFile(cached, join(outDir, outName));
-        entry.variants.push({ width: w, url: `${urlFor(outName)}?v=${hash}` });
-      }
-    }
-
-    if (entry.variants.length) {
-      const fallback = entry.variants.find((v) => v.width >= 1280) ?? entry.variants[entry.variants.length - 1];
-      entry.src = fallback.url;
-    } else {
-      if (!encoder && !warned) {
-        log('media: no WebP encoder (cwebp or ffmpeg) found; publishing original images');
-        warned = true;
-      }
-      await copyFile(file, join(outDir, name));
-      entry.src = `${urlFor(name)}?v=${hash}`;
-    }
-    manifest[name] = entry;
+  // Encode & copy responsive variants concurrently with a bounded worker pool.
+  const jobs = [];
+  for (const item of items) {
+    for (const w of item.widths) jobs.push({ item, w });
   }
+  const concurrency = Math.max(1, Math.min(availableParallelism?.() ?? 4, 6));
+  await runPool(jobs, concurrency, async ({ item, w }) => {
+    const cached = join(cacheDir, `${item.hash}-${w}-q${QUALITY}.webp`);
+    if (!existsSync(cached)) {
+      try {
+        await encodeWebp(encoder, item.file, cached, w);
+      } catch (err) {
+        log(`media: could not encode ${item.name} at ${w}px (${err.message.split('\n')[0]})`);
+        return;
+      }
+    }
+    const outName = `${item.stem}-${w}.webp`;
+    await copyFile(cached, join(outDir, outName));
+    item.entry.variants.push({ width: w, url: `${urlFor(outName)}?v=${item.hash}` });
+  });
+
+  await Promise.all(
+    items.map(async (item) => {
+      item.entry.variants.sort((a, b) => a.width - b.width);
+      if (item.entry.variants.length) {
+        const fallback = item.entry.variants.find((v) => v.width >= 1280) ?? item.entry.variants[item.entry.variants.length - 1];
+        item.entry.src = fallback.url;
+      } else {
+        if (!encoder && !warned) {
+          log('media: no WebP encoder (cwebp or ffmpeg) found; publishing original images');
+          warned = true;
+        }
+        await copyFile(item.file, join(outDir, item.name));
+        item.entry.src = `${urlFor(item.name)}?v=${item.hash}`;
+      }
+    }),
+  );
+
+  for (const item of items) manifest[item.name] = item.entry;
   return manifest;
 }

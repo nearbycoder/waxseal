@@ -6,9 +6,9 @@
 //! background ("Transcribing…").
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -74,16 +74,47 @@ struct Job {
     samples: Vec<f32>,
 }
 
-/// Builds the prompt that biases the speech engine: vocabulary first, then the speaker's
-/// most recent words for continuity.
-fn prompt(vocabulary: &[String], tail: &str) -> String {
-    let vocab = vocabulary.iter().map(|v| v.trim()).filter(|v| !v.is_empty()).collect::<Vec<_>>().join(", ");
-    match (vocab.is_empty(), tail.is_empty()) {
-        (true, true) => String::new(),
-        (false, true) => format!("Glossary: {vocab}."),
-        (true, false) => tail.to_owned(),
-        (false, false) => format!("Glossary: {vocab}. {tail}"),
+/// Builds the glossary prefix once per recording session.
+fn vocab_prefix(vocabulary: &[String]) -> String {
+    let mut out = String::new();
+    for v in vocabulary {
+        let v = v.trim();
+        if v.is_empty() {
+            continue;
+        }
+        if out.is_empty() {
+            out.push_str("Glossary: ");
+        } else {
+            out.push_str(", ");
+        }
+        out.push_str(v);
     }
+    if !out.is_empty() {
+        out.push('.');
+    }
+    out
+}
+
+/// Builds the prompt that biases the speech engine from a pre-formatted glossary prefix and
+/// the speaker's most recent words.
+fn prompt_with_prefix(prefix: &str, tail: &str) -> String {
+    match (prefix.is_empty(), tail.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => prefix.to_owned(),
+        (true, false) => tail.to_owned(),
+        (false, false) => {
+            let mut out = String::with_capacity(prefix.len() + 1 + tail.len());
+            out.push_str(prefix);
+            out.push(' ');
+            out.push_str(tail);
+            out
+        }
+    }
+}
+
+#[cfg(test)]
+fn prompt(vocabulary: &[String], tail: &str) -> String {
+    prompt_with_prefix(&vocab_prefix(vocabulary), tail)
 }
 
 pub fn start(req: RecordRequest, store: Arc<Store>, engines: Arc<Engines>, handle: AppHandle<App>) -> Session {
@@ -139,6 +170,7 @@ fn run(req: RecordRequest, store: Arc<Store>, engines: Arc<Engines>, handle: App
         write_error: None,
     };
     let mut last_meter = Instant::now();
+    let mut last_state_ver = capture.state_version.load(Ordering::Acquire);
     let mut last_states = (mic_state, sys_state);
     while !stop.load(Ordering::Relaxed) {
         match rx.recv_timeout(Duration::from_millis(50)) {
@@ -150,11 +182,15 @@ fn run(req: RecordRequest, store: Arc<Store>, engines: Arc<Engines>, handle: App
             last_meter = Instant::now();
             req.mic_level.set(crate::state::meter_offset(capture.levels.get(Source::Mic)));
             req.system_level.set(crate::state::meter_offset(capture.levels.get(Source::System)));
-            let states =
-                (capture.mic.lock().map(|s| s.clone()).unwrap_or(SourceState::Off), capture.system.lock().map(|s| s.clone()).unwrap_or(SourceState::Off));
-            if states != last_states {
-                emit(&handle, Event::SourcesChanged { mic: ui(&states.0), system: ui(&states.1) });
-                last_states = states;
+            let ver = capture.state_version.load(Ordering::Acquire);
+            if ver != last_state_ver {
+                last_state_ver = ver;
+                let states =
+                    (capture.mic.lock().map(|s| s.clone()).unwrap_or(SourceState::Off), capture.system.lock().map(|s| s.clone()).unwrap_or(SourceState::Off));
+                if states != last_states {
+                    emit(&handle, Event::SourcesChanged { mic: ui(&states.0), system: ui(&states.1) });
+                    last_states = states;
+                }
             }
         }
     }
@@ -256,40 +292,45 @@ fn spawn_transcriber(
     std::thread::Builder::new()
         .name("waxseal-transcriber".into())
         .spawn(move || {
-            let tails: Mutex<HashMap<&'static str, String>> = Mutex::new(HashMap::new());
+            let mut tails: HashMap<&'static str, String> = HashMap::new();
+            let prefix = vocab_prefix(&vocabulary);
+            let mut pcm: Vec<i16> = Vec::with_capacity(16_000 * 10);
             let mut lang = language;
             let mut reported_error = false;
             let mut all: Vec<Segment> = Vec::new();
             for job in rx {
-                let pcm: Vec<i16> = job.samples.iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
-                let tail = tails.lock().map(|t| t.get(job.speaker).cloned().unwrap_or_default()).unwrap_or_default();
-                match engines.transcribe(&pcm, job.offset_ms, &lang, &prompt(&vocabulary, &tail)) {
+                pcm.clear();
+                pcm.extend(job.samples.iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16));
+                let tail = tails.get(job.speaker).map(String::as_str).unwrap_or("");
+                let prompt = prompt_with_prefix(&prefix, tail);
+                match engines.transcribe(&pcm, job.offset_ms, &lang, &prompt) {
                     Ok((detected, segs)) => {
                         // Lock the language after the first confident detection.
                         let language = (lang == "auto" && !segs.is_empty()).then(|| detected.clone());
                         if let Some(l) = &language {
                             lang = l.clone();
                         }
-                        let mut out = Vec::new();
+                        let mut out = Vec::with_capacity(segs.len());
                         for s in segs {
                             if let Some(text) = transcript::clean_text(&s.text, s.no_speech) {
                                 out.push(Segment { id: 0, speaker: job.speaker.into(), start_ms: s.start_ms, end_ms: s.end_ms, text, edited: false });
                             }
                         }
-                        if let Ok(mut t) = tails.lock() {
-                            let all: String = out.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join(" ");
-                            let entry = t.entry(job.speaker).or_default();
-                            entry.push(' ');
-                            entry.push_str(&all);
+                        if !out.is_empty() {
+                            let entry = tails.entry(job.speaker).or_default();
+                            for seg in &out {
+                                if !entry.is_empty() {
+                                    entry.push(' ');
+                                }
+                                entry.push_str(&seg.text);
+                            }
                             if entry.len() > 400 {
                                 let mut cut = entry.len() - 300;
                                 while !entry.is_char_boundary(cut) {
                                     cut += 1;
                                 }
-                                *entry = entry[cut..].to_owned();
+                                entry.drain(..cut);
                             }
-                        }
-                        if !out.is_empty() {
                             all.extend(out.iter().cloned());
                             emit(&handle, Event::Segments { meeting_id: id.clone(), segments: out, language });
                         }

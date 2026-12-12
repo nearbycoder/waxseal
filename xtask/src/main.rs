@@ -13,6 +13,7 @@
 //!   the packages' own license files and the vendored native code (see `notices.rs`).
 
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -138,6 +139,24 @@ fn sign_manifest(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// Streams a file through SHA-256 in 1 MiB chunks, avoiding reading multi-hundred-MB
+/// installers completely into memory.
+fn sha256_file(path: &Path) -> Result<(String, u64)> {
+    let mut file = fs::File::open(path).with_context(|| format!("reading {}", path.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    let mut total = 0u64;
+    loop {
+        let n = file.read(&mut buf).with_context(|| format!("reading {}", path.display()))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+        total += n as u64;
+    }
+    Ok((hex::encode(hasher.finalize()), total))
+}
+
 /// `cargo xtask verify-manifest <file> [--files <dir>]`: checks an update manifest the way the
 /// app does, against the update key built into this checkout, and that each download matches it
 /// when `--files` holds them. (Fetch a published one with curl first.)
@@ -150,8 +169,8 @@ fn verify_manifest(args: &[String]) -> Result<()> {
         println!("  {platform:24} {:>10} bytes  {}", a.size, a.url);
         if let Some(dir) = flag(args, "--files") {
             let name = a.url.rsplit('/').next().unwrap_or_default();
-            let bytes = fs::read(Path::new(dir).join(name)).with_context(|| format!("reading {name}"))?;
-            anyhow::ensure!(hex::encode(Sha256::digest(&bytes)) == a.sha256 && bytes.len() as u64 == a.size, "{name} doesn't match the manifest");
+            let (digest, size) = sha256_file(&Path::new(dir).join(name))?;
+            anyhow::ensure!(digest.eq_ignore_ascii_case(&a.sha256) && size == a.size, "{name} doesn't match the manifest");
         }
     }
     Ok(())
@@ -159,9 +178,10 @@ fn verify_manifest(args: &[String]) -> Result<()> {
 
 fn sha256(args: &[String]) -> Result<()> {
     for path in positional(args) {
-        let bytes = fs::read(path).with_context(|| format!("reading {path}"))?;
-        let name = Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        println!("{}  {name}", hex::encode(Sha256::digest(&bytes)));
+        let p = Path::new(path);
+        let (digest, _) = sha256_file(p)?;
+        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        println!("{digest}  {name}");
     }
     Ok(())
 }
@@ -256,7 +276,7 @@ fn demo_notes(args: &[String]) -> Result<()> {
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let mut tokens = 0u32;
     let mut on_tokens = |n: u32| tokens = n;
-    let template = templates::find(&[], &templates::builtin(), template_id).context("template")?.clone();
+    let template = templates::find(&[], templates::builtins(), template_id).context("template")?.clone();
     let model_name = llm.ready.model.clone();
     let mut client = worker::LlmWorker { worker: &mut llm, cancel: &cancel, temperature: 0.3, on_tokens: &mut on_tokens };
     let result = summarize::summarize(&mut client, &m, &template, &model_name, &mut |p| eprintln!("  {:?} {}/{}", p.stage, p.done, p.total), &cancel)?;

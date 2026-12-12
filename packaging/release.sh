@@ -65,14 +65,20 @@ names = {
 assets = {}
 for key, name in names.items():
     path = os.path.join(files, name)
-    data = open(path, "rb").read()
+    h = hashlib.sha256()
+    size = 0
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+            size += len(chunk)
     assets[key] = {
         "url": f"https://github.com/{repo}/releases/download/{tag}/{name}",
-        "sha256": hashlib.sha256(data).hexdigest(),
-        "size": len(data),
+        "sha256": h.hexdigest(),
+        "size": size,
     }
 notes = ""
-log = open("CHANGELOG.md", encoding="utf-8").read()
+with open("CHANGELOG.md", encoding="utf-8") as f:
+    log = f.read()
 m = re.search(r"^## " + re.escape(version) + r"\b.*?\n(.*?)(?=^## |\Z)", log, re.S | re.M)
 if m:
     notes = m.group(1).strip().split("\n\n")[0].replace("\n", " ")
@@ -84,10 +90,12 @@ manifest = {
     "assets": assets,
     "prerelease": "-" in version,
 }
-json.dump(manifest, open("site/src/static/updates/latest.json", "w"), indent=2)
+with open("site/src/static/updates/latest.json", "w", encoding="utf-8") as f:
+    json.dump(manifest, f, indent=2)
 rel_path = "site/src/data/release.json"
 if os.path.exists(rel_path):
-    rel = json.load(open(rel_path))
+    with open(rel_path, encoding="utf-8") as f:
+        rel = json.load(f)
     rel["version"], rel["date"], rel["prerelease"] = version, date, "-" in version
     for platform in rel["platforms"]:
         for f in platform["files"]:
@@ -95,8 +103,9 @@ if os.path.exists(rel_path):
             p = os.path.join(files, name)
             if os.path.exists(p):
                 f["size"] = os.path.getsize(p)
-    json.dump(rel, open(rel_path, "w"), indent=2)
-    open(rel_path, "a").write("\n")
+    with open(rel_path, "w", encoding="utf-8") as f:
+        json.dump(rel, f, indent=2)
+        f.write("\n")
 PY
 cargo xtask sign-manifest --key "$KEY" site/src/static/updates/latest.json
 cargo xtask verify-manifest site/src/static/updates/latest.json --files "$FILES"

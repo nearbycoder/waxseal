@@ -126,12 +126,18 @@ fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     // Idle lock for passcode libraries.
     if let (Some(waxseal_core::vault::Protection::Passcode { .. }), Some(minutes), Phase::Ready) = (&s.protection, s.prefs.lock_after_minutes, &s.phase)
         && s.recording.is_none()
-        && clock - s.idle_since > minutes as f64 * 60.0
     {
-        if let Some(b) = &s.backend {
-            b.send(Cmd::Lock);
+        let timeout = minutes as f64 * 60.0;
+        let idle = clock - s.idle_since;
+        if idle > timeout {
+            if let Some(b) = &s.backend {
+                b.send(Cmd::Lock);
+            }
+            s.idle_since = clock;
+        } else {
+            // Schedule a wakeup when the idle timeout expires so auto-lock fires even without input.
+            tx.wake_after(std::time::Duration::from_secs_f64((timeout - idle + 0.5).max(1.0)));
         }
-        s.idle_since = clock;
     }
     s.watch.detect.store(s.prefs.detect_meetings && s.phase == Phase::Ready, std::sync::atomic::Ordering::Relaxed);
     s.watch.recording.store(s.recording.is_some(), std::sync::atomic::Ordering::Relaxed);
@@ -242,6 +248,7 @@ fn main() {
     let prefs = Prefs::load(&dirs.config);
     let hw = Hardware::detect();
     let appearance = prefs.appearance;
+    let global_shortcut = prefs.global_shortcut;
     let handle = app.handle();
     let watch = services::watch::Watch::default();
     let w2 = watch.clone();
@@ -267,10 +274,8 @@ fn main() {
             s.handle = Some(h2.clone());
             s.watch = w2.clone();
             let backend = Backend::start(h2.clone(), s.prefs.clone(), hw, dirs.clone());
-            backend.save_prefs(s.prefs.clone());
-            // The backend checks for updates itself: soon after launch, then daily (if enabled).
+            // The backend enumerates input devices off the UI thread and checks for updates daily.
             backend.send(Cmd::Open);
-            s.devices = waxseal_audio::capture::input_devices();
             s.backend = Some(backend);
             s
         });
@@ -278,7 +283,7 @@ fn main() {
         app = app.menu_item(item);
     }
     services::watch::start(handle.clone(), watch, tray::notify_meeting);
-    if app_prefers_shortcut() {
+    if global_shortcut {
         app = app.global_shortcut(if cfg!(target_os = "macos") { "cmd+alt+shift+r" } else { "ctrl+alt+shift+r" }, |s: &mut App, _tx: &mut Tx| {
             if s.recording.is_some() {
                 actions::stop_recording(s);
@@ -297,8 +302,4 @@ fn main() {
         autopilot::start(handle.clone(), plan);
     }
     app.run();
-}
-
-fn app_prefers_shortcut() -> bool {
-    Prefs::load(&Dirs::resolve().config).global_shortcut
 }

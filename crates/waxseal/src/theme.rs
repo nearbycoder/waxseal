@@ -1,6 +1,8 @@
 //! Waxseal's look: warm paper and lamplight palettes, oxblood wax, Newsreader for reading and
 //! Inter for controls (docs/spec/brand.md).
 
+use std::sync::OnceLock;
+
 use rune::{Color, Family, TextStyle};
 use rune_kit::{Kit, PaletteSeed};
 
@@ -53,9 +55,11 @@ pub struct Ink {
 
 impl Ink {
     pub fn get(dark: bool) -> Ink {
+        static LIGHT: OnceLock<Ink> = OnceLock::new();
+        static DARK: OnceLock<Ink> = OnceLock::new();
         if dark {
-            Ink {
-                dark,
+            *DARK.get_or_init(|| Ink {
+                dark: true,
                 paper: c("#14110E"),
                 paper2: c("#1C1814"),
                 paper3: c("#26211B"),
@@ -72,10 +76,10 @@ impl Ink {
                 link: c("#8DB3D6"),
                 sage: c("#8FB592"),
                 them: c("#8DB3D6"),
-            }
+            })
         } else {
-            Ink {
-                dark,
+            *LIGHT.get_or_init(|| Ink {
+                dark: false,
                 paper: c("#F6F1E7"),
                 paper2: c("#EFE7D8"),
                 paper3: c("#E6DBC8"),
@@ -92,21 +96,26 @@ impl Ink {
                 link: c("#24425E"),
                 sage: c("#4F6B52"),
                 them: c("#24425E"),
-            }
+            })
         }
     }
 }
 
-/// rune-kit's semantic tokens, seeded from the palette.
-pub fn kit(ink: &Ink) -> Kit {
-    let mut k = Kit::from_palette(PaletteSeed { bg: ink.paper, fg: ink.ink, accent: ink.wax });
-    k.c.bg_deep = ink.paper2;
-    k.c.border_muted = ink.rule;
-    k.c.knob = if ink.dark { ink.ink } else { ink.on_wax };
-    k.c.knob_on = ink.on_wax;
-    k.radius.sm = 4.0;
-    k.radius.md = 6.0;
-    k
+/// rune-kit's semantic tokens, seeded from the palette and cached per appearance.
+pub fn kit(ink: &Ink) -> &'static Kit {
+    static LIGHT: OnceLock<Kit> = OnceLock::new();
+    static DARK: OnceLock<Kit> = OnceLock::new();
+    let build = || {
+        let mut k = Kit::from_palette(PaletteSeed { bg: ink.paper, fg: ink.ink, accent: ink.wax });
+        k.c.bg_deep = ink.paper2;
+        k.c.border_muted = ink.rule;
+        k.c.knob = if ink.dark { ink.ink } else { ink.on_wax };
+        k.c.knob_on = ink.on_wax;
+        k.radius.sm = 4.0;
+        k.radius.md = 6.0;
+        k
+    };
+    if ink.dark { DARK.get_or_init(build) } else { LIGHT.get_or_init(build) }
 }
 
 /// Notes read like a document: serif body and headings in the palette's ink.

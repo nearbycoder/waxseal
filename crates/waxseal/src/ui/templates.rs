@@ -119,11 +119,11 @@ fn editor(s: &App, k: &Kit, ink: &Ink) -> El {
                         .gap(8.0)
                         .center_y()
                         .child(
-                            TextInput::new(&e.sections[i].0)
+                            TextInput::new(&e.sections[i].1)
                                 .label(format!("Section {} title", i + 1))
                                 .placeholder("Heading")
                                 .width(None)
-                                .on_edit(move |s: &mut App| &mut s.template_edit.as_mut().expect("editor").sections[i].0)
+                                .on_edit(move |s: &mut App| &mut s.template_edit.as_mut().expect("editor").sections[i].1)
                                 .on_change(|s: &mut App, _tx: &mut Tx| mark(s))
                                 .build(k)
                                 .grow(1.0),
@@ -147,10 +147,10 @@ fn editor(s: &App, k: &Kit, ink: &Ink) -> El {
                         })),
                 )
                 .child(
-                    TextArea::new(&e.sections[i].1)
+                    TextArea::new(&e.sections[i].2)
                         .label(format!("Section {} instructions", i + 1))
                         .width(None)
-                        .on_edit(move |s: &mut App| &mut s.template_edit.as_mut().expect("editor").sections[i].1)
+                        .on_edit(move |s: &mut App| &mut s.template_edit.as_mut().expect("editor").sections[i].2)
                         .on_change(|s: &mut App, _tx: &mut Tx| mark(s))
                         .build(k)
                         .min_h(54.0),
@@ -212,7 +212,7 @@ fn editor(s: &App, k: &Kit, ink: &Ink) -> El {
         .child(sections)
         .child(row().child(quiet_button("section-add", "Add section", Some(&PLUS), ink, |s, _| {
             if let Some(e) = s.template_edit.as_mut() {
-                e.sections.push((rune::TextEdit::new(""), rune::TextEdit::new("")));
+                e.sections.push((String::new(), rune::TextEdit::new(""), rune::TextEdit::new("")));
                 e.dirty = true;
             }
         })))
@@ -234,8 +234,8 @@ fn editor(s: &App, k: &Kit, ink: &Ink) -> El {
                     };
                     s.library.templates.retain(|u| u.id != e.template.id);
                     s.save_library();
-                    if let Some(b) = templates::builtin().into_iter().find(|b| b.id == e.template.id) {
-                        s.template_edit = Some(TemplateEditor::new(&b));
+                    if let Some(b) = templates::builtins().iter().find(|b| b.id == e.template.id) {
+                        s.template_edit = Some(TemplateEditor::new(b));
                     }
                     s.toast("Template restored.", false);
                 })
