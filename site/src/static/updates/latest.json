@@ -1,35 +1,35 @@
 {
   "assets": {
     "linux-amd64-deb": {
-      "sha256": "1a769206e603d26afe13df2259df99b771ca04fb97a07104105328c281e80684",
-      "size": 18306500,
-      "url": "https://github.com/nearbycoder/waxseal/releases/download/v1.0.0/waxseal-linux-amd64.deb"
+      "sha256": "833c621e72107b41431700aceeeaa555c0031ba846894cb9c145080e56ea5abe",
+      "size": 24811912,
+      "url": "https://github.com/nearbycoder/waxseal/releases/download/v1.0.1/waxseal-linux-amd64.deb"
     },
     "linux-x86_64-appimage": {
-      "sha256": "bddf1fc2c418f600fa25ffade7be8642a4c8910b9884fa34d7e1c909dec16e44",
-      "size": 26425848,
-      "url": "https://github.com/nearbycoder/waxseal/releases/download/v1.0.0/Waxseal-linux-x86_64.AppImage"
+      "sha256": "bee8ee8e19b0a274b20c6d23ada2e74d3e91b97204609cdef5bee162b22b017a",
+      "size": 34814456,
+      "url": "https://github.com/nearbycoder/waxseal/releases/download/v1.0.1/Waxseal-linux-x86_64.AppImage"
     },
     "macos-universal": {
-      "sha256": "2ceec40f9063dab7c2a1570c12311a08c7644f4bf9438d33bcf1313c9200d0eb",
-      "size": 53207396,
-      "url": "https://github.com/nearbycoder/waxseal/releases/download/v1.0.0/Waxseal-macos-universal.dmg"
+      "sha256": "3fa703277ab01128f5f70a59c7c39a1b824dc143d30018d83a36592e2d3f7bb7",
+      "size": 66187642,
+      "url": "https://github.com/nearbycoder/waxseal/releases/download/v1.0.1/Waxseal-macos-universal.dmg"
     },
     "windows-x64": {
-      "sha256": "a4b53f94bf97b57c3a5ffe320ca2eb900521cbfb94aae69179ebc888abe81d2a",
-      "size": 14141376,
-      "url": "https://github.com/nearbycoder/waxseal/releases/download/v1.0.0/Waxseal-windows-x64-setup.exe"
+      "sha256": "e2f54ca09d099579c65637dbc06540cba983c0df3cb014340ef5d87a6f1cf17e",
+      "size": 20153890,
+      "url": "https://github.com/nearbycoder/waxseal/releases/download/v1.0.1/Waxseal-windows-x64-setup.exe"
     },
     "windows-x64-portable": {
-      "sha256": "b1f0fa385f09cde1cf27d643f4bf6cde04c5e0d8802aba5e11313f2bf86efae1",
-      "size": 22604242,
-      "url": "https://github.com/nearbycoder/waxseal/releases/download/v1.0.0/Waxseal-windows-x64-portable.zip"
+      "sha256": "e7292aef262465e326029cb7d5912524e4da5f656109356f9142f6751c65e7f6",
+      "size": 31288755,
+      "url": "https://github.com/nearbycoder/waxseal/releases/download/v1.0.1/Waxseal-windows-x64-portable.zip"
     }
   },
-  "date": "2026-12-01",
-  "notes": "First stable release — **100% free and open source under the MIT License**.",
-  "page": "https://github.com/nearbycoder/waxseal/releases/tag/v1.0.0",
+  "date": "2026-12-12",
+  "notes": "Performance, reliability, and dependency maintenance release across the core library, audio pipeline, local AI workers, desktop UI, and website.",
+  "page": "https://github.com/nearbycoder/waxseal/releases/tag/v1.0.1",
   "prerelease": false,
-  "signature": "bckBmWNdAhozPoMpkP3Q0FkBjD_9AzVt-SJ04_snsm3DTLqkMCYQ3sfYKZQgtSRAtn-q7B9AyJTk7l73lIW2DA",
-  "version": "1.0.0"
+  "signature": "0jbY6pIEg7bYae04jf0F1Q24ooR4W7dll9AL5HW3GXFiJLblC6fEnbLRGylNyEsl8gLvkVr6XHEc2A21SiDgDQ",
+  "version": "1.0.1"
 }
