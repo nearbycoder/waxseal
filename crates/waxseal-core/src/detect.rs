@@ -38,15 +38,18 @@ pub struct Signals {
     pub mic_in_use: Option<bool>,
 }
 
-fn normalize(p: &str) -> String {
-    let p = p.trim().to_lowercase();
-    p.strip_suffix(".exe").map(str::to_owned).unwrap_or(p)
+fn matches_process_name(raw: &str, target: &str) -> bool {
+    let trimmed = raw.trim();
+    let stem = match trimmed.len().checked_sub(4) {
+        Some(cut) if trimmed.is_char_boundary(cut) && trimmed[cut..].eq_ignore_ascii_case(".exe") => &trimmed[..cut],
+        _ => trimmed,
+    };
+    stem.eq_ignore_ascii_case(target)
 }
 
 /// The meeting app that seems to be in a call, if any.
 pub fn detect(sig: &Signals) -> Option<&'static str> {
-    let procs: Vec<String> = sig.processes.iter().map(|p| normalize(p)).collect();
-    let running = |names: &[&str]| procs.iter().any(|p| names.contains(&p.as_str()));
+    let running = |names: &[&str]| sig.processes.iter().any(|p| names.iter().any(|n| matches_process_name(p, n)));
     for k in KNOWN.iter().filter(|k| k.in_call) {
         if running(k.processes) {
             return Some(k.name);
@@ -66,16 +69,39 @@ pub fn detect(sig: &Signals) -> Option<&'static str> {
     None
 }
 
+/// Reuses a single `sysinfo::System` handle across periodic polls so OS process tables aren't
+/// re-initialized every 5 seconds.
+pub struct ProcessScanner {
+    sys: Option<sysinfo::System>,
+}
+
+impl Default for ProcessScanner {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ProcessScanner {
+    pub fn new() -> Self {
+        Self { sys: sysinfo::System::new().ok() }
+    }
+
+    /// Refreshes and returns deduplicated running process names.
+    pub fn scan(&mut self) -> Vec<String> {
+        let Some(sys) = self.sys.as_mut() else {
+            return Vec::new();
+        };
+        sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing());
+        let mut names: Vec<String> = sys.processes().values().map(|p| p.name().to_string_lossy().into_owned()).collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+}
+
 /// Running process names, cheaply.
 pub fn running_processes() -> Vec<String> {
-    let Ok(mut sys) = sysinfo::System::new() else {
-        return Vec::new();
-    };
-    sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing());
-    let mut names: Vec<String> = sys.processes().values().map(|p| p.name().to_string_lossy().into_owned()).collect();
-    names.sort();
-    names.dedup();
-    names
+    ProcessScanner::new().scan()
 }
 
 /// Offers once per call: after an offer, stays quiet until the call has been gone for

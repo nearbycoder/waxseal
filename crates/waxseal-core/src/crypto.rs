@@ -12,10 +12,10 @@
 //! - **Passcodes**: Argon2id derives a key-encryption key that wraps the vault's data key.
 
 use argon2::{Algorithm, Argon2, Params, Version};
-use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
+use chacha20poly1305::aead::{Aead, AeadInOut, KeyInit, Payload};
+use chacha20poly1305::{Key, Tag, XChaCha20Poly1305, XNonce};
 use serde::{Deserialize, Serialize};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 pub const KEY_LEN: usize = 32;
 pub const NONCE_LEN: usize = 24;
@@ -76,13 +76,14 @@ pub fn random_array<const N: usize>() -> Result<[u8; N], CryptoError> {
     Ok(out)
 }
 
-/// Seals `plaintext` with a fresh random nonce: `nonce || ciphertext`.
+/// Seals `plaintext` with a fresh random nonce: `nonce || ciphertext || tag`.
 pub fn seal(key: &DataKey, aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
     let nonce: [u8; NONCE_LEN] = random_array()?;
-    let ct = key.cipher().encrypt(&XNonce::from(nonce), Payload { msg: plaintext, aad }).map_err(|_| CryptoError::Decrypt)?;
-    let mut out = Vec::with_capacity(NONCE_LEN + ct.len());
+    let mut out = Vec::with_capacity(NONCE_LEN + plaintext.len() + TAG_LEN);
     out.extend_from_slice(&nonce);
-    out.extend_from_slice(&ct);
+    out.extend_from_slice(plaintext);
+    let tag = key.cipher().encrypt_inout_detached(&XNonce::from(nonce), aad, (&mut out[NONCE_LEN..]).into()).map_err(|_| CryptoError::Decrypt)?;
+    out.extend_from_slice(tag.as_slice());
     Ok(out)
 }
 
@@ -113,21 +114,36 @@ fn record_header(kind: RecordKind) -> [u8; RECORD_HEADER_LEN] {
     h
 }
 
-fn record_aad(header: &[u8], id: &str) -> Vec<u8> {
-    let mut aad = Vec::with_capacity(header.len() + id.len() + 1);
-    aad.extend_from_slice(header);
-    aad.push(0);
-    aad.extend_from_slice(id.as_bytes());
-    aad
+/// Builds the record AAD (`header || 0 || id`) on the stack for typical IDs (≤ 64 bytes).
+fn with_record_aad<R>(header: &[u8], id: &str, f: impl FnOnce(&[u8]) -> R) -> R {
+    let total = header.len() + 1 + id.len();
+    if total <= 80 {
+        let mut buf = [0u8; 80];
+        buf[..header.len()].copy_from_slice(header);
+        buf[header.len()] = 0;
+        buf[header.len() + 1..total].copy_from_slice(id.as_bytes());
+        f(&buf[..total])
+    } else {
+        let mut aad = Vec::with_capacity(total);
+        aad.extend_from_slice(header);
+        aad.push(0);
+        aad.extend_from_slice(id.as_bytes());
+        f(&aad)
+    }
 }
 
-/// Seals a record file body (header + nonce + ciphertext).
+/// Seals a record file body (`header || nonce || ciphertext || tag`) in a single allocation.
 pub fn seal_record(key: &DataKey, kind: RecordKind, id: &str, plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
     let header = record_header(kind);
-    let body = seal(key, &record_aad(&header, id), plaintext)?;
-    let mut out = Vec::with_capacity(header.len() + body.len());
+    let nonce: [u8; NONCE_LEN] = random_array()?;
+    let mut out = Vec::with_capacity(RECORD_HEADER_LEN + NONCE_LEN + plaintext.len() + TAG_LEN);
     out.extend_from_slice(&header);
-    out.extend_from_slice(&body);
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(plaintext);
+    let body_start = RECORD_HEADER_LEN + NONCE_LEN;
+    let tag = with_record_aad(&header, id, |aad| key.cipher().encrypt_inout_detached(&XNonce::from(nonce), aad, (&mut out[body_start..]).into()))
+        .map_err(|_| CryptoError::Decrypt)?;
+    out.extend_from_slice(tag.as_slice());
     Ok(out)
 }
 
@@ -139,7 +155,7 @@ pub fn open_record(key: &DataKey, kind: RecordKind, id: &str, file: &[u8]) -> Re
         return Err(CryptoError::WrongKind);
     }
     let (header, body) = file.split_at(RECORD_HEADER_LEN);
-    open(key, &record_aad(header, id), body)
+    with_record_aad(header, id, |aad| open(key, aad, body))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -164,14 +180,9 @@ impl KdfParams {
 pub fn derive_key(passcode: &str, salt: &[u8], params: KdfParams) -> Result<DataKey, CryptoError> {
     let p = Params::new(params.m_cost, params.t_cost, params.p_cost, Some(KEY_LEN)).map_err(|e| CryptoError::Kdf(e.to_string()))?;
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, p);
-    let mut out = [0u8; KEY_LEN];
-    let mut pass = passcode.as_bytes().to_vec();
-    let result = argon.hash_password_into(&pass, salt, &mut out).map_err(|e| CryptoError::Kdf(e.to_string()));
-    pass.zeroize();
-    result?;
-    let key = DataKey::from_bytes(out);
-    out.zeroize();
-    Ok(key)
+    let mut out = Zeroizing::new([0u8; KEY_LEN]);
+    argon.hash_password_into(passcode.as_bytes(), salt, &mut *out).map_err(|e| CryptoError::Kdf(e.to_string()))?;
+    Ok(DataKey(out))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -199,7 +210,7 @@ fn stream_nonce(prefix: &[u8; STREAM_PREFIX_LEN], counter: u32, last: bool) -> X
 /// Writes a sealed stream into any `Write`. Call [`StreamSealer::push`] per chunk and
 /// [`StreamSealer::finish`] once.
 pub struct StreamSealer {
-    key: DataKey,
+    cipher: XChaCha20Poly1305,
     prefix: [u8; STREAM_PREFIX_LEN],
     header: [u8; STREAM_HEADER_LEN],
     aad: Vec<u8>,
@@ -216,34 +227,47 @@ impl StreamSealer {
         header[5..9].copy_from_slice(&info.sample_rate.to_le_bytes());
         header[9] = info.channels;
         header[12..].copy_from_slice(&prefix);
-        let mut aad = header.to_vec();
+        let mut aad = Vec::with_capacity(STREAM_HEADER_LEN + 1 + context.len());
+        aad.extend_from_slice(&header);
         aad.push(0);
         aad.extend_from_slice(context.as_bytes());
-        Ok(Self { key: key.clone(), prefix, header, aad, counter: 0 })
+        Ok(Self { cipher: key.cipher(), prefix, header, aad, counter: 0 })
     }
 
     pub fn header(&self) -> &[u8] {
         &self.header
     }
 
-    fn chunk(&mut self, plaintext: &[u8], last: bool) -> Result<Vec<u8>, CryptoError> {
+    fn chunk_into(&mut self, plaintext: &[u8], last: bool, out: &mut Vec<u8>) -> Result<(), CryptoError> {
+        let ct_len = plaintext.len().checked_add(TAG_LEN).and_then(|n| u32::try_from(n).ok()).ok_or(CryptoError::BadFormat)?;
         let nonce = stream_nonce(&self.prefix, self.counter, last);
-        let ct = self.key.cipher().encrypt(&nonce, Payload { msg: plaintext, aad: &self.aad }).map_err(|_| CryptoError::Decrypt)?;
+        out.clear();
+        out.reserve(4 + ct_len as usize);
+        out.extend_from_slice(&ct_len.to_le_bytes());
+        out.extend_from_slice(plaintext);
+        let tag = self.cipher.encrypt_inout_detached(&nonce, &self.aad, (&mut out[4..]).into()).map_err(|_| CryptoError::Decrypt)?;
+        out.extend_from_slice(tag.as_slice());
         self.counter = self.counter.checked_add(1).ok_or(CryptoError::BadFormat)?;
-        let mut out = Vec::with_capacity(4 + ct.len());
-        out.extend_from_slice(&(ct.len() as u32).to_le_bytes());
-        out.extend_from_slice(&ct);
-        Ok(out)
+        Ok(())
+    }
+
+    /// Seals one non-final chunk into `out` (reusing its allocation).
+    pub fn push_into(&mut self, plaintext: &[u8], out: &mut Vec<u8>) -> Result<(), CryptoError> {
+        self.chunk_into(plaintext, false, out)
     }
 
     /// Seals one non-final chunk; returns the bytes to append (length prefix + ciphertext).
     pub fn push(&mut self, plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
-        self.chunk(plaintext, false)
+        let mut out = Vec::new();
+        self.chunk_into(plaintext, false, &mut out)?;
+        Ok(out)
     }
 
     /// Seals the final chunk (may be empty).
     pub fn finish(mut self, plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
-        self.chunk(plaintext, true)
+        let mut out = Vec::new();
+        self.chunk_into(plaintext, true, &mut out)?;
+        Ok(out)
     }
 }
 
@@ -264,13 +288,14 @@ pub fn open_stream(key: &DataKey, context: &str, file: &[u8]) -> Result<OpenedSt
     let header = &file[..STREAM_HEADER_LEN];
     let info = StreamInfo { sample_rate: u32::from_le_bytes(header[5..9].try_into().expect("4 bytes")), channels: header[9] };
     let prefix: [u8; STREAM_PREFIX_LEN] = header[12..].try_into().expect("prefix");
-    let mut aad = header.to_vec();
+    let mut aad = Vec::with_capacity(STREAM_HEADER_LEN + 1 + context.len());
+    aad.extend_from_slice(header);
     aad.push(0);
     aad.extend_from_slice(context.as_bytes());
     let cipher = key.cipher();
     let mut pos = STREAM_HEADER_LEN;
     let mut counter = 0u32;
-    let mut data = Vec::new();
+    let mut data = Vec::with_capacity(file.len().saturating_sub(STREAM_HEADER_LEN));
     loop {
         if pos + 4 > file.len() {
             return Ok(OpenedStream { info, data, complete: false });
@@ -283,14 +308,23 @@ pub fn open_stream(key: &DataKey, context: &str, file: &[u8]) -> Result<OpenedSt
         let ct = &file[pos + 4..pos + 4 + len];
         pos += 4 + len;
         let at_end = pos == file.len();
+        let (ct_body, tag_bytes) = ct.split_at(len - TAG_LEN);
+        let tag = Tag::try_from(tag_bytes).map_err(|_| CryptoError::BadFormat)?;
         // Try as a final chunk first when it is the last one in the file.
-        if at_end && let Ok(pt) = cipher.decrypt(&stream_nonce(&prefix, counter, true), Payload { msg: ct, aad: &aad }) {
-            data.extend_from_slice(&pt);
-            return Ok(OpenedStream { info, data, complete: true });
+        if at_end {
+            let base = data.len();
+            data.extend_from_slice(ct_body);
+            if cipher.decrypt_inout_detached(&stream_nonce(&prefix, counter, true), &aad, (&mut data[base..]).into(), &tag).is_ok() {
+                return Ok(OpenedStream { info, data, complete: true });
+            }
+            data.truncate(base);
         }
-        match cipher.decrypt(&stream_nonce(&prefix, counter, false), Payload { msg: ct, aad: &aad }) {
-            Ok(pt) => data.extend_from_slice(&pt),
+        let base = data.len();
+        data.extend_from_slice(ct_body);
+        match cipher.decrypt_inout_detached(&stream_nonce(&prefix, counter, false), &aad, (&mut data[base..]).into(), &tag) {
+            Ok(()) => {}
             Err(_) => {
+                data.truncate(base);
                 if at_end && counter > 0 {
                     // A chunk that fails to authenticate at the tail, after good ones, is a
                     // torn write. A first chunk that fails is the wrong key or context.

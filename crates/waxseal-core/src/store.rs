@@ -16,6 +16,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 
 use crate::crypto::{self, CryptoError, DataKey, OpenedStream, RecordKind};
 use crate::model::{Meeting, Template};
@@ -68,10 +69,15 @@ pub struct LoadFailure {
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
-    {
+    let res = (|| -> std::io::Result<()> {
         let mut f = fs::File::create(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = res {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
     }
     fs::rename(&tmp, path)
 }
@@ -115,20 +121,23 @@ impl Store {
         if !valid_id(&m.id) {
             return Err(StoreError::NotFound);
         }
-        let json = serde_json::to_vec(m)?;
+        let json = Zeroizing::new(serde_json::to_vec(m)?);
         let sealed = crypto::seal_record(&self.key, RecordKind::Meeting, &m.id, &json)?;
         write_atomic(&self.meeting_path(&m.id), &sealed)?;
         Ok(())
+    }
+
+    fn load_meeting_at(&self, id: &str, path: &Path) -> Result<Meeting, StoreError> {
+        let bytes = fs::read(path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { StoreError::NotFound } else { e.into() })?;
+        let json = Zeroizing::new(crypto::open_record(&self.key, RecordKind::Meeting, id, &bytes)?);
+        Ok(serde_json::from_slice(&json)?)
     }
 
     pub fn load_meeting(&self, id: &str) -> Result<Meeting, StoreError> {
         if !valid_id(id) {
             return Err(StoreError::NotFound);
         }
-        let path = self.meeting_path(id);
-        let bytes = fs::read(&path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { StoreError::NotFound } else { e.into() })?;
-        let json = crypto::open_record(&self.key, RecordKind::Meeting, id, &bytes)?;
-        Ok(serde_json::from_slice(&json)?)
+        self.load_meeting_at(id, &self.meeting_path(id))
     }
 
     /// Every meeting, newest first, plus the files that failed to open.
@@ -143,10 +152,14 @@ impl Store {
             if path.extension().and_then(|e| e.to_str()) != Some("wxs") {
                 continue;
             }
-            let Some(id) = path.file_stem().and_then(|s| s.to_str()).map(str::to_owned) else {
+            let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
                 continue;
             };
-            match self.load_meeting(&id) {
+            if !valid_id(id) {
+                failures.push(LoadFailure { file: path, error: StoreError::NotFound.to_string() });
+                continue;
+            }
+            match self.load_meeting_at(id, &path) {
                 Ok(m) => meetings.push(m),
                 Err(e) => failures.push(LoadFailure { file: path, error: e.to_string() }),
             }
@@ -168,6 +181,9 @@ impl Store {
     }
 
     pub fn delete_audio(&self, id: &str) -> Result<(), StoreError> {
+        if !valid_id(id) {
+            return Err(StoreError::NotFound);
+        }
         match fs::remove_file(self.audio_path(id)) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -176,11 +192,17 @@ impl Store {
     }
 
     pub fn read_audio(&self, id: &str) -> Result<OpenedStream, StoreError> {
+        if !valid_id(id) {
+            return Err(StoreError::NotFound);
+        }
         let bytes = fs::read(self.audio_path(id))?;
         Ok(crypto::open_stream(&self.key, id, &bytes)?)
     }
 
     pub fn audio_bytes_on_disk(&self, id: &str) -> u64 {
+        if !valid_id(id) {
+            return 0;
+        }
         fs::metadata(self.audio_path(id)).map(|m| m.len()).unwrap_or(0)
     }
 
@@ -188,7 +210,7 @@ impl Store {
         let path = self.dir.join("library.wxs");
         match fs::read(&path) {
             Ok(bytes) => {
-                let json = crypto::open_record(&self.key, RecordKind::Library, "library", &bytes)?;
+                let json = Zeroizing::new(crypto::open_record(&self.key, RecordKind::Library, "library", &bytes)?);
                 Ok(serde_json::from_slice(&json)?)
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Library::default()),
@@ -197,7 +219,7 @@ impl Store {
     }
 
     pub fn save_library(&self, lib: &Library) -> Result<(), StoreError> {
-        let json = serde_json::to_vec(lib)?;
+        let json = Zeroizing::new(serde_json::to_vec(lib)?);
         let sealed = crypto::seal_record(&self.key, RecordKind::Library, "library", &json)?;
         write_atomic(&self.dir.join("library.wxs"), &sealed)?;
         Ok(())
@@ -270,5 +292,8 @@ mod tests {
         let store = Store::with_key(dir.path(), DataKey::generate().unwrap()).unwrap();
         assert!(matches!(store.load_meeting("../vault"), Err(StoreError::NotFound)));
         assert!(matches!(store.delete_meeting("a/b"), Err(StoreError::NotFound)));
+        assert!(matches!(store.delete_audio("../vault"), Err(StoreError::NotFound)));
+        assert!(matches!(store.read_audio("../vault"), Err(StoreError::NotFound)));
+        assert_eq!(store.audio_bytes_on_disk("../vault"), 0);
     }
 }
