@@ -24,9 +24,9 @@ fn list(s: &App, k: &Kit, ink: &Ink) -> El {
         .border_sides([0.0, 1.0, 0.0, 0.0], ink.rule)
         .focus_group();
     c = c.child(section_label("Templates", ink).px(8.0).py(6.0));
-    for t in s.templates() {
+    for t in s.template_refs() {
         let selected = editing.as_deref() == Some(t.id.as_str());
-        let tt = t.clone();
+        let id = t.id.clone();
         let modified = t.builtin && s.library.templates.iter().any(|u| u.id == t.id);
         c = c.child(
             row()
@@ -46,7 +46,10 @@ fn list(s: &App, k: &Kit, ink: &Ink) -> El {
                 .fill(if selected { ink.wax_tint } else { rune::Color::TRANSPARENT })
                 .hover_fill(if selected { ink.wax_tint } else { ink.paper3 })
                 .cursor(rune::Cursor::Pointer)
-                .on_press(move |s: &mut App| s.template_edit = Some(TemplateEditor::new(&tt)))
+                .on_press(move |s: &mut App| {
+                    let chosen = s.template(&id);
+                    s.template_edit = Some(TemplateEditor::new(&chosen));
+                })
                 .child(
                     col().grow(1.0).min_w(0.0).gap(1.0).child(text(t.name.clone()).font(theme::UI_MEDIUM).color(ink.ink).truncate()).child(
                         text(if modified {

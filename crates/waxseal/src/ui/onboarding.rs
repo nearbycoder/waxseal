@@ -1,6 +1,8 @@
 //! First run (welcome → privacy → permissions → models → consent → finish), the unlock screen,
 //! and the loading and failure states.
 
+use std::borrow::Cow;
+
 use rune::{El, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, TextInput};
 use waxseal_core::engines::{self, ModelKind};
@@ -162,18 +164,18 @@ fn permissions(s: &App, ink: &Ink) -> El {
         }
         None => "Checking the microphone… (your system may ask for permission)",
     };
-    let (sys_ok, sys_detail) = match &s.system_test {
-        Some(Ok(db)) => (Some(true), format!("Waxseal heard a test tone at {db:.0} dB. System audio works.")),
-        Some(Err(e)) => (Some(false), e.clone()),
+    let (sys_ok, sys_detail): (Option<bool>, Cow<'_, str>) = match &s.system_test {
+        Some(Ok(db)) => (Some(true), Cow::Owned(format!("Waxseal heard a test tone at {db:.0} dB. System audio works."))),
+        Some(Err(e)) => (Some(false), Cow::Borrowed(e.as_str())),
         None => (
             None,
-            if cfg!(target_os = "macos") {
-                "Records the other side of calls. macOS 14.2 or later asks once for permission to record system audio.".to_owned()
+            Cow::Borrowed(if cfg!(target_os = "macos") {
+                "Records the other side of calls. macOS 14.2 or later asks once for permission to record system audio."
             } else if cfg!(target_os = "windows") {
-                "Records the other side of calls from your speakers or headset. No permission is needed.".to_owned()
+                "Records the other side of calls from your speakers or headset. No permission is needed."
             } else {
-                "Records the other side of calls through PipeWire or PulseAudio. No permission is needed.".to_owned()
-            },
+                "Records the other side of calls through PipeWire or PulseAudio. No permission is needed."
+            }),
         ),
     };
     col()
@@ -219,12 +221,11 @@ fn permissions(s: &App, ink: &Ink) -> El {
         .child(nav(ink, true, "Continue", true, |s, _| advance(s)))
 }
 
-fn model_card(s: &App, kind: ModelKind, ink: &Ink) -> El {
-    let (stt, llm) = engines::recommend(&s.hw);
-    let chosen = |id: &Option<String>, rec: &'static engines::ModelSpec| id.as_deref().and_then(engines::find).unwrap_or(rec);
+fn model_card(s: &App, kind: ModelKind, rec: (&'static engines::ModelSpec, &'static engines::ModelSpec), ink: &Ink) -> El {
+    let chosen = |id: &Option<String>, fallback: &'static engines::ModelSpec| id.as_deref().and_then(engines::find).unwrap_or(fallback);
     let spec = match kind {
-        ModelKind::Speech => chosen(&s.prefs.stt_model, stt),
-        ModelKind::Notes => chosen(&s.prefs.llm_model, llm),
+        ModelKind::Speech => chosen(&s.prefs.stt_model, rec.0),
+        ModelKind::Notes => chosen(&s.prefs.llm_model, rec.1),
     };
     let state = if kind == ModelKind::Speech { &s.stt_model } else { &s.llm_model };
     let title = if kind == ModelKind::Speech { "Speech recognition" } else { "Notes" };
@@ -284,19 +285,20 @@ pub fn download(s: &mut App, spec: &'static engines::ModelSpec) {
 
 fn models(s: &App, ink: &Ink) -> El {
     let gb = s.hw.ram_gb();
+    let rec = engines::recommend(&s.hw);
     col()
         .gap(14.0)
         .child(section_label("§ 3 · On-device models", ink))
         .child(text("Two models, chosen for this computer").font(theme::HEADING).color(ink.ink).role("heading").level(1))
         .child(text(format!("This computer has {gb} GB of memory{}. These are the one-time downloads Waxseal needs to work offline from now on. You can change them later in Settings.", if s.hw.apple_silicon { " and Apple silicon" } else { "" })).font(theme::READING).color(ink.ink2).wrap())
-        .child(model_card(s, ModelKind::Speech, ink))
-        .child(model_card(s, ModelKind::Notes, ink))
+        .child(model_card(s, ModelKind::Speech, rec, ink))
+        .child(model_card(s, ModelKind::Notes, rec, ink))
         .child(muted("Downloads continue in the background. You can record right away; transcription catches up when the speech model is ready.", ink))
         .child(nav(ink, true, "Continue", true, |s, _| {
+            let (stt, llm) = engines::recommend(&s.hw);
             for kind in [ModelKind::Speech, ModelKind::Notes] {
                 let missing = if kind == ModelKind::Speech { s.stt_model == ModelState::Missing } else { s.llm_model == ModelState::Missing };
                 if missing {
-                    let (stt, llm) = engines::recommend(&s.hw);
                     let spec = if kind == ModelKind::Speech { s.prefs.stt_model.as_deref().and_then(engines::find).unwrap_or(stt) } else { s.prefs.llm_model.as_deref().and_then(engines::find).unwrap_or(llm) };
                     download(s, spec);
                 }

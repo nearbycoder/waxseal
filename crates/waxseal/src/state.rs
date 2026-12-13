@@ -366,8 +366,9 @@ pub struct App {
 }
 
 impl App {
-    pub fn templates(&self) -> Vec<Template> {
-        waxseal_core::templates::all(&self.library.templates)
+    /// Borrows all templates (user overrides + built-ins) without cloning on UI frames.
+    pub fn template_refs(&self) -> Vec<&Template> {
+        waxseal_core::templates::all_refs(&self.library.templates)
     }
 
     /// Borrows the template with `id` (user override first, then cached built-ins), avoiding

@@ -94,7 +94,7 @@ struct Ctx {
 }
 
 pub(super) fn build(shaper: &mut Shaper<'_, '_>, title: &str, meta: &DocMeta, blocks: &[Block]) -> Galley {
-    let mut b = Builder { shaper, items: Vec::new(), headers: Vec::new(), links: Vec::new(), glue: false };
+    let mut b = Builder { shaper, items: Vec::with_capacity(blocks.len().saturating_mul(4).max(16)), headers: Vec::new(), links: Vec::new(), glue: false };
     let ctx = Ctx { x: 0.0, width: BODY_W, bars: Vec::new(), color: None, tight: false, list_depth: 0 };
 
     let note = meta.header_note.trim();
@@ -348,9 +348,9 @@ impl Builder<'_, '_, '_> {
             let size = 7.6;
             return vec![Op::Check { x: ctx.x + 1.5, y: -size + 0.4, size, done }];
         }
-        let (text, color) = match number {
-            Some(n) => (format!("{n}."), INK),
-            None => (if ctx.list_depth.is_multiple_of(2) { "\u{2022}" } else { "\u{2013}" }.to_owned(), SECONDARY),
+        let (text, color): (std::borrow::Cow<'static, str>, [u8; 3]) = match number {
+            Some(n) => (std::borrow::Cow::Owned(format!("{n}.")), INK),
+            None => (std::borrow::Cow::Borrowed(if ctx.list_depth.is_multiple_of(2) { "\u{2022}" } else { "\u{2013}" }), SECONDARY),
         };
         let para = Para::new(&text, TextStyle { color, ..style_for(&BODY, Style::default(), None) });
         let Some(line) = self.shaper.lines(&para, LIST_INDENT * 4.0).into_iter().next() else {

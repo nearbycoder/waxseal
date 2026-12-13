@@ -463,8 +463,17 @@ pub fn summarize(
 
     // Short meeting: one pass.
     let (source, from_parts) = if final_fixed + whole_tokens <= n_ctx {
-        let whole = lines.join("\n");
-        (format!("{}\n\nTranscript:\n{whole}", ctx.head), false)
+        let cap: usize = ctx.head.len() + 14 + lines.iter().map(|l| l.len() + 1).sum::<usize>();
+        let mut src = String::with_capacity(cap);
+        src.push_str(&ctx.head);
+        src.push_str("\n\nTranscript:\n");
+        for (i, line) in lines.iter().enumerate() {
+            if i > 0 {
+                src.push('\n');
+            }
+            src.push_str(line);
+        }
+        (src, false)
     } else {
         // Map: notes per part.
         let probe = map_messages(&ctx, template, 0, 1, "");
@@ -497,14 +506,25 @@ pub fn summarize(
             let groups = group_by_budget(&parts, room);
             let total = groups.len();
             let mut next = Vec::with_capacity(total);
-            for (gi, group) in groups.into_iter().enumerate() {
+            for (gi, range) in groups.into_iter().enumerate() {
                 check()?;
                 progress(Progress { stage: Stage::Combining, done: gi, total });
+                let group = &parts[range];
                 if group.len() == 1 {
-                    next.push(group.into_iter().next().expect("one"));
+                    next.push(group[0].clone());
                     continue;
                 }
-                let msgs = vec![ChatMessage::system(reduce_sys.clone()), ChatMessage::user(format!("{}\n\n{}", ctx.head, group.join("\n")))];
+                let cap: usize = ctx.head.len() + 2 + group.iter().map(|g| g.len() + 1).sum::<usize>();
+                let mut user = String::with_capacity(cap);
+                user.push_str(&ctx.head);
+                user.push_str("\n\n");
+                for (j, part) in group.iter().enumerate() {
+                    if j > 0 {
+                        user.push('\n');
+                    }
+                    user.push_str(part);
+                }
+                let msgs = [ChatMessage::system(reduce_sys.clone()), ChatMessage::user(user)];
                 let out = llm.complete(&msgs, Some(&map_grammar), MAP_MAX_TOKENS).map_err(SummarizeError::Model)?;
                 let v = parse_json(&out).ok_or(SummarizeError::Unreadable)?;
                 next.push(render_part(&format!("Parts (round {round}, group {})", gi + 1), &v, template));
@@ -517,7 +537,11 @@ pub fn summarize(
         }
         let mut joined = parts.join("\n");
         truncate_to_tokens(&mut joined, room);
-        (format!("{}\n\nNotes from each part of the meeting:\n{joined}", ctx.head), true)
+        let mut src = String::with_capacity(ctx.head.len() + 40 + joined.len());
+        src.push_str(&ctx.head);
+        src.push_str("\n\nNotes from each part of the meeting:\n");
+        src.push_str(&joined);
+        (src, true)
     };
 
     check()?;
@@ -543,21 +567,21 @@ fn span_of(chunk: &str) -> String {
     }
 }
 
-fn group_by_budget(parts: &[String], budget: u32) -> Vec<Vec<String>> {
-    let mut groups: Vec<Vec<String>> = Vec::new();
-    let mut cur: Vec<String> = Vec::new();
-    let mut tokens = 0;
-    for p in parts {
+fn group_by_budget(parts: &[String], budget: u32) -> Vec<std::ops::Range<usize>> {
+    let mut groups: Vec<std::ops::Range<usize>> = Vec::new();
+    let mut start = 0usize;
+    let mut tokens = 0u32;
+    for (i, p) in parts.iter().enumerate() {
         let t = estimate_tokens(p);
-        if tokens + t > budget && !cur.is_empty() {
-            groups.push(std::mem::take(&mut cur));
+        if tokens + t > budget && i > start {
+            groups.push(start..i);
+            start = i;
             tokens = 0;
         }
-        cur.push(p.clone());
         tokens += t;
     }
-    if !cur.is_empty() {
-        groups.push(cur);
+    if start < parts.len() {
+        groups.push(start..parts.len());
     }
     groups
 }

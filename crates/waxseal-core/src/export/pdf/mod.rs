@@ -89,6 +89,7 @@ fn draw(
         let mut page = document.start_page_with(page_settings.clone());
         let mut links: Vec<(Rect, String)> = Vec::new();
         let mut surface = page.surface();
+        let mut last_fill: Option<[u8; 3]> = None;
         for &(y, k) in placements {
             let item = &galley.items[k];
             let top = MARGIN + y;
@@ -96,20 +97,20 @@ fn draw(
                 headings.push((*level, text.clone(), index, top));
             }
             for op in &item.ops {
-                draw_op(&mut surface, book, op, MARGIN, top, &galley.links, &mut links);
+                draw_op(&mut surface, book, op, MARGIN, top, &galley.links, &mut links, &mut last_fill);
             }
         }
         if index > 0
             && let Some(line) = running_head.first()
         {
-            draw_line(&mut surface, book, line, MARGIN, HEAD_BASELINE, &[], &mut links);
+            draw_line(&mut surface, book, line, MARGIN, HEAD_BASELINE, &[], &mut links, &mut last_fill);
         }
         for (i, line) in footer.iter().take(2).enumerate() {
-            draw_line(&mut surface, book, line, MARGIN, FOOT_BASELINE + i as f32 * SMALL.leading, &[], &mut links);
+            draw_line(&mut surface, book, line, MARGIN, FOOT_BASELINE + i as f32 * SMALL.leading, &[], &mut links, &mut last_fill);
         }
         let folio = format!("page {} of {}", index + 1, pages.len());
         if let Some(line) = shaper.lines(&Para::new(&folio, small), BODY_W).first() {
-            draw_line(&mut surface, book, line, PAGE_W - MARGIN - line.width, FOOT_BASELINE, &[], &mut links);
+            draw_line(&mut surface, book, line, PAGE_W - MARGIN - line.width, FOOT_BASELINE, &[], &mut links, &mut last_fill);
         }
         surface.finish();
         for (rect, url) in links {
@@ -212,27 +213,57 @@ fn fill(color: [u8; 3]) -> Fill {
     Fill { paint: rgb::Color::new(color[0], color[1], color[2]).into(), opacity: NormalizedF32::ONE, rule: Default::default() }
 }
 
-fn fill_rect(surface: &mut Surface<'_>, x: f32, y: f32, w: f32, h: f32, color: [u8; 3]) {
+fn set_fill_cached(surface: &mut Surface<'_>, color: [u8; 3], last_fill: &mut Option<[u8; 3]>) {
+    if *last_fill != Some(color) {
+        surface.set_fill(Some(fill(color)));
+        *last_fill = Some(color);
+    }
+}
+
+fn fill_rect(surface: &mut Surface<'_>, x: f32, y: f32, w: f32, h: f32, color: [u8; 3], last_fill: &mut Option<[u8; 3]>) {
     let Some(rect) = Rect::from_xywh(x, y, w.max(0.01), h.max(0.01)) else {
         return;
     };
     let mut path = PathBuilder::new();
     path.push_rect(rect);
     if let Some(path) = path.finish() {
-        surface.set_fill(Some(fill(color)));
+        set_fill_cached(surface, color, last_fill);
         surface.draw_path(&path);
     }
 }
 
-fn draw_op(surface: &mut Surface<'_>, book: &FontBook<'_>, op: &Op, x0: f32, y0: f32, link_table: &[String], links: &mut Vec<(Rect, String)>) {
+#[allow(clippy::too_many_arguments)]
+fn draw_op(
+    surface: &mut Surface<'_>,
+    book: &FontBook<'_>,
+    op: &Op,
+    x0: f32,
+    y0: f32,
+    link_table: &[String],
+    links: &mut Vec<(Rect, String)>,
+    last_fill: &mut Option<[u8; 3]>,
+) {
     match op {
-        Op::Text { x, baseline, line } => draw_line(surface, book, line, x0 + x, y0 + baseline, link_table, links),
-        Op::Rect { x, y, w, h, color } => fill_rect(surface, x0 + x, y0 + y, *w, *h, *color),
-        Op::Check { x, y, size, done } => checkbox(surface, x0 + x, y0 + y, *size, *done),
+        Op::Text { x, baseline, line } => draw_line(surface, book, line, x0 + x, y0 + baseline, link_table, links, last_fill),
+        Op::Rect { x, y, w, h, color } => fill_rect(surface, x0 + x, y0 + y, *w, *h, *color, last_fill),
+        Op::Check { x, y, size, done } => {
+            checkbox(surface, x0 + x, y0 + y, *size, *done);
+            *last_fill = None;
+        }
     }
 }
 
-fn draw_line(surface: &mut Surface<'_>, book: &FontBook<'_>, line: &Line, x: f32, baseline: f32, link_table: &[String], links: &mut Vec<(Rect, String)>) {
+#[allow(clippy::too_many_arguments)]
+fn draw_line(
+    surface: &mut Surface<'_>,
+    book: &FontBook<'_>,
+    line: &Line,
+    x: f32,
+    baseline: f32,
+    link_table: &[String],
+    links: &mut Vec<(Rect, String)>,
+    last_fill: &mut Option<[u8; 3]>,
+) {
     // (link, x0, x1, size) of the link run being collected.
     let mut open: Option<(u32, f32, f32, f32)> = None;
     let mut close = |open: &mut Option<(u32, f32, f32, f32)>| {
@@ -247,12 +278,12 @@ fn draw_line(surface: &mut Surface<'_>, book: &FontBook<'_>, line: &Line, x: f32
         let face = book.face(piece.face);
         let size = piece.style.size;
         let px = x + piece.x;
-        surface.set_fill(Some(fill(piece.style.color)));
+        set_fill_cached(surface, piece.style.color, last_fill);
         surface.draw_glyphs(Point::from_xy(px, baseline), &piece.glyphs, face.pdf.clone(), &piece.text, size, false);
         if piece.style.strike {
             let (position, thickness) = face.strike;
             let h = (thickness * size).max(0.4);
-            fill_rect(surface, px, baseline - position * size - h / 2.0, piece.width, h, piece.style.color);
+            fill_rect(surface, px, baseline - position * size - h / 2.0, piece.width, h, piece.style.color, last_fill);
         }
         match (piece.style.link, &mut open) {
             (Some(link), Some((open_link, _, x1, _))) if *open_link == link => *x1 = px + piece.width,

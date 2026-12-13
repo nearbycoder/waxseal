@@ -1,5 +1,7 @@
 //! One meeting: its notes, transcript and details — or the live view while it records.
 
+use std::fmt::Write as _;
+
 use rune::{Cx, El, ScrollSpec, Tx, col, el, icon, row, text, text_input};
 use rune_kit::ScrollBar;
 use rune_kit::{Kit, Markdown, SegmentedControl, TextArea};
@@ -13,23 +15,46 @@ use crate::services::{Cmd, ExportFormat};
 use crate::state::*;
 use crate::theme::{self, Ink};
 
-fn speaker_color(m: &Meeting, speaker: &str, ink: &Ink) -> rune::Color {
-    match m.speakers.iter().find(|s| s.id == speaker).map(|s| s.channel) {
-        Some(Channel::Me) => ink.wax_ink,
-        Some(Channel::Them) => ink.them,
-        _ => ink.gilt,
+fn speaker_meta<'a>(m: &'a Meeting, speaker: &'a str, ink: &Ink) -> (&'a str, rune::Color) {
+    match m.speakers.iter().find(|s| s.id == speaker) {
+        Some(sp) => {
+            let color = match sp.channel {
+                Channel::Me => ink.wax_ink,
+                Channel::Them => ink.them,
+                Channel::Room => ink.gilt,
+            };
+            (sp.label.as_str(), color)
+        }
+        None => (speaker, ink.gilt),
     }
 }
 
 fn header(s: &App, m: &Meeting, ink: &Ink, k: &Kit) -> El {
     let local = m.created_at.with_timezone(&chrono::Local);
-    let who = m.speakers.iter().map(|s| s.label.as_str()).collect::<Vec<_>>().join(", ");
     let template_name = &s.template_ref(&m.template_id).name;
-    let source = match &m.source {
-        MeetingSource::Recorded { app: Some(a), .. } => format!(" · {a}"),
-        MeetingSource::Imported { file_name } => format!(" · imported from {file_name}"),
-        _ => String::new(),
-    };
+    let mut sub = String::with_capacity(64 + template_name.len());
+    for (i, sp) in m.speakers.iter().enumerate() {
+        if i > 0 {
+            sub.push_str(", ");
+        }
+        sub.push_str(&sp.label);
+    }
+    sub.push_str(" · ");
+    sub.push_str(template_name);
+    let dur = fmt_duration(s.recording.as_ref().filter(|r| r.meeting_id == m.id).map(|r| r.elapsed_ms).unwrap_or(m.duration_ms));
+    let mut meta_line = String::with_capacity(72);
+    let _ = write!(meta_line, "{} · {}", local.format("%A %-d %B %Y, %H:%M"), dur);
+    match &m.source {
+        MeetingSource::Recorded { app: Some(a), .. } => {
+            meta_line.push_str(" · ");
+            meta_line.push_str(a);
+        }
+        MeetingSource::Imported { file_name } => {
+            meta_line.push_str(" · imported from ");
+            meta_line.push_str(file_name);
+        }
+        _ => {}
+    }
     let title: El = match &s.title_edit {
         Some(edit) => text_input(edit, theme::HEADING)
             .key("title-input")
@@ -67,17 +92,9 @@ fn header(s: &App, m: &Meeting, ink: &Ink, k: &Kit) -> El {
     col()
         .w_full()
         .gap(8.0)
-        .child(section_label(
-            &format!(
-                "{} · {}{}",
-                local.format("%A %-d %B %Y, %H:%M"),
-                fmt_duration(s.recording.as_ref().filter(|r| r.meeting_id == m.id).map(|r| r.elapsed_ms).unwrap_or(m.duration_ms)),
-                source
-            ),
-            ink,
-        ))
+        .child(section_label(&meta_line, ink))
         .child(title)
-        .child(text(format!("{who} · {template_name}")).font(theme::SMALL).color(ink.ink3))
+        .child(text(sub).font(theme::SMALL).color(ink.ink3))
         .child(row().w_full().justify_between().center_y().mt(6.0).child(tabs).child(actions_row(s, m, ink)))
 }
 
@@ -339,8 +356,8 @@ fn transcript_tab(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
     let can_play = m.has_audio();
     for b in transcript::blocks(m) {
         let speaker = b.speaker.clone();
-        let label = m.speaker_label(&b.speaker).to_owned();
-        let color = speaker_color(m, &b.speaker, ink);
+        let (label_ref, color) = speaker_meta(m, &b.speaker, ink);
+        let label = label_ref.to_owned();
         let words_cap: usize = b.segments.iter().map(|&i| m.segments[i].text.len() + 1).sum();
         let mut words = String::with_capacity(words_cap);
         for (idx, &i) in b.segments.iter().enumerate() {
@@ -352,21 +369,23 @@ fn transcript_tab(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
         let start = b.start_ms;
         let ts = fmt_ts(start);
         let current = playing_here.is_some_and(|p| p.2 >= b.start_ms && p.2 <= b.end_ms + 500);
-        let id = m.id.clone();
         let stamp_label = format!("Play from {ts}");
-        let stamp = text(ts)
+        let mut stamp = text(ts)
             .font(theme::MONO)
             .color(if current { ink.wax_ink } else { ink.ink3 })
             .key(format!("ts-{start}"))
             .role(if can_play { "button" } else { "text" })
             .label(stamp_label)
             .focusable(can_play)
-            .cursor(if can_play { rune::Cursor::Pointer } else { rune::Cursor::Default })
-            .on_press(move |s: &mut App| {
-                if can_play && let Some(b) = &s.backend {
+            .cursor(if can_play { rune::Cursor::Pointer } else { rune::Cursor::Default });
+        if can_play {
+            let id = m.id.clone();
+            stamp = stamp.on_press(move |s: &mut App| {
+                if let Some(b) = &s.backend {
                     b.send(Cmd::Seek(id.clone(), start));
                 }
             });
+        }
         let name = text(label.clone())
             .font(theme::SMALL_MEDIUM)
             .color(color)

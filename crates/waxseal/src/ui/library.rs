@@ -1,6 +1,7 @@
 //! The main window: the sidebar of meetings (grouped by day, or search results) and the main
 //! pane with the selected meeting.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use chrono::{Datelike, Local, NaiveDate};
@@ -16,18 +17,18 @@ use crate::actions;
 use crate::state::*;
 use crate::theme::{self, Ink};
 
-fn status_detail(s: &App, m: &Meeting) -> String {
+fn status_detail(s: &App, m: &Meeting) -> Cow<'static, str> {
     if s.recording.as_ref().is_some_and(|r| r.meeting_id == m.id) {
-        return "Recording".into();
+        return Cow::Borrowed("Recording");
     }
     match (&m.status, s.jobs.get(&m.id)) {
-        (_, Some(Job::Summarizing { .. })) | (MeetingStatus::Summarizing, _) => "Writing notes".into(),
-        (_, Some(Job::Transcribing { .. })) | (MeetingStatus::Transcribing, _) => "Transcribing".into(),
-        (_, Some(Job::Importing { .. })) => "Importing".into(),
-        (MeetingStatus::Failed { .. }, _) => "Needs attention".into(),
+        (_, Some(Job::Summarizing { .. })) | (MeetingStatus::Summarizing, _) => Cow::Borrowed("Writing notes"),
+        (_, Some(Job::Transcribing { .. })) | (MeetingStatus::Transcribing, _) => Cow::Borrowed("Transcribing"),
+        (_, Some(Job::Importing { .. })) => Cow::Borrowed("Importing"),
+        (MeetingStatus::Failed { .. }, _) => Cow::Borrowed("Needs attention"),
         _ => {
             let t = m.created_at.with_timezone(&Local);
-            format!("{} · {}", t.format("%H:%M"), fmt_duration(m.duration_ms))
+            Cow::Owned(format!("{} · {}", t.format("%H:%M"), fmt_duration(m.duration_ms)))
         }
     }
 }
@@ -37,7 +38,7 @@ fn meeting_row(s: &App, m: &Meeting, k: &Kit, ink: &Ink) -> El {
     let recording = s.recording.as_ref().is_some_and(|r| r.meeting_id == m.id);
     let mut r = SidebarRow::new(m.title.clone())
         .height(44.0)
-        .subtitle(status_detail(s, m))
+        .subtitle(status_detail(s, m).as_ref())
         .selected(s.selected.as_deref() == Some(m.id.as_str()) && s.screen == Screen::Library)
         .on_select(move |s: &mut App, _tx: &mut Tx| actions::select(s, &id));
     if recording {

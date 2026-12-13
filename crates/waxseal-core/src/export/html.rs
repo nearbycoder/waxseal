@@ -12,7 +12,7 @@ const SANS: &str = "Inter,'Helvetica Neue',Arial,sans-serif";
 const MONO: &str = "'IBM Plex Mono',Menlo,Consolas,monospace";
 
 pub(crate) fn render(title: &str, blocks: &[Block], meta: &DocMeta) -> String {
-    let mut out = String::with_capacity(1024);
+    let mut out = String::with_capacity((blocks.len() * 256).max(1024));
     let _ = write!(out, "<meta charset=\"utf-8\"><div style=\"font-family:{SERIF};font-size:11pt;line-height:1.45;color:{INK}\">");
     let note = meta.header_note.trim();
     if !note.is_empty() {

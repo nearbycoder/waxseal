@@ -42,12 +42,12 @@ pub fn setting(k: &Kit, ink: &Ink, key: &str, on: bool, label: &str, detail: &st
 }
 
 fn model_list(s: &App, kind: ModelKind, ink: &Ink) -> El {
+    let (rec_stt, rec_llm) = engines::recommend(&s.hw);
     let current = match kind {
-        ModelKind::Speech => s.prefs.stt_model.as_deref().and_then(engines::find).unwrap_or(engines::recommend(&s.hw).0),
-        ModelKind::Notes => s.prefs.llm_model.as_deref().and_then(engines::find).unwrap_or(engines::recommend(&s.hw).1),
+        ModelKind::Speech => s.prefs.stt_model.as_deref().and_then(engines::find).unwrap_or(rec_stt),
+        ModelKind::Notes => s.prefs.llm_model.as_deref().and_then(engines::find).unwrap_or(rec_llm),
     };
     let state = if kind == ModelKind::Speech { &s.stt_model } else { &s.llm_model };
-    let (rec_stt, rec_llm) = engines::recommend(&s.hw);
     let recommended = if kind == ModelKind::Speech { rec_stt.id } else { rec_llm.id };
     let mut list = col()
         .key(format!("models-{kind:?}").to_lowercase())
@@ -299,8 +299,7 @@ fn transcription(s: &App, k: &Kit, ink: &Ink) -> El {
 }
 
 fn notes_section(s: &App, k: &Kit, ink: &Ink) -> El {
-    let templates: Vec<(String, String)> = s.templates().into_iter().map(|t| (t.id, t.name)).collect();
-    let opts: Vec<(String, &str)> = templates.iter().map(|(id, n)| (id.clone(), n.as_str())).collect();
+    let opts: Vec<(String, &str)> = s.template_refs().into_iter().map(|t| (t.id.clone(), t.name.as_str())).collect();
     section("settings-notes", "Notes", ink)
         .child(model_list(s, ModelKind::Notes, ink))
         .child(col().gap(6.0).child(text("Default template").font(theme::UI_MEDIUM).color(ink.ink)).child(chips(

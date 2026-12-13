@@ -245,16 +245,13 @@ impl<'b, 'a> Shaper<'b, 'a> {
             self.words.resize_with(face_idx + 1, HashMap::new);
         }
         for (offset, segment) in segments(run) {
-            let cached = self.words[face_idx].get(segment).cloned();
-            let raw = match cached {
-                Some(raw) => raw,
-                None => {
-                    let raw: Rc<[RawGlyph]> = self.shape_text(face_id, segment, false).into();
-                    self.words[face_idx].insert(segment.to_owned(), raw.clone());
-                    raw
-                }
-            };
-            emit(&raw, range.start + offset, out);
+            if let Some(raw) = self.words[face_idx].get(segment) {
+                emit(raw, range.start + offset, out);
+            } else {
+                let raw: Rc<[RawGlyph]> = self.shape_text(face_id, segment, false).into();
+                emit(&raw, range.start + offset, out);
+                self.words[face_idx].insert(segment.to_owned(), raw);
+            }
         }
     }
 
@@ -424,11 +421,43 @@ impl Shaped {
     fn line(&self, range: Range<usize>) -> Line {
         let start = range.start;
         let end = trim_end(&self.text, start, range.end);
-        let mut pieces: Vec<(u8, Piece)> = Vec::new();
         // Runs are in logical order and clusters are monotonic within a run (rising for
         // left-to-right, falling for right-to-left), so both can be binary-searched.
         let first_run = self.runs.partition_point(|r| r.range.end <= start);
-        for run in self.runs[first_run..].iter().take_while(|r| r.range.start < end) {
+        let run_slice = &self.runs[first_run..];
+        let mut has_rtl = false;
+        for run in run_slice.iter().take_while(|r| r.range.start < end) {
+            if run.level % 2 == 1 {
+                has_rtl = true;
+                break;
+            }
+        }
+        if !has_rtl {
+            // Fast path for all-LTR lines: build final visual pieces directly in one Vec without
+            // temporary `(level, Piece)` wrapping or UAX #9 L2 reordering.
+            let mut pieces = Vec::new();
+            let mut x = 0.0f32;
+            for run in run_slice.iter().take_while(|r| r.range.start < end) {
+                let size = run.style.size;
+                let all = &self.glyphs[run.glyphs.clone()];
+                let lo = all.partition_point(|g| g.start < start);
+                let hi = all.partition_point(|g| g.start < end);
+                if hi <= lo {
+                    continue;
+                }
+                let mut glyphs = Vec::with_capacity(hi - lo);
+                let mut width = 0.0f32;
+                for g in &all[lo..hi] {
+                    width += g.advance * size;
+                    glyphs.push(KrillaGlyph::new(GlyphId::new(g.id), g.advance, g.x_offset, g.y_offset, 0.0, g.start..g.end, None));
+                }
+                pieces.push(Piece { x, width, face: run.face, style: run.style, glyphs, text: self.text.clone() });
+                x += width;
+            }
+            return Line { width: x, pieces, rtl: self.rtl };
+        }
+        let mut pieces: Vec<(u8, Piece)> = Vec::new();
+        for run in run_slice.iter().take_while(|r| r.range.start < end) {
             let size = run.style.size;
             let all = &self.glyphs[run.glyphs.clone()];
             let (lo, hi) = if run.level % 2 == 1 {
@@ -436,14 +465,15 @@ impl Shaped {
             } else {
                 (all.partition_point(|g| g.start < start), all.partition_point(|g| g.start < end))
             };
-            let glyphs: Vec<KrillaGlyph> = all[lo..hi.max(lo)]
-                .iter()
-                .map(|g| KrillaGlyph::new(GlyphId::new(g.id), g.advance, g.x_offset, g.y_offset, 0.0, g.start..g.end, None))
-                .collect();
-            if glyphs.is_empty() {
+            if hi <= lo {
                 continue;
             }
-            let width = glyphs.iter().map(|g| g.x_advance * size).sum();
+            let mut glyphs = Vec::with_capacity(hi - lo);
+            let mut width = 0.0f32;
+            for g in &all[lo..hi] {
+                width += g.advance * size;
+                glyphs.push(KrillaGlyph::new(GlyphId::new(g.id), g.advance, g.x_offset, g.y_offset, 0.0, g.start..g.end, None));
+            }
             let piece = Piece { x: 0.0, width, face: run.face, style: run.style, glyphs, text: self.text.clone() };
             pieces.push((run.level, piece));
         }

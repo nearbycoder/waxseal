@@ -301,17 +301,9 @@ struct Builder {
 
 impl Default for Builder {
     fn default() -> Self {
-        Builder {
-            frames: vec![Frame { kind: FrameKind::Root, blocks: Vec::new(), flattened: false }],
-            inline: None,
-            code: None,
-            table: None,
-            strong: 0,
-            emphasis: 0,
-            strike: 0,
-            code_depth: 0,
-            html_comment: false,
-        }
+        let mut frames = Vec::with_capacity(6);
+        frames.push(Frame { kind: FrameKind::Root, blocks: Vec::with_capacity(16), flattened: false });
+        Builder { frames, inline: None, code: None, table: None, strong: 0, emphasis: 0, strike: 0, code_depth: 0, html_comment: false }
     }
 }
 
@@ -465,10 +457,9 @@ impl Builder {
                 self.text(line);
             }
             Event::InlineHtml(html) => {
-                let tag: String = html.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_lowercase();
-                if matches!(tag.as_str(), "<br>" | "<br/>" | "</br>") {
+                if is_br_tag(&html) {
                     self.inline(Inline::Break);
-                } else if !tag.starts_with("<!--") {
+                } else if !html.trim_start().starts_with("<!--") {
                     self.text(&html);
                 }
             }
@@ -627,18 +618,37 @@ fn push_inline(items: &mut Vec<Inline>, inline: Inline) {
     items.push(inline);
 }
 
+/// Checks whether an inline HTML snippet is `<br>`, `<br/>`, or `</br>` ignoring ASCII
+/// case and whitespace, without heap-allocating.
+fn is_br_tag(html: &str) -> bool {
+    let mut buf = [0u8; 6];
+    let mut n = 0usize;
+    for c in html.chars() {
+        if c.is_whitespace() {
+            continue;
+        }
+        if !c.is_ascii() || n >= buf.len() {
+            return false;
+        }
+        buf[n] = (c as u8).to_ascii_lowercase();
+        n += 1;
+    }
+    matches!(&buf[..n], b"<br>" | b"<br/>" | b"</br>")
+}
+
 /// Drops leading/trailing whitespace and breaks of a paragraph.
 fn trim_inlines(items: &mut Vec<Inline>) {
     while matches!(items.last(), Some(Inline::Break)) {
         items.pop();
     }
-    while matches!(items.first(), Some(Inline::Break)) {
-        items.remove(0);
+    let leading_breaks = items.iter().take_while(|i| matches!(i, Inline::Break)).count();
+    if leading_breaks > 0 {
+        items.drain(..leading_breaks);
     }
     if let Some(Inline::Text(text, _)) = items.first_mut() {
-        let trimmed = text.trim_start();
-        if trimmed.len() != text.len() {
-            *text = trimmed.to_owned();
+        let lead = text.len() - text.trim_start().len();
+        if lead > 0 {
+            text.drain(..lead);
         }
     }
     if let Some(Inline::Text(text, _)) = items.last_mut() {

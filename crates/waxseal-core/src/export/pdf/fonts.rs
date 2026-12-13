@@ -94,6 +94,8 @@ pub(super) struct Face<'a> {
     pub upem: f32,
     /// Strikeout position above the baseline and thickness, in em.
     pub strike: (f32, f32),
+    /// Precomputed ASCII coverage bitset (code points 0..128) to bypass cmap lookup on hot paths.
+    ascii_mask: u128,
 }
 
 impl<'a> Face<'a> {
@@ -102,11 +104,18 @@ impl<'a> Face<'a> {
         let pdf = krilla::text::Font::new(pdf_data, index)?;
         let upem = shaper.units_per_em().max(1) as f32;
         let strike = shaper.strikeout_metrics().map(|m| (f32::from(m.position) / upem, f32::from(m.thickness) / upem)).unwrap_or((0.28, 0.06));
-        Some(Face { shaper, pdf, upem, strike })
+        let mut ascii_mask = 0u128;
+        for b in 0u8..128 {
+            if shaper.glyph_index(b as char).is_some() {
+                ascii_mask |= 1u128 << b;
+            }
+        }
+        Some(Face { shaper, pdf, upem, strike, ascii_mask })
     }
 
+    #[inline]
     pub fn covers(&self, c: char) -> bool {
-        self.shaper.glyph_index(c).is_some()
+        if c.is_ascii() { (self.ascii_mask & (1u128 << (c as u32))) != 0 } else { self.shaper.glyph_index(c).is_some() }
     }
 }
 

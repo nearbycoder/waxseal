@@ -36,7 +36,7 @@ const MONO: &str = "IBM Plex Mono";
 const SYMBOL: &str = "Segoe UI Symbol";
 
 pub(crate) fn render(title: &str, blocks: &[Block], meta: &DocMeta) -> Result<Vec<u8>, ExportError> {
-    let mut w = Writer::default();
+    let mut w = Writer { body: String::with_capacity((blocks.len() * 384).max(2048)), ..Writer::default() };
     if !title.is_empty() {
         let ppr = PPr { style: Some("Title"), bidi: is_rtl(title), ..PPr::default() };
         w.paragraph_text(&ppr, &RPr::default(), title);
@@ -322,12 +322,14 @@ impl Writer {
             match item.task {
                 Some(done) => {
                     let ppr = PPr { style: Some("TaskList"), tab: Some(text_indent), bidi, ind: Some((text_indent, STEP)), ..PPr::default() };
-                    let mut prefix = String::new();
                     let symbol = RPr { font: Some(SYMBOL), ..RPr::default() };
-                    runs(&mut prefix, &symbol, if done { "\u{2611}" } else { "\u{2610}" });
-                    prefix.push_str("<w:r><w:tab/></w:r>");
                     let base = RPr { color: done.then_some(SECONDARY), ..RPr::default() };
-                    self.paragraph(&ppr, &base, &prefix, first);
+                    self.body.push_str("<w:p>");
+                    ppr.xml(&mut self.body);
+                    runs(&mut self.body, &symbol, if done { "\u{2611}" } else { "\u{2610}" });
+                    self.body.push_str("<w:r><w:tab/></w:r>");
+                    self.inlines(first, &base);
+                    self.body.push_str("</w:p>");
                 }
                 None => {
                     let style = if start.is_some() { "ListNumber" } else { "ListBullet" };
@@ -363,17 +365,20 @@ impl Writer {
         let widths: Vec<u32> = weights.iter().map(|w| avail * w / total.max(1)).collect();
 
         let rule = bare(RULE);
+        let _ = write!(self.body, "<w:tbl><w:tblPr><w:tblW w:w=\"{avail}\" w:type=\"dxa\"/>");
+        if ctx.indent > 0 {
+            let _ = write!(self.body, "<w:tblInd w:w=\"{}\" w:type=\"dxa\"/>", ctx.indent);
+        }
         let _ = write!(
             self.body,
-            "<w:tbl><w:tblPr><w:tblW w:w=\"{avail}\" w:type=\"dxa\"/>{}<w:tblBorders>\
+            "<w:tblBorders>\
              <w:top w:val=\"single\" w:sz=\"8\" w:space=\"0\" w:color=\"{rule}\"/>\
              <w:bottom w:val=\"single\" w:sz=\"8\" w:space=\"0\" w:color=\"{rule}\"/>\
              <w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"{rule}\"/>\
              </w:tblBorders><w:tblLayout w:type=\"fixed\"/><w:tblCellMar>\
              <w:top w:w=\"50\" w:type=\"dxa\"/><w:left w:w=\"100\" w:type=\"dxa\"/>\
              <w:bottom w:w=\"50\" w:type=\"dxa\"/><w:right w:w=\"100\" w:type=\"dxa\"/>\
-             </w:tblCellMar></w:tblPr><w:tblGrid>",
-            if ctx.indent > 0 { format!("<w:tblInd w:w=\"{}\" w:type=\"dxa\"/>", ctx.indent) } else { String::new() }
+             </w:tblCellMar></w:tblPr><w:tblGrid>"
         );
         for w in &widths {
             let _ = write!(self.body, "<w:gridCol w:w=\"{w}\"/>");

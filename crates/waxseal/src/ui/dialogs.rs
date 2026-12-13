@@ -22,7 +22,7 @@ pub fn all(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
 
 fn template_picker(s: &App, current: &str, ink: &Ink, on_pick: fn(&mut App, String)) -> El {
     let mut grid = col().key("template-picker").role("radiogroup").label("Template").w_full().gap(4.0).focus_group();
-    let templates = s.templates();
+    let templates = s.template_refs();
     let has_current = templates.iter().any(|t| t.id == current);
     for (idx, t) in templates.into_iter().enumerate() {
         let selected = t.id == current;
@@ -74,7 +74,7 @@ fn consent(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
         .build(k)
         .key("consent-mode");
     let mode_hint = if c.mode == RecordMode::Call { "Your microphone and the call's audio, kept as two speakers." } else { "One microphone in the room." };
-    let templates = s.templates();
+    let templates = s.template_refs();
     let names: Vec<String> = templates.iter().map(|t| format!("{} — {}", t.name, t.audience)).collect();
     let current = templates.iter().find(|t| t.id == c.template_id).map(|t| format!("{} — {}", t.name, t.audience)).unwrap_or_default();
     let mut popups = Vec::new();
@@ -95,7 +95,11 @@ fn consent(s: &App, k: &Kit, ink: &Ink, layer: &mut Vec<El>) {
             }
         })
         .on_choose(|s: &mut App, picked: &str, _tx: &mut Tx| {
-            let id = s.templates().into_iter().find(|t| format!("{} — {}", t.name, t.audience) == picked).map(|t| t.id);
+            let id = s
+                .template_refs()
+                .into_iter()
+                .find(|t| picked.strip_prefix(t.name.as_str()).and_then(|r| r.strip_prefix(" — ")) == Some(t.audience.as_str()))
+                .map(|t| t.id.clone());
             if let Some(c) = s.consent.as_mut() {
                 if let Some(id) = id {
                     c.template_id = id;

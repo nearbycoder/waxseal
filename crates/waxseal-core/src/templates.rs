@@ -241,19 +241,25 @@ pub fn find<'a>(user: &'a [Template], builtins: &'a [Template], id: &str) -> Opt
     user.iter().find(|t| t.id == id).or_else(|| builtins.iter().find(|t| t.id == id))
 }
 
-/// All templates to offer, user versions replacing built-ins with the same id, built-ins first.
-pub fn all(user: &[Template]) -> Vec<Template> {
+/// All templates to offer as borrowed references, user versions replacing built-ins with the
+/// same id, built-ins first — avoids deep-cloning every template on UI frames.
+pub fn all_refs<'a>(user: &'a [Template]) -> Vec<&'a Template> {
     let base = builtins();
-    let mut out: Vec<Template> = Vec::with_capacity(base.len() + user.len());
+    let mut out: Vec<&'a Template> = Vec::with_capacity(base.len() + user.len());
     for b in base {
-        out.push(user.iter().find(|u| u.id == b.id).unwrap_or(b).clone());
+        out.push(user.iter().find(|u| u.id == b.id).unwrap_or(b));
     }
     for u in user {
         if !base.iter().any(|b| b.id == u.id) {
-            out.push(u.clone());
+            out.push(u);
         }
     }
     out
+}
+
+/// All templates to offer, user versions replacing built-ins with the same id, built-ins first.
+pub fn all(user: &[Template]) -> Vec<Template> {
+    all_refs(user).into_iter().cloned().collect()
 }
 
 #[cfg(test)]

@@ -52,9 +52,11 @@ pub fn seal(size: f32, ink: &Ink) -> El {
     row().size(size, size).radius(size / 2.0).fill(ink.wax).center().a11y_hidden().child(icon(&SEAL, size * 0.66).color(ink.on_wax))
 }
 
+const WORDMARK: rune::TextStyle = rune::TextStyle::new(19.0, 400.0).family(theme::DISPLAY);
+
 /// A wordmark: seal + "Waxseal" in the display serif.
 pub fn wordmark(ink: &Ink) -> El {
-    row().gap(8.0).center_y().child(seal(22.0, ink)).child(text("Waxseal").font(rune::TextStyle::new(19.0, 400.0).family(theme::DISPLAY)).color(ink.ink))
+    row().gap(8.0).center_y().child(seal(22.0, ink)).child(text("Waxseal").font(WORDMARK).color(ink.ink))
 }
 
 /// The primary call to action in wax red.
