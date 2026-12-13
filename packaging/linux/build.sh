@@ -37,8 +37,11 @@ RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 
 fetch() { # url sha256 out
   if [ ! -f "$3" ] || ! echo "$2  $3" | sha256sum -c --status; then
-    curl -fsSL --retry 3 -o "$3" "$1"
-    echo "$2  $3" | sha256sum -c --quiet
+    local tmp="$3.tmp.$$"
+    trap 'rm -f "$tmp"' RETURN
+    curl -fsSL --retry 3 -o "$tmp" "$1"
+    echo "$2  $tmp" | sha256sum -c --quiet
+    mv -f "$tmp" "$3"
   fi
 }
 

@@ -179,8 +179,8 @@ pub fn apply(s: &mut App, ev: Event, tx: &mut Tx) {
             let id = meeting.id.clone();
             s.jobs.remove(&id);
             s.meetings.retain(|m| m.id != id);
-            s.meetings.insert(0, meeting);
-            s.meetings.sort_by_key(|m| std::cmp::Reverse(m.created_at));
+            let at = s.meetings.partition_point(|m| m.created_at >= meeting.created_at);
+            s.meetings.insert(at, meeting);
             s.persist(&id);
             s.selected = Some(id.clone());
             s.screen = Screen::Library;
@@ -428,7 +428,10 @@ pub fn save_notes_edit(s: &mut App) {
         return;
     };
     if let Some(m) = s.meeting_mut(&id) {
-        let text = edit.text.trim_end().to_owned() + "\n";
+        let trimmed = edit.text.trim_end();
+        let mut text = String::with_capacity(trimmed.len() + 1);
+        text.push_str(trimmed);
+        text.push('\n');
         let generated = m.notes.as_ref().map(notes::notes_markdown);
         m.notes_markdown = if generated.as_deref() == Some(text.as_str()) { None } else { Some(text) };
         m.updated_at = Utc::now();

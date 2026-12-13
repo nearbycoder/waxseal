@@ -218,10 +218,7 @@ fn run() -> Result<()> {
     let template = model.chat_template(None).ok();
     let name = std::path::Path::new(&args.model).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let mut stdout = io::stdout().lock();
-    ipc::write_reply(
-        &mut stdout,
-        &Reply::Ready { model: name, backend: backend_name(args.gpu), n_ctx: args.ctx, load_secs: started.elapsed().as_secs_f32() },
-    )?;
+    ipc::write_reply(&mut stdout, &Reply::Ready { model: name, backend: backend_name(args.gpu), n_ctx: args.ctx, load_secs: started.elapsed().as_secs_f32() })?;
     let mut stdin = BufReader::new(io::stdin().lock());
     while let Some((req, _)) = ipc::read_request(&mut stdin)? {
         match req {

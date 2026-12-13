@@ -660,7 +660,8 @@ function download(ctx) {
     linux: ['64-bit x86-64 with AVX2', 'PipeWire or PulseAudio', 'CPU engine (build with Vulkan for GPU)'],
   };
   const panel = (p) => {
-    const [primary, ...rest] = [...p.files].sort((a, b) => (b.primary ? 1 : 0) - (a.primary ? 1 : 0));
+    const primary = p.files.find((f) => f.primary) ?? p.files[0];
+    const rest = p.files.filter((f) => f !== primary);
     const size = formatBytes(primary.size);
     return `<div class="dl-os" data-os-panel="${p.id}">
         <p class="dl-detected">For your ${p.id === 'macos' ? 'Mac' : p.id === 'windows' ? 'Windows PC' : 'Linux computer'}</p>
@@ -691,8 +692,9 @@ function download(ctx) {
         </tbody>`,
     )
     .join('\n        ');
-  const appImage = fileName(ctx, platforms.find((p) => p.id === 'linux').files.find((f) => f.id === 'appimage'));
-  const deb = fileName(ctx, platforms.find((p) => p.id === 'linux').files.find((f) => f.id === 'deb'));
+  const linuxFiles = platforms.find((p) => p.id === 'linux').files;
+  const appImage = fileName(ctx, linuxFiles.find((f) => f.id === 'appimage'));
+  const deb = fileName(ctx, linuxFiles.find((f) => f.id === 'deb'));
 
   return `<section class="section section-download" id="download" aria-labelledby="download-title">
   <div class="wrap">

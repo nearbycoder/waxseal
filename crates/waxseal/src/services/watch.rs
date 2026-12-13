@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use rune::AppHandle;
-use waxseal_core::detect::{self, Detector, Signals};
+use waxseal_core::detect::{self, Detector};
 
 use super::emit;
 use crate::state::{App, Event};
@@ -32,8 +32,7 @@ pub fn start(handle: AppHandle<App>, watch: Watch, notify: fn(&str)) {
                     continue;
                 }
                 let recording = watch.recording.load(Ordering::Relaxed);
-                let signals = Signals { processes: scanner.scan(), mic_in_use: if recording { Some(false) } else { mic_in_use() } };
-                let seen = detect::detect(&signals);
+                let seen = scanner.detect(if recording { Some(false) } else { mic_in_use() });
                 if let Some(app) = detector.step(seen, recording, start.elapsed().as_secs_f64(), 120.0) {
                     notify(app);
                     emit(&handle, Event::MeetingDetected(app.to_owned()));
@@ -50,31 +49,38 @@ fn mic_in_use() -> Option<bool> {
 }
 
 #[cfg(target_os = "windows")]
+fn contains_ascii_ci(haystack: &str, needle: &[u8]) -> bool {
+    haystack.as_bytes().windows(needle.len()).any(|w| w.eq_ignore_ascii_case(needle))
+}
+
+#[cfg(target_os = "windows")]
 fn mic_in_use() -> Option<bool> {
     // Windows records microphone use per app; `LastUsedTimeStop == 0` means "in use now".
     let base = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
     let root = windows_registry::CURRENT_USER.open(base).ok()?;
     let in_use = |key: &windows_registry::Key| key.get_u64("LastUsedTimeStop").map(|v| v == 0).unwrap_or(false);
-    let mut any = false;
     if let Ok(np) = root.open("NonPackaged")
         && let Ok(keys) = np.keys()
     {
         for k in keys {
-            if !k.to_lowercase().contains("waxseal")
+            if !contains_ascii_ci(&k, b"waxseal")
                 && let Ok(sub) = np.open(&k)
+                && in_use(&sub)
             {
-                any |= in_use(&sub);
+                return Some(true);
             }
         }
     }
     if let Ok(keys) = root.keys() {
         for k in keys.filter(|k| k != "NonPackaged") {
-            if let Ok(sub) = root.open(&k) {
-                any |= in_use(&sub);
+            if let Ok(sub) = root.open(&k)
+                && in_use(&sub)
+            {
+                return Some(true);
             }
         }
     }
-    Some(any)
+    Some(false)
 }
 
 #[cfg(target_os = "linux")]

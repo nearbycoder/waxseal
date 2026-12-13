@@ -71,12 +71,35 @@ async function loadConfig({ dev }) {
 // Asset helpers
 
 function minifyCss(css) {
-  return css
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\s+/g, ' ')
-    .replace(/\s*([{};,])\s*/g, '$1')
-    .replace(/;}/g, '}')
-    .trim();
+  // Preserve quoted strings intact while stripping comments and collapsing whitespace outside them.
+  let out = '';
+  let i = 0;
+  const len = css.length;
+  while (i < len) {
+    const ch = css[i];
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < len && css[j] !== ch) {
+        if (css[j] === '\\') j++;
+        j++;
+      }
+      out += css.slice(i, Math.min(len, j + 1));
+      i = j + 1;
+    } else if (ch === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2);
+      i = end === -1 ? len : end + 2;
+    } else {
+      let j = i;
+      while (j < len && css[j] !== '"' && css[j] !== "'" && !(css[j] === '/' && css[j + 1] === '*')) j++;
+      out += css
+        .slice(i, j)
+        .replace(/\s+/g, ' ')
+        .replace(/\s*([{};,])\s*/g, '$1')
+        .replace(/;}/g, '}');
+      i = j;
+    }
+  }
+  return out.trim();
 }
 
 function minifyJs(js) {
@@ -244,7 +267,9 @@ async function checkLinks(out, config, warn, renderedDocs = new Map()) {
     htmlFiles.map(async (f) => {
       const html = renderedDocs.get(f) ?? (await readFile(f, 'utf8'));
       docs.set(f, html);
-      ids.set(f, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])));
+      const idSet = new Set();
+      for (const m of html.matchAll(/\sid="([^"]+)"/g)) idSet.add(m[1]);
+      ids.set(f, idSet);
     }),
   );
   const base = config.basePath;
@@ -256,19 +281,21 @@ async function checkLinks(out, config, warn, renderedDocs = new Map()) {
     return existsSync(p) ? p : null;
   };
   for (const [file, html] of docs) {
-    const refs = [...html.matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
-    for (const m of html.matchAll(/\ssrcset="([^"]+)"/g)) refs.push(...m[1].split(',').map((s) => s.trim().split(/\s+/)[0]));
-    for (const ref of refs) {
-      if (/^(?:[a-z]+:|\/\/)/i.test(ref)) continue;
+    const where = relative(out, file);
+    const checkRef = (ref) => {
+      if (/^(?:[a-z]+:|\/\/)/i.test(ref)) return;
       const [pathPart, frag] = ref.split('#');
       const pathname = pathPart.split('?')[0];
       const target = pathname ? resolveTarget(pathname) : file;
-      const where = relative(out, file);
       if (!target) {
         warn(`broken link in ${where}: ${ref}`);
-        continue;
+        return;
       }
       if (frag && target.endsWith('.html') && !ids.get(target)?.has(frag)) warn(`missing anchor in ${where}: ${ref}`);
+    };
+    for (const m of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) checkRef(m[1]);
+    for (const m of html.matchAll(/\ssrcset="([^"]+)"/g)) {
+      for (const s of m[1].split(',')) checkRef(s.trim().split(/\s+/)[0]);
     }
   }
 }
@@ -355,6 +382,12 @@ function serve({ dev, basePath }) {
   return server;
 }
 
+const MAX_GZ_CACHE = 256;
+function cacheSet(map, key, val) {
+  if (map.size >= MAX_GZ_CACHE) map.delete(map.keys().next().value);
+  map.set(key, val);
+}
+
 async function sendFile(req, res, file, st, status, dev, gzCache) {
   const ext = extname(file).toLowerCase();
   const headers = {
@@ -371,7 +404,7 @@ async function sendFile(req, res, file, st, status, dev, gzCache) {
       if (dev) html = html.replace('</body>', '<script src="/__dev/reload.js"></script>\n</body>');
       const raw = Buffer.from(html);
       entry = { raw, gz: null };
-      gzCache.set(key, entry);
+      cacheSet(gzCache, key, entry);
     }
     return sendCachedBody(req, res, status, headers, entry);
   }
@@ -380,7 +413,7 @@ async function sendFile(req, res, file, st, status, dev, gzCache) {
     let entry = gzCache.get(key);
     if (!entry) {
       entry = { raw: await readFile(file), gz: null };
-      gzCache.set(key, entry);
+      cacheSet(gzCache, key, entry);
     }
     return sendCachedBody(req, res, status, headers, entry);
   }

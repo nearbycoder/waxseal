@@ -124,9 +124,18 @@ fn run(h: AppHandle<App>, plan: String) {
     });
     let summary = ask(&h, |s| {
         s.selected_meeting().map(|m| {
-            let speakers: Vec<String> = m.segments.iter().map(|x| x.speaker.clone()).collect();
-            let me = speakers.iter().filter(|x| *x == "me").count();
-            let them = speakers.iter().filter(|x| *x == "them").count();
+            let me = m.segments.iter().filter(|x| x.speaker == "me").count();
+            let them = m.segments.iter().filter(|x| x.speaker == "them").count();
+            let mut transcript = String::with_capacity(m.segments.len() * 48);
+            for (i, x) in m.segments.iter().enumerate() {
+                if i > 0 {
+                    transcript.push_str(" | ");
+                }
+                transcript.push('[');
+                transcript.push_str(&x.speaker);
+                transcript.push_str("] ");
+                transcript.push_str(&x.text);
+            }
             format!(
                 "meeting {} '{}': {} segments ({} me, {} them), {} ms, language {:?}, audio {:?}\nTRANSCRIPT: {}\nNOTES SUMMARY: {}",
                 m.id,
@@ -137,8 +146,8 @@ fn run(h: AppHandle<App>, plan: String) {
                 m.duration_ms,
                 m.language,
                 m.audio,
-                m.segments.iter().map(|x| format!("[{}] {}", x.speaker, x.text)).collect::<Vec<_>>().join(" | "),
-                m.notes.as_ref().map(|n| n.summary.clone()).unwrap_or_default()
+                transcript,
+                m.notes.as_ref().map(|n| n.summary.as_str()).unwrap_or_default()
             )
         })
     })

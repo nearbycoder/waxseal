@@ -336,7 +336,12 @@ mod tests {
         let store = Store::with_key(dir.path(), DataKey::generate().unwrap()).unwrap();
         let base = Utc::now();
         for i in 0..24i64 {
-            let m = Meeting::new(format!("Call {i}"), MeetingSource::Recorded { app: None, mic: true, system: false }, "general", base + chrono::Duration::minutes(i));
+            let m = Meeting::new(
+                format!("Call {i}"),
+                MeetingSource::Recorded { app: None, mic: true, system: false },
+                "general",
+                base + chrono::Duration::minutes(i),
+            );
             store.save_meeting(&m).unwrap();
         }
         let (all, failures) = store.load_all();

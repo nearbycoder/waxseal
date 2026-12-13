@@ -113,14 +113,20 @@ impl Hub {
         }
         // Quitting mid-recording: stop, let the audio seal and the transcript catch up, and save
         // the meeting here, since the window won't see `RecordingFinished`.
+        for (_, cancel) in self.summaries.drain() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        for (_, cancel) in self.downloads.drain() {
+            cancel.store(true, Ordering::Relaxed);
+        }
         if let Some(mut s) = self.session.take() {
             let was_recording = !s.is_finished();
             s.stop();
-            for _ in 0..200 {
+            for i in 0..215 {
                 if s.is_finished() {
                     break;
                 }
-                std::thread::sleep(Duration::from_millis(100));
+                std::thread::sleep(Duration::from_millis(if i < 20 { 25 } else { 100 }));
             }
             if was_recording
                 && s.is_finished()
@@ -249,6 +255,9 @@ impl Hub {
                     return;
                 }
                 if let Some(v) = self.vault.as_mut().filter(|v| v.needs_passcode()) {
+                    for (_, cancel) in self.summaries.drain() {
+                        cancel.store(true, Ordering::Relaxed);
+                    }
                     v.lock();
                     self.store = None;
                     *self.playback.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -263,12 +272,27 @@ impl Hub {
                 }
             }
             Cmd::DeleteMeeting(id) => {
+                if let Some(cancel) = self.summaries.remove(&id) {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+                {
+                    let mut pb = self.playback.lock().unwrap_or_else(|e| e.into_inner());
+                    if pb.as_ref().is_some_and(|(pid, _)| *pid == id) {
+                        *pb = None;
+                    }
+                }
                 if let Some(store) = &self.store {
                     let _ = store.delete_meeting(&id);
                     self.emit(Event::LibraryStats { bytes: store.disk_usage() });
                 }
             }
             Cmd::DeleteAudio(id) => {
+                {
+                    let mut pb = self.playback.lock().unwrap_or_else(|e| e.into_inner());
+                    if pb.as_ref().is_some_and(|(pid, _)| *pid == id) {
+                        *pb = None;
+                    }
+                }
                 if let Some(store) = &self.store {
                     match store.delete_audio(&id) {
                         Ok(()) => {

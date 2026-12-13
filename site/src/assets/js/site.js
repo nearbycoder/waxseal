@@ -47,36 +47,45 @@
   const navToggle = nav && nav.querySelector('.nav-toggle');
   if (nav && navToggle) {
     let menuOpen = false;
+    const onDocKey = (e) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        navToggle.focus();
+      }
+    };
+    const onDocClick = (e) => {
+      if (!nav.contains(e.target)) setOpen(false);
+    };
     const setOpen = (open) => {
       if (open === menuOpen) return;
       menuOpen = open;
       navToggle.setAttribute('aria-expanded', String(open));
       nav.toggleAttribute('data-open', open);
+      if (open) {
+        document.addEventListener('keydown', onDocKey);
+        document.addEventListener('click', onDocClick);
+      } else {
+        document.removeEventListener('keydown', onDocKey);
+        document.removeEventListener('click', onDocClick);
+      }
     };
     navToggle.addEventListener('click', () => setOpen(!menuOpen));
     nav.addEventListener('click', (e) => {
       if (menuOpen && e.target.closest('a')) setOpen(false);
-    });
-    document.addEventListener('keydown', (e) => {
-      if (menuOpen && e.key === 'Escape') {
-        setOpen(false);
-        navToggle.focus();
-      }
-    });
-    document.addEventListener('click', (e) => {
-      if (menuOpen && !nav.contains(e.target)) setOpen(false);
     });
   }
 
   // Tabs (ARIA tabs pattern with arrow keys, Home and End) -----------------
   for (const root of document.querySelectorAll('[data-tabs]')) {
     const tabs = [...root.querySelectorAll('[role="tab"]')];
+    const panels = tabs.map((t) => document.getElementById(t.getAttribute('aria-controls')));
     const select = (tab, focus) => {
-      for (const t of tabs) {
+      for (let i = 0; i < tabs.length; i++) {
+        const t = tabs[i];
         const on = t === tab;
         t.setAttribute('aria-selected', String(on));
         t.tabIndex = on ? 0 : -1;
-        const panel = document.getElementById(t.getAttribute('aria-controls'));
+        const panel = panels[i];
         if (panel) {
           panel.classList.toggle('is-active', on);
           panel.hidden = !on;
@@ -133,21 +142,26 @@
       const r = el.getBoundingClientRect();
       return r.top < vh && r.bottom > 0;
     });
+    let remaining = 0;
     for (let i = 0; i < reveal.length; i++) {
       if (visible[i]) reveal[i].classList.add('is-in');
+      else remaining++;
     }
     d.classList.add('reveal-ready');
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-in');
-            io.unobserve(entry.target);
+    if (remaining > 0) {
+      const io = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-in');
+              io.unobserve(entry.target);
+              if (--remaining === 0) io.disconnect();
+            }
           }
-        }
-      },
-      { rootMargin: '0px 0px -6% 0px' },
-    );
-    for (let i = 0; i < reveal.length; i++) if (!visible[i]) io.observe(reveal[i]);
+        },
+        { rootMargin: '0px 0px -6% 0px' },
+      );
+      for (let i = 0; i < reveal.length; i++) if (!visible[i]) io.observe(reveal[i]);
+    }
   }
 })();

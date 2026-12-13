@@ -5,7 +5,6 @@
 //! order; when the user stops, capture ends at once and the remaining chunks finish in the
 //! background ("Transcribing…").
 
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -163,8 +162,8 @@ fn run(req: RecordRequest, store: Arc<Store>, engines: Arc<Engines>, handle: App
         started: Instant::now(),
         system: req.system,
         writer,
-        segmenters: HashMap::new(),
-        first_packet: HashMap::new(),
+        segmenters: [None, None],
+        first_packet: [None, None],
         job_tx: Some(job_tx),
         pending,
         write_error: None,
@@ -222,6 +221,23 @@ fn run(req: RecordRequest, store: Arc<Store>, engines: Arc<Engines>, handle: App
     Some(Finished { meeting_id: id, duration_ms, audio, segments, language })
 }
 
+#[inline]
+fn source_slot(s: Source) -> usize {
+    match s {
+        Source::Mic => 0,
+        Source::System => 1,
+    }
+}
+
+#[inline]
+fn speaker_slot(speaker: &str) -> usize {
+    match speaker {
+        "me" => 0,
+        "them" => 1,
+        _ => 2,
+    }
+}
+
 /// Routes captured audio to the sealed file and the speech segmenters.
 struct Pipeline {
     id: String,
@@ -229,10 +245,10 @@ struct Pipeline {
     started: Instant,
     system: bool,
     writer: Option<SealedWriter>,
-    segmenters: HashMap<Source, Segmenter>,
+    segmenters: [Option<Segmenter>; 2],
     /// When each source's first packet arrived, relative to the start (they start at slightly
     /// different times), so chunk times from both sources line up.
-    first_packet: HashMap<Source, u64>,
+    first_packet: [Option<u64>; 2],
     job_tx: Option<mpsc::Sender<Job>>,
     pending: Arc<AtomicUsize>,
     write_error: Option<String>,
@@ -248,14 +264,15 @@ impl Pipeline {
     }
 
     fn packet(&mut self, p: waxseal_audio::Packet) {
+        let slot = source_slot(p.source);
         let started = self.started;
-        let first = *self.first_packet.entry(p.source).or_insert_with(|| started.elapsed().as_millis() as u64);
+        let first = *self.first_packet[slot].get_or_insert_with(|| started.elapsed().as_millis() as u64);
         if let Some(w) = self.writer.as_mut()
             && let Err(e) = w.push(p.source, &p.samples)
         {
             self.write_error = Some(e.to_string());
         }
-        let chunks = self.segmenters.entry(p.source).or_insert_with(|| Segmenter::new(VadConfig::default())).push(&p.samples);
+        let chunks = self.segmenters[slot].get_or_insert_with(|| Segmenter::new(VadConfig::default())).push(&p.samples);
         for chunk in chunks {
             self.send(p.source, chunk, first);
         }
@@ -269,11 +286,11 @@ impl Pipeline {
     }
 
     fn flush(&mut self) {
-        let sources: Vec<Source> = self.segmenters.keys().copied().collect();
-        for source in sources {
-            let chunk = self.segmenters.get_mut(&source).and_then(Segmenter::flush);
+        for source in [Source::Mic, Source::System] {
+            let slot = source_slot(source);
+            let chunk = self.segmenters[slot].as_mut().and_then(Segmenter::flush);
             if let Some(chunk) = chunk {
-                let first = self.first_packet.get(&source).copied().unwrap_or(0);
+                let first = self.first_packet[slot].unwrap_or(0);
                 self.send(source, chunk, first);
             }
         }
@@ -292,7 +309,7 @@ fn spawn_transcriber(
     std::thread::Builder::new()
         .name("waxseal-transcriber".into())
         .spawn(move || {
-            let mut tails: HashMap<&'static str, String> = HashMap::new();
+            let mut tails = [String::new(), String::new(), String::new()];
             let prefix = vocab_prefix(&vocabulary);
             let mut pcm: Vec<i16> = Vec::with_capacity(16_000 * 10);
             let mut lang = language;
@@ -301,8 +318,8 @@ fn spawn_transcriber(
             for job in rx {
                 pcm.clear();
                 pcm.extend(job.samples.iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16));
-                let tail = tails.get(job.speaker).map(String::as_str).unwrap_or("");
-                let prompt = prompt_with_prefix(&prefix, tail);
+                let slot = speaker_slot(job.speaker);
+                let prompt = prompt_with_prefix(&prefix, &tails[slot]);
                 match engines.transcribe(&pcm, job.offset_ms, &lang, &prompt) {
                     Ok((detected, segs)) => {
                         // Lock the language after the first confident detection.
@@ -317,7 +334,7 @@ fn spawn_transcriber(
                             }
                         }
                         if !out.is_empty() {
-                            let entry = tails.entry(job.speaker).or_default();
+                            let entry = &mut tails[slot];
                             for seg in &out {
                                 if !entry.is_empty() {
                                     entry.push(' ');

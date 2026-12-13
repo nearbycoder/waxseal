@@ -5,6 +5,10 @@ import { docPage } from '../templates/doc.mjs';
 import { esc, formatDate, releasePage } from '../templates/ui.mjs';
 import { siteLinkResolver } from './legal.mjs';
 
+const RE_VER = /^\[?([^\]\s]+)\]?/;
+const RE_DATE = /(\d{4}-\d{2}(?:-\d{2})?)/;
+const RE_PRE = /-(alpha|beta|rc|pre)/i;
+
 function parse(src) {
   const text = src.replace(/\r\n?/g, '\n');
   const parts = text.split(/^## +/m);
@@ -13,8 +17,8 @@ function parse(src) {
     const nl = part.indexOf('\n');
     const head = (nl === -1 ? part : part.slice(0, nl)).trim();
     const body = nl === -1 ? '' : part.slice(nl + 1);
-    const version = (head.match(/^\[?([^\]\s]+)\]?/) || [, head])[1];
-    const date = (head.match(/(\d{4}-\d{2}(?:-\d{2})?)/) || [])[1] ?? null;
+    const version = (head.match(RE_VER) || [, head])[1];
+    const date = (head.match(RE_DATE) || [])[1] ?? null;
     return { version, date, body };
   });
   return { intro, entries };
@@ -39,7 +43,7 @@ export default async function changelog(ctx) {
       },
     ];
   }
-  const isPre = (v) => /-(alpha|beta|rc|pre)/i.test(v);
+  const isPre = (v) => RE_PRE.test(v);
   const list = entries
     .map((e) => {
       const id = `v${slugify(e.version)}`;

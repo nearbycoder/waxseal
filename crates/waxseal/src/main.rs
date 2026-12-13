@@ -244,8 +244,7 @@ fn main() {
         return;
     }
     let dirs = Dirs::resolve();
-    Prefs::cleanup_legacy(&dirs.config);
-    let prefs = Prefs::load(&dirs.config);
+    let prefs = Prefs::load_and_cleanup(&dirs.config);
     let hw = Hardware::detect();
     let appearance = prefs.appearance;
     let global_shortcut = prefs.global_shortcut;

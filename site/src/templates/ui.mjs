@@ -1,11 +1,7 @@
 // Small HTML helpers shared by every page template.
 
-export const esc = (s) =>
-  String(s ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ESC_MAP[ch]);
 
 /** Section label: “§ 2 · Privacy”. */
 export function kicker(sect, label, { id } = {}) {
@@ -96,13 +92,15 @@ export function formatBytes(n) {
   return mb >= 10 ? `${Math.round(mb)} MB` : `${mb.toFixed(1)} MB`;
 }
 
+const DATE_FMT_MONTH = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', timeZone: 'UTC' });
+const DATE_FMT_FULL = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+
 export function formatDate(iso) {
   if (!iso) return '';
   if (/^\d{4}-\d{2}$/.test(iso)) {
-    const d = new Date(`${iso}-01T00:00:00Z`);
-    return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', timeZone: 'UTC' });
+    return DATE_FMT_MONTH.format(new Date(`${iso}-01T00:00:00Z`));
   }
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  return DATE_FMT_FULL.format(d);
 }

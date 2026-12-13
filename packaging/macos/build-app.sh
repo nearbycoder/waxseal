@@ -82,11 +82,13 @@ if [ "$DMG" = 1 ]; then
   NAME="Waxseal-macos-universal.dmg"
   [ "$UNIVERSAL" = 1 ] || NAME="Waxseal-macos-arm64.dmg"
   STAGE=$(mktemp -d)
+  trap 'rm -rf "${STAGE:-}"' EXIT
   cp -R "$APP" "$STAGE/"
   ln -s /Applications "$STAGE/Applications"
   rm -f "dist/$NAME"
   hdiutil create -volname "Waxseal" -srcfolder "$STAGE" -ov -format UDZO -fs HFS+ "dist/$NAME" >/dev/null
   rm -rf "$STAGE"
+  STAGE=""
   if [ "$IDENTITY" != "-" ]; then codesign --force --sign "$IDENTITY" --timestamp "dist/$NAME"; fi
   echo "built dist/$NAME"
 fi

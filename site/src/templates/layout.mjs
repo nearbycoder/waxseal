@@ -15,21 +15,19 @@ const HEAD_SCRIPT =
 
 const HEAD_SCRIPT_HASH = `sha256-${createHash('sha256').update(HEAD_SCRIPT).digest('base64')}`;
 
-function contentSecurityPolicy() {
-  return [
-    "default-src 'self'",
-    `script-src 'self' '${HEAD_SCRIPT_HASH}'`,
-    "style-src 'self'",
-    "img-src 'self' data:",
-    "font-src 'self'",
-    "media-src 'self'",
-    "connect-src 'self'",
-    "frame-src 'none'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-  ].join('; ');
-}
+const CSP = [
+  "default-src 'self'",
+  `script-src 'self' '${HEAD_SCRIPT_HASH}'`,
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "media-src 'self'",
+  "connect-src 'self'",
+  "frame-src 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
 
 const NAV = [
   ['features', 'Features'],
@@ -146,7 +144,7 @@ export function renderPage(page, ctx) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}">
+<meta http-equiv="Content-Security-Policy" content="${CSP}">
 <title>${esc(title)}</title>
 <script>${HEAD_SCRIPT}</script>
 ${preloads.map((f) => `<link rel="preload" href="${url('/assets/fonts/' + f)}" as="font" type="font/woff2" crossorigin>`).join('\n')}
