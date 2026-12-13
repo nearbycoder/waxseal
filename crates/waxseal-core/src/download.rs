@@ -52,15 +52,14 @@ pub fn is_installed(dir: &Path, spec: &ModelSpec) -> bool {
     fs::metadata(model_path(dir, spec)).map(|m| m.len() == spec.bytes).unwrap_or(false)
 }
 
-fn hash_file(path: &Path, hasher: &mut Sha256, cancel: &AtomicBool) -> Result<u64, DownloadError> {
+fn hash_file(path: &Path, hasher: &mut Sha256, buf: &mut [u8], cancel: &AtomicBool) -> Result<u64, DownloadError> {
     let mut f = File::open(path)?;
-    let mut buf = vec![0u8; 1 << 20];
     let mut total = 0u64;
     loop {
         if cancel.load(Ordering::Relaxed) {
             return Err(DownloadError::Cancelled);
         }
-        let n = f.read(&mut buf)?;
+        let n = f.read(buf)?;
         if n == 0 {
             return Ok(total);
         }
@@ -72,7 +71,8 @@ fn hash_file(path: &Path, hasher: &mut Sha256, cancel: &AtomicBool) -> Result<u6
 /// Verifies an installed file against the registry (used after copying models in by hand).
 pub fn verify_file(path: &Path, sha256: &str, cancel: &AtomicBool) -> Result<bool, DownloadError> {
     let mut hasher = Sha256::new();
-    hash_file(path, &mut hasher, cancel)?;
+    let mut buf = vec![0u8; 256 * 1024];
+    hash_file(path, &mut hasher, &mut buf, cancel)?;
     Ok(hex::encode(hasher.finalize()).eq_ignore_ascii_case(sha256))
 }
 
@@ -99,7 +99,8 @@ pub fn download_from(
     }
     let partial = dir.join(format!("{file}.partial"));
     let mut hasher = Sha256::new();
-    let mut have = match hash_file(&partial, &mut hasher, cancel) {
+    let mut buf = vec![0u8; 256 * 1024];
+    let mut have = match hash_file(&partial, &mut hasher, &mut buf, cancel) {
         Ok(n) => n,
         Err(DownloadError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => 0,
         Err(e) => return Err(e),
@@ -117,19 +118,34 @@ pub fn download_from(
         }
         let resp = req.call().map_err(|e| DownloadError::Network(e.to_string()))?;
         let status = resp.status().as_u16();
+        let content_len = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|s| s.trim().parse::<u64>().ok());
         let mut out = match status {
             206 if have > 0 => {
-                // Verify the server honoured the exact starting offset before appending.
+                // Verify the server honoured the exact starting offset and total length before appending.
                 if let Some(cr) = resp.headers().get("content-range").and_then(|v| v.to_str().ok()) {
+                    let cr = cr.trim();
                     let want = format!("bytes {have}-");
-                    if !cr.trim().starts_with(&want) {
+                    let total_ok = cr.rsplit_once('/').and_then(|(_, tot)| tot.parse::<u64>().ok()).is_none_or(|tot| tot == expected);
+                    if !cr.starts_with(&want) || !total_ok {
                         let _ = fs::remove_file(&partial);
                         return Err(DownloadError::Network(format!("unexpected Content-Range: {cr}")));
                     }
                 }
+                if let Some(cl) = content_len
+                    && cl != expected - have
+                {
+                    let _ = fs::remove_file(&partial);
+                    return Err(DownloadError::Checksum);
+                }
                 OpenOptions::new().append(true).open(&partial)?
             }
             200 => {
+                if let Some(cl) = content_len
+                    && cl != expected
+                {
+                    let _ = fs::remove_file(&partial);
+                    return Err(DownloadError::Checksum);
+                }
                 // The server ignored the range: start over.
                 hasher = Sha256::new();
                 have = 0;
@@ -143,7 +159,6 @@ pub fn download_from(
             s => return Err(DownloadError::Status(s)),
         };
         let mut reader = resp.into_body().into_reader();
-        let mut buf = vec![0u8; 256 * 1024];
         let mut last_report = 0u64;
         progress(have, expected);
         loop {
@@ -261,5 +276,16 @@ mod tests {
         let cancel = AtomicBool::new(true);
         let err = download_from(&url, dir.path(), "m.bin", &sha, body.len() as u64, &mut |_, _| {}, &cancel).unwrap_err();
         assert!(matches!(err, DownloadError::Cancelled));
+    }
+
+    #[test]
+    fn rejects_mismatched_content_length_immediately() {
+        let body = vec![3u8; 4096];
+        let sha = hex::encode(Sha256::digest(&body));
+        let dir = tempfile::tempdir().unwrap();
+        let url = serve(body, 1);
+        let err = download_from(&url, dir.path(), "m.bin", &sha, 8192, &mut |_, _| {}, &AtomicBool::new(false)).unwrap_err();
+        assert!(matches!(err, DownloadError::Checksum));
+        assert!(!dir.path().join("m.bin.partial").exists());
     }
 }

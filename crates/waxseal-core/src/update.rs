@@ -7,6 +7,7 @@
 //! off; the request sends nothing but a generic user agent.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::time::Duration;
 
 use base64::Engine;
@@ -48,6 +49,37 @@ pub enum UpdateError {
     Signature,
 }
 
+/// Maximum accepted manifest response size (256 KiB) to guard against hostile/corrupt responses.
+const MAX_MANIFEST_BYTES: u64 = 256 * 1024;
+
+fn write_json_str(s: &str, out: &mut String) {
+    out.push('"');
+    let mut last = 0usize;
+    for (i, b) in s.bytes().enumerate() {
+        let esc = match b {
+            b'"' => "\\\"",
+            b'\\' => "\\\\",
+            0x08 => "\\b",
+            0x0c => "\\f",
+            b'\n' => "\\n",
+            b'\r' => "\\r",
+            b'\t' => "\\t",
+            0x00..=0x1f => {
+                out.push_str(&s[last..i]);
+                let _ = write!(out, "\\u{b:04x}");
+                last = i + 1;
+                continue;
+            }
+            _ => continue,
+        };
+        out.push_str(&s[last..i]);
+        out.push_str(esc);
+        last = i + 1;
+    }
+    out.push_str(&s[last..]);
+    out.push('"');
+}
+
 fn write_canonical(v: &serde_json::Value, out: &mut String, skip_top_key: Option<&str>) {
     match v {
         serde_json::Value::Object(map) => {
@@ -58,7 +90,7 @@ fn write_canonical(v: &serde_json::Value, out: &mut String, skip_top_key: Option
                 if i > 0 {
                     out.push(',');
                 }
-                out.push_str(&serde_json::to_string(k).expect("string"));
+                write_json_str(k, out);
                 out.push(':');
                 write_canonical(&map[k], out, None);
             }
@@ -74,7 +106,12 @@ fn write_canonical(v: &serde_json::Value, out: &mut String, skip_top_key: Option
             }
             out.push(']');
         }
-        other => out.push_str(&serde_json::to_string(other).expect("scalar")),
+        serde_json::Value::String(s) => write_json_str(s, out),
+        serde_json::Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        serde_json::Value::Null => out.push_str("null"),
+        serde_json::Value::Number(n) => {
+            let _ = write!(out, "{n}");
+        }
     }
 }
 
@@ -178,6 +215,8 @@ pub fn check(current: &str) -> Result<Option<Manifest>, UpdateError> {
         .call()
         .map_err(|e| UpdateError::Network(e.to_string()))?
         .body_mut()
+        .with_config()
+        .limit(MAX_MANIFEST_BYTES)
         .read_to_string()
         .map_err(|e| UpdateError::Network(e.to_string()))?;
     let manifest = verify(&body, &embedded_public_key())?;

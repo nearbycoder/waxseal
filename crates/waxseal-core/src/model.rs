@@ -195,16 +195,18 @@ impl Meeting {
         }
     }
 
+    #[inline]
     pub fn speaker_label<'a>(&'a self, id: &'a str) -> &'a str {
         self.speakers.iter().find(|s| s.id == id).map(|s| s.label.as_str()).unwrap_or(id)
     }
 
+    #[inline]
     pub fn speaker_for_channel(&self, channel: Channel) -> Option<&Speaker> {
         self.speakers.iter().find(|s| s.channel == channel)
     }
 
     pub fn next_segment_id(&self) -> u32 {
-        self.segments.iter().map(|s| s.id + 1).max().unwrap_or(0)
+        self.segments.iter().map(|s| s.id.saturating_add(1)).max().unwrap_or(0)
     }
 
     /// Words in the transcript, for list details.
@@ -212,6 +214,7 @@ impl Meeting {
         self.segments.iter().map(|s| s.text.split_whitespace().count()).sum()
     }
 
+    #[inline]
     pub fn has_audio(&self) -> bool {
         matches!(self.audio, AudioState::Stored { .. })
     }
@@ -249,7 +252,7 @@ pub struct Template {
 impl Template {
     /// Makes `id` a valid section id: lowercase ASCII letters, digits and underscores.
     pub fn section_id(title: &str) -> String {
-        let mut id = String::new();
+        let mut id = String::with_capacity(title.len());
         for c in title.chars() {
             if c.is_ascii_alphanumeric() {
                 id.push(c.to_ascii_lowercase());
@@ -257,21 +260,28 @@ impl Template {
                 id.push('_');
             }
         }
-        let id = id.trim_end_matches('_').to_owned();
+        id.truncate(id.trim_end_matches('_').len());
         if id.is_empty() { "section".into() } else { id }
     }
 
     /// Ensures section ids are valid and unique (after user edits).
     pub fn normalize(&mut self) {
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = std::collections::HashSet::with_capacity(self.sections.len());
         for s in &mut self.sections {
             let mut id = Template::section_id(if s.id.is_empty() { &s.title } else { &s.id });
-            let base = id.clone();
-            let mut n = 2;
-            while !seen.insert(id.clone()) {
-                id = format!("{base}_{n}");
-                n += 1;
+            if seen.contains(&id) {
+                let base = id;
+                let mut n = 2u32;
+                loop {
+                    let candidate = format!("{base}_{n}");
+                    if !seen.contains(&candidate) {
+                        id = candidate;
+                        break;
+                    }
+                    n += 1;
+                }
             }
+            seen.insert(id.clone());
             s.id = id;
         }
     }

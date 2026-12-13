@@ -79,12 +79,12 @@ pub fn random_array<const N: usize>() -> Result<[u8; N], CryptoError> {
 /// Seals `plaintext` with a fresh random nonce: `nonce || ciphertext || tag`.
 pub fn seal(key: &DataKey, aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
     let nonce: [u8; NONCE_LEN] = random_array()?;
-    let mut out = Vec::with_capacity(NONCE_LEN + plaintext.len() + TAG_LEN);
+    let mut out = Zeroizing::new(Vec::with_capacity(NONCE_LEN + plaintext.len() + TAG_LEN));
     out.extend_from_slice(&nonce);
     out.extend_from_slice(plaintext);
     let tag = key.cipher().encrypt_inout_detached(&XNonce::from(nonce), aad, (&mut out[NONCE_LEN..]).into()).map_err(|_| CryptoError::Decrypt)?;
     out.extend_from_slice(tag.as_slice());
-    Ok(out)
+    Ok(std::mem::take(&mut *out))
 }
 
 /// Opens `nonce || ciphertext` produced by [`seal`].
@@ -136,7 +136,7 @@ fn with_record_aad<R>(header: &[u8], id: &str, f: impl FnOnce(&[u8]) -> R) -> R 
 pub fn seal_record(key: &DataKey, kind: RecordKind, id: &str, plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
     let header = record_header(kind);
     let nonce: [u8; NONCE_LEN] = random_array()?;
-    let mut out = Vec::with_capacity(RECORD_HEADER_LEN + NONCE_LEN + plaintext.len() + TAG_LEN);
+    let mut out = Zeroizing::new(Vec::with_capacity(RECORD_HEADER_LEN + NONCE_LEN + plaintext.len() + TAG_LEN));
     out.extend_from_slice(&header);
     out.extend_from_slice(&nonce);
     out.extend_from_slice(plaintext);
@@ -144,7 +144,7 @@ pub fn seal_record(key: &DataKey, kind: RecordKind, id: &str, plaintext: &[u8]) 
     let tag = with_record_aad(&header, id, |aad| key.cipher().encrypt_inout_detached(&XNonce::from(nonce), aad, (&mut out[body_start..]).into()))
         .map_err(|_| CryptoError::Decrypt)?;
     out.extend_from_slice(tag.as_slice());
-    Ok(out)
+    Ok(std::mem::take(&mut *out))
 }
 
 pub fn open_record(key: &DataKey, kind: RecordKind, id: &str, file: &[u8]) -> Result<Vec<u8>, CryptoError> {
@@ -281,6 +281,24 @@ pub struct OpenedStream {
     pub complete: bool,
 }
 
+/// Builds stream AAD (`header || 0 || context`) on the stack for typical meeting IDs.
+fn with_stream_aad<R>(header: &[u8], context: &str, f: impl FnOnce(&[u8]) -> R) -> R {
+    let total = header.len() + 1 + context.len();
+    if total <= 112 {
+        let mut buf = [0u8; 112];
+        buf[..header.len()].copy_from_slice(header);
+        buf[header.len()] = 0;
+        buf[header.len() + 1..total].copy_from_slice(context.as_bytes());
+        f(&buf[..total])
+    } else {
+        let mut aad = Vec::with_capacity(total);
+        aad.extend_from_slice(header);
+        aad.push(0);
+        aad.extend_from_slice(context.as_bytes());
+        f(&aad)
+    }
+}
+
 pub fn open_stream(key: &DataKey, context: &str, file: &[u8]) -> Result<OpenedStream, CryptoError> {
     if file.len() < STREAM_HEADER_LEN || &file[..4] != STREAM_MAGIC || file[4] != 1 {
         return Err(CryptoError::BadFormat);
@@ -288,56 +306,60 @@ pub fn open_stream(key: &DataKey, context: &str, file: &[u8]) -> Result<OpenedSt
     let header = &file[..STREAM_HEADER_LEN];
     let info = StreamInfo { sample_rate: u32::from_le_bytes(header[5..9].try_into().expect("4 bytes")), channels: header[9] };
     let prefix: [u8; STREAM_PREFIX_LEN] = header[12..].try_into().expect("prefix");
-    let mut aad = Vec::with_capacity(STREAM_HEADER_LEN + 1 + context.len());
-    aad.extend_from_slice(header);
-    aad.push(0);
-    aad.extend_from_slice(context.as_bytes());
-    let cipher = key.cipher();
-    let mut pos = STREAM_HEADER_LEN;
-    let mut counter = 0u32;
-    let mut data = Vec::with_capacity(file.len().saturating_sub(STREAM_HEADER_LEN));
-    loop {
-        if pos + 4 > file.len() {
-            return Ok(OpenedStream { info, data, complete: false });
-        }
-        let len = u32::from_le_bytes(file[pos..pos + 4].try_into().expect("4 bytes")) as usize;
-        if len < TAG_LEN || pos + 4 + len > file.len() {
-            // A torn write at the end of the file.
-            return Ok(OpenedStream { info, data, complete: false });
-        }
-        let ct = &file[pos + 4..pos + 4 + len];
-        pos += 4 + len;
-        let at_end = pos == file.len();
-        let (ct_body, tag_bytes) = ct.split_at(len - TAG_LEN);
-        let tag = Tag::try_from(tag_bytes).map_err(|_| CryptoError::BadFormat)?;
-        // Try as a final chunk first when it is the last one in the file.
-        if at_end {
+    with_stream_aad(header, context, |aad| {
+        let cipher = key.cipher();
+        let mut pos = STREAM_HEADER_LEN;
+        let mut counter = 0u32;
+        let mut data = Vec::with_capacity(file.len().saturating_sub(STREAM_HEADER_LEN));
+        loop {
+            let Some(body_start) = pos.checked_add(4) else {
+                return Ok(OpenedStream { info, data, complete: false });
+            };
+            if body_start > file.len() {
+                return Ok(OpenedStream { info, data, complete: false });
+            }
+            let len = u32::from_le_bytes(file[pos..body_start].try_into().expect("4 bytes")) as usize;
+            let Some(chunk_end) = body_start.checked_add(len) else {
+                return Ok(OpenedStream { info, data, complete: false });
+            };
+            if len < TAG_LEN || chunk_end > file.len() {
+                // A torn write at the end of the file.
+                return Ok(OpenedStream { info, data, complete: false });
+            }
+            let ct = &file[body_start..chunk_end];
+            pos = chunk_end;
+            let at_end = pos == file.len();
+            let (ct_body, tag_bytes) = ct.split_at(len - TAG_LEN);
+            let tag = Tag::try_from(tag_bytes).map_err(|_| CryptoError::BadFormat)?;
+            // Try as a final chunk first when it is the last one in the file.
+            if at_end {
+                let base = data.len();
+                data.extend_from_slice(ct_body);
+                if cipher.decrypt_inout_detached(&stream_nonce(&prefix, counter, true), aad, (&mut data[base..]).into(), &tag).is_ok() {
+                    return Ok(OpenedStream { info, data, complete: true });
+                }
+                data.truncate(base);
+            }
             let base = data.len();
             data.extend_from_slice(ct_body);
-            if cipher.decrypt_inout_detached(&stream_nonce(&prefix, counter, true), &aad, (&mut data[base..]).into(), &tag).is_ok() {
-                return Ok(OpenedStream { info, data, complete: true });
-            }
-            data.truncate(base);
-        }
-        let base = data.len();
-        data.extend_from_slice(ct_body);
-        match cipher.decrypt_inout_detached(&stream_nonce(&prefix, counter, false), &aad, (&mut data[base..]).into(), &tag) {
-            Ok(()) => {}
-            Err(_) => {
-                data.truncate(base);
-                if at_end && counter > 0 {
-                    // A chunk that fails to authenticate at the tail, after good ones, is a
-                    // torn write. A first chunk that fails is the wrong key or context.
-                    return Ok(OpenedStream { info, data, complete: false });
+            match cipher.decrypt_inout_detached(&stream_nonce(&prefix, counter, false), aad, (&mut data[base..]).into(), &tag) {
+                Ok(()) => {}
+                Err(_) => {
+                    data.truncate(base);
+                    if at_end && counter > 0 {
+                        // A chunk that fails to authenticate at the tail, after good ones, is a
+                        // torn write. A first chunk that fails is the wrong key or context.
+                        return Ok(OpenedStream { info, data, complete: false });
+                    }
+                    return Err(CryptoError::Decrypt);
                 }
-                return Err(CryptoError::Decrypt);
+            }
+            counter = counter.checked_add(1).ok_or(CryptoError::BadFormat)?;
+            if at_end {
+                return Ok(OpenedStream { info, data, complete: false });
             }
         }
-        counter = counter.checked_add(1).ok_or(CryptoError::BadFormat)?;
-        if at_end {
-            return Ok(OpenedStream { info, data, complete: false });
-        }
-    }
+    })
 }
 
 #[cfg(test)]

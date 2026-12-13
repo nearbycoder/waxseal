@@ -86,13 +86,53 @@ impl ProcessScanner {
         Self { sys: sysinfo::System::new().ok() }
     }
 
+    /// Refreshes and detects a live call directly from OS process names with zero per-process
+    /// heap allocations on UTF-8 process names.
+    pub fn detect(&mut self, mic_in_use: Option<bool>) -> Option<&'static str> {
+        let sys = self.sys.as_mut()?;
+        sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing());
+        let check_apps = mic_in_use == Some(true);
+        let mut best_in_call: Option<usize> = None;
+        let mut best_app: Option<usize> = None;
+        let mut has_browser = false;
+        for proc in sys.processes().values() {
+            let name = proc.name().to_string_lossy();
+            for (idx, k) in KNOWN.iter().enumerate() {
+                if k.in_call {
+                    if best_in_call.is_none_or(|b| idx < b) && k.processes.iter().any(|n| matches_process_name(&name, n)) {
+                        best_in_call = Some(idx);
+                        if idx == 0 {
+                            return Some(k.name);
+                        }
+                    }
+                } else if check_apps && best_app.is_none_or(|b| idx < b) && k.processes.iter().any(|n| matches_process_name(&name, n)) {
+                    best_app = Some(idx);
+                }
+            }
+            if check_apps && !has_browser && best_app.is_none() && BROWSERS.iter().any(|n| matches_process_name(&name, n)) {
+                has_browser = true;
+            }
+        }
+        if let Some(idx) = best_in_call {
+            return Some(KNOWN[idx].name);
+        }
+        if !check_apps {
+            return None;
+        }
+        if let Some(idx) = best_app {
+            return Some(KNOWN[idx].name);
+        }
+        has_browser.then_some("a browser call")
+    }
+
     /// Refreshes and returns deduplicated running process names.
     pub fn scan(&mut self) -> Vec<String> {
         let Some(sys) = self.sys.as_mut() else {
             return Vec::new();
         };
         sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing());
-        let mut names: Vec<String> = sys.processes().values().map(|p| p.name().to_string_lossy().into_owned()).collect();
+        let mut names: Vec<String> = Vec::with_capacity(sys.processes().len());
+        names.extend(sys.processes().values().map(|p| p.name().to_string_lossy().into_owned()));
         names.sort_unstable();
         names.dedup();
         names

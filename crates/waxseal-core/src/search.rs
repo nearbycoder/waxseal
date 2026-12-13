@@ -154,10 +154,12 @@ pub fn terms(query: &str) -> Vec<String> {
 }
 
 fn doc_for(m: &Meeting) -> Doc {
-    let mut units = vec![Unit { field: Field::Title, original: m.title.clone(), folded: fold(&m.title), at_ms: None, speaker: None }];
+    let mut units = Vec::with_capacity(1 + m.segments.len() + 8);
+    units.push(Unit { field: Field::Title, original: m.title.clone(), folded: fold(&m.title), at_ms: None, speaker: None });
     if let Some(md) = notes::current_notes_markdown(m) {
         for para in md.split("\n\n").map(str::trim).filter(|p| !p.is_empty()) {
-            let clean = para.trim_start_matches('#').trim().replace("- [ ] ", "").replace("- [x] ", "");
+            let trimmed = para.trim_start_matches('#').trim();
+            let clean = if trimmed.contains("- [") { trimmed.replace("- [ ] ", "").replace("- [x] ", "") } else { trimmed.to_owned() };
             units.push(Unit { field: Field::Notes, folded: fold(&clean), original: clean, at_ms: None, speaker: None });
         }
     }
@@ -228,36 +230,54 @@ impl Index {
             return Vec::new();
         }
         let newest = self.docs.iter().map(|d| d.created_at).max().unwrap_or(0);
-        let mut hits = Vec::new();
+        let single_term = (terms.len() == 1).then(|| terms[0].as_str());
+        let mut candidates: Vec<(f32, usize, &Doc, &Unit)> = Vec::new();
         for doc in &self.docs {
-            // Every term must appear somewhere in the meeting.
-            if !terms.iter().all(|t| doc.units.iter().any(|u| u.folded.text.contains(t.as_str()))) {
+            // For multi-term queries, fast-reject meetings missing any term before scoring.
+            if single_term.is_none() && !terms.iter().all(|t| doc.units.iter().any(|u| u.folded.text.contains(t.as_str()))) {
                 continue;
             }
             let mut best: Option<(f32, &Unit)> = None;
-            let mut matches = 0;
-            let mut score_total = 0.0;
+            let mut matches = 0usize;
+            let mut score_total = 0.0f32;
             for u in &doc.units {
-                let mut unit_score = 0.0;
-                let mut distinct = 0;
+                let mut unit_score = 0.0f32;
+                let mut distinct = 0usize;
                 let hay = u.folded.text.as_str();
-                for t in &terms {
+                if let Some(t) = single_term {
                     let mut n = 0usize;
                     let mut starts = 0usize;
-                    for (i, _) in hay.match_indices(t.as_str()) {
+                    for (i, _) in hay.match_indices(t) {
                         n += 1;
                         if is_word_start(hay, i) {
                             starts += 1;
                         }
                     }
-                    if n > 0 {
-                        distinct += 1;
-                        matches += n;
-                        unit_score += n as f32 + starts as f32 * 0.5;
+                    if n == 0 {
+                        continue;
                     }
-                }
-                if distinct == 0 {
-                    continue;
+                    distinct = 1;
+                    matches += n;
+                    unit_score = n as f32 + starts as f32 * 0.5;
+                } else {
+                    for t in &terms {
+                        let mut n = 0usize;
+                        let mut starts = 0usize;
+                        for (i, _) in hay.match_indices(t.as_str()) {
+                            n += 1;
+                            if is_word_start(hay, i) {
+                                starts += 1;
+                            }
+                        }
+                        if n > 0 {
+                            distinct += 1;
+                            matches += n;
+                            unit_score += n as f32 + starts as f32 * 0.5;
+                        }
+                    }
+                    if distinct == 0 {
+                        continue;
+                    }
                 }
                 let weight = match u.field {
                     Field::Title => 6.0,
@@ -265,7 +285,7 @@ impl Index {
                     Field::Transcript => 1.0,
                 };
                 // Units containing more of the terms make better snippets.
-                let s = unit_score * weight * (distinct as f32 / terms.len() as f32).powi(2);
+                let s = if single_term.is_some() { unit_score * weight } else { unit_score * weight * (distinct as f32 / terms.len() as f32).powi(2) };
                 score_total += unit_score * weight;
                 if best.is_none_or(|(b, _)| s > b) {
                     best = Some((s, u));
@@ -274,21 +294,30 @@ impl Index {
             let Some((_, unit)) = best else { continue };
             // Newer meetings edge ahead on ties.
             let recency = 1.0 + 0.1 * (1.0 - ((newest - doc.created_at) as f32 / (86_400.0 * 365.0)).clamp(0.0, 1.0));
-            let (snippet, highlights) = snippet(unit, &terms, 90);
-            hits.push(Hit {
-                meeting_id: doc.meeting_id.clone(),
-                field: unit.field,
-                snippet,
-                highlights,
-                at_ms: unit.at_ms,
-                speaker: unit.speaker.clone(),
-                score: score_total * recency,
-                matches,
-            });
+            candidates.push((score_total * recency, matches, doc, unit));
         }
-        hits.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
-        hits.truncate(limit);
-        hits
+        let cmp = |a: &(f32, usize, &Doc, &Unit), b: &(f32, usize, &Doc, &Unit)| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal);
+        if candidates.len() > limit {
+            candidates.select_nth_unstable_by(limit, cmp);
+            candidates.truncate(limit);
+        }
+        candidates.sort_by(cmp);
+        candidates
+            .into_iter()
+            .map(|(score, matches, doc, unit)| {
+                let (snippet, highlights) = snippet(unit, &terms, 90);
+                Hit {
+                    meeting_id: doc.meeting_id.clone(),
+                    field: unit.field,
+                    snippet,
+                    highlights,
+                    at_ms: unit.at_ms,
+                    speaker: unit.speaker.clone(),
+                    score,
+                    matches,
+                }
+            })
+            .collect()
     }
 
     /// Every transcript segment in one meeting that matches, as `(at_ms, snippet, highlights)`.
@@ -328,20 +357,21 @@ fn snippet(u: &Unit, terms: &[String], width: usize) -> (String, Vec<Range<usize
             ranges.push(start..end);
         }
     }
-    ranges.sort_by_key(|r| (r.start, r.end));
-    // Merge overlapping or adjacent highlight ranges so renderers never slice backwards.
-    let mut merged: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
-    for r in ranges {
-        if let Some(last) = merged.last_mut()
-            && r.start <= last.end
-        {
-            last.end = last.end.max(r.end);
+    ranges.sort_unstable_by_key(|r| (r.start, r.end));
+    // Merge overlapping or adjacent highlight ranges in place so renderers never slice backwards.
+    let mut write = 0usize;
+    for read in 0..ranges.len() {
+        let r = ranges[read].clone();
+        if write > 0 && r.start <= ranges[write - 1].end {
+            ranges[write - 1].end = ranges[write - 1].end.max(r.end);
         } else {
-            merged.push(r);
+            ranges[write] = r;
+            write += 1;
         }
     }
-    let first_start = merged.first().map_or(0, |r| r.start);
-    let first_end = merged.first().map_or(0, |r| r.end);
+    ranges.truncate(write);
+    let first_start = ranges.first().map_or(0, |r| r.start);
+    let first_end = ranges.first().map_or(0, |r| r.end);
     // Window start: back up about a third of `width` characters before the first match.
     let mut start = orig[..first_start].char_indices().rev().nth((width / 3).saturating_sub(1)).map_or(0, |(i, _)| i);
     if start > 0 {
@@ -362,8 +392,12 @@ fn snippet(u: &Unit, terms: &[String], width: usize) -> (String, Vec<Range<usize
     let suffix = if end < orig.len() { "…" } else { "" };
     let body = &orig[start..end];
     let shift = prefix.len();
-    let highlights = merged.into_iter().filter(|r| r.start >= start && r.end <= end).map(|r| r.start - start + shift..r.end - start + shift).collect();
-    (format!("{prefix}{body}{suffix}"), highlights)
+    let highlights = ranges.into_iter().filter(|r| r.start >= start && r.end <= end).map(|r| r.start - start + shift..r.end - start + shift).collect();
+    let mut out = String::with_capacity(prefix.len() + body.len() + suffix.len());
+    out.push_str(prefix);
+    out.push_str(body);
+    out.push_str(suffix);
+    (out, highlights)
 }
 
 #[cfg(test)]

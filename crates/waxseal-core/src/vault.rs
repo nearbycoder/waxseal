@@ -188,11 +188,8 @@ impl Vault {
 
     /// Opens an existing vault, locked.
     pub fn open(dir: &Path) -> Result<Vault, VaultError> {
-        let path = dir.join(VAULT_FILE);
-        if !path.is_file() {
-            return Err(VaultError::NotFound);
-        }
-        let meta: VaultMeta = serde_json::from_slice(&fs::read(path)?)?;
+        let bytes = fs::read(dir.join(VAULT_FILE)).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { VaultError::NotFound } else { e.into() })?;
+        let meta: VaultMeta = serde_json::from_slice(&bytes)?;
         Ok(Vault { dir: dir.to_owned(), meta, key: None })
     }
 
@@ -281,7 +278,10 @@ impl Vault {
         let kek = crypto::derive_key(passcode, &salt, kdf)?;
         let wrapped = crypto::seal(&kek, self.meta.vault_id.as_bytes(), key.as_bytes())?;
         let previous = std::mem::replace(&mut self.meta.protection, Protection::Passcode { kdf, salt: B64.encode(salt), wrapped_key: B64.encode(wrapped) });
-        self.save_meta()?;
+        if let Err(e) = self.save_meta() {
+            self.meta.protection = previous;
+            return Err(e);
+        }
         match previous {
             Protection::Keychain => {
                 let _ = keys.delete(&self.meta.vault_id);
@@ -297,7 +297,7 @@ impl Vault {
     /// Removes the passcode; the key goes back to the keychain (or a key file).
     pub fn remove_passcode(&mut self, keys: &dyn KeyStore) -> Result<(), VaultError> {
         let key = self.key()?.clone();
-        self.meta.protection = match keys.set(&self.meta.vault_id, key.as_bytes()) {
+        let next = match keys.set(&self.meta.vault_id, key.as_bytes()) {
             Ok(()) => Protection::Keychain,
             Err(_) => {
                 let encoded = Zeroizing::new(B64.encode(key.as_bytes()));
@@ -305,7 +305,15 @@ impl Vault {
                 Protection::KeyFile
             }
         };
-        self.save_meta()
+        let previous = std::mem::replace(&mut self.meta.protection, next);
+        if let Err(e) = self.save_meta() {
+            if self.meta.protection == Protection::KeyFile && previous != Protection::KeyFile {
+                let _ = fs::remove_file(self.dir.join(KEY_FILE));
+            }
+            self.meta.protection = previous;
+            return Err(e);
+        }
+        Ok(())
     }
 
     /// Moves a key-file vault into the keychain once one becomes available.
@@ -316,7 +324,10 @@ impl Vault {
         let key = self.key()?.clone();
         keys.set(&self.meta.vault_id, key.as_bytes()).map_err(VaultError::Keychain)?;
         self.meta.protection = Protection::Keychain;
-        self.save_meta()?;
+        if let Err(e) = self.save_meta() {
+            self.meta.protection = Protection::KeyFile;
+            return Err(e);
+        }
         let _ = fs::remove_file(self.dir.join(KEY_FILE));
         Ok(())
     }

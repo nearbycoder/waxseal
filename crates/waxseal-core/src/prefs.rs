@@ -4,6 +4,7 @@
 //! instead (`store::Library`).
 
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -90,8 +91,45 @@ impl Prefs {
         fs::create_dir_all(dir)?;
         let path = dir.join(PREFS_FILE);
         let tmp = path.with_extension("tmp");
-        fs::write(&tmp, serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?)?;
-        fs::rename(tmp, path)
+        let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
+        let res = (|| -> std::io::Result<()> {
+            let mut f = fs::File::create(&tmp)?;
+            f.write_all(&bytes)?;
+            f.sync_all()?;
+            Ok(())
+        })();
+        if let Err(e) = res {
+            let _ = fs::remove_file(&tmp);
+            return Err(e);
+        }
+        fs::rename(&tmp, &path)
+    }
+
+    /// Loads preferences and strips any legacy beta trial/license fields and files in a single
+    /// read/parse pass (used at startup).
+    pub fn load_and_cleanup(dir: &Path) -> Prefs {
+        let path = dir.join(PREFS_FILE);
+        let prefs = match fs::read(&path) {
+            Ok(bytes) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
+                Ok(val) => {
+                    let has_legacy = val.as_object().is_some_and(|o| o.contains_key("trial") || o.contains_key("license_key"));
+                    let prefs = serde_json::from_value::<Prefs>(val).unwrap_or_default();
+                    if has_legacy {
+                        let _ = prefs.save(dir);
+                    }
+                    prefs
+                }
+                Err(_) => Prefs::default(),
+            },
+            Err(_) => Prefs::default(),
+        };
+        for name in LEGACY_FILES {
+            let p = dir.join(name);
+            if p.is_file() {
+                let _ = fs::remove_file(&p);
+            }
+        }
+        prefs
     }
 
     /// Quietly strips legacy trial and license fields from an existing `preferences.json` and
@@ -172,5 +210,17 @@ mod tests {
         assert_eq!(loaded.language, "fr");
         // Second run is a no-op.
         assert!(!Prefs::cleanup_legacy(dir.path()));
+
+        // Combined single-pass load_and_cleanup also strips legacy fields and files.
+        fs::write(dir.path().join(PREFS_FILE), serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
+        fs::write(dir.path().join("trial.json"), b"{}").unwrap();
+        let single = Prefs::load_and_cleanup(dir.path());
+        assert!(single.onboarded);
+        assert_eq!(single.appearance, Appearance::Dark);
+        assert_eq!(single.language, "fr");
+        assert!(!dir.path().join("trial.json").exists());
+        let raw2: serde_json::Value = serde_json::from_slice(&fs::read(dir.path().join(PREFS_FILE)).unwrap()).unwrap();
+        assert!(raw2.get("trial").is_none());
+        assert!(raw2.get("license_key").is_none());
     }
 }

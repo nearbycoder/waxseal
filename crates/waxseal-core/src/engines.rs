@@ -36,13 +36,12 @@ impl ModelSpec {
 }
 
 pub fn human_bytes(bytes: u64) -> String {
-    let b = bytes as f64;
-    if b >= 1e9 {
-        format!("{:.1} GB", b / 1e9)
-    } else if b >= 1e6 {
-        format!("{:.0} MB", b / 1e6)
-    } else if b >= 1e3 {
-        format!("{:.0} KB", b / 1e3)
+    if bytes >= 1_000_000_000 {
+        format!("{:.1} GB", bytes as f64 / 1e9)
+    } else if bytes >= 1_000_000 {
+        format!("{:.0} MB", bytes as f64 / 1e6)
+    } else if bytes >= 1_000 {
+        format!("{:.0} KB", bytes as f64 / 1e3)
     } else {
         format!("{bytes} B")
     }
@@ -132,6 +131,7 @@ pub static LLM_MODELS: &[ModelSpec] = &[
     },
 ];
 
+#[inline]
 pub fn find(id: &str) -> Option<&'static ModelSpec> {
     STT_MODELS.iter().chain(LLM_MODELS.iter()).find(|m| m.id == id)
 }
@@ -149,7 +149,7 @@ impl Hardware {
     pub fn detect() -> Hardware {
         let ram_bytes = sysinfo::System::new()
             .map(|mut sys| {
-                sys.refresh_memory();
+                sys.refresh_memory_specifics(sysinfo::MemoryRefreshKind::nothing().with_ram());
                 sys.total_memory()
             })
             .unwrap_or(8 << 30);
@@ -157,11 +157,13 @@ impl Hardware {
         Hardware { ram_bytes, cores, apple_silicon: cfg!(all(target_os = "macos", target_arch = "aarch64")) }
     }
 
+    #[inline]
     pub fn ram_gb(&self) -> u32 {
         (self.ram_bytes as f64 / (1u64 << 30) as f64).round() as u32
     }
 
     /// Worker threads for CPU inference: physical-ish cores, leaving room for the UI and audio.
+    #[inline]
     pub fn threads(&self) -> usize {
         (self.cores.saturating_sub(2)).clamp(2, 8)
     }

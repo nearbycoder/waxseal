@@ -121,7 +121,8 @@ impl Store {
         if !valid_id(&m.id) {
             return Err(StoreError::NotFound);
         }
-        let json = Zeroizing::new(serde_json::to_vec(m)?);
+        let mut json = Zeroizing::new(Vec::with_capacity(4096));
+        serde_json::to_writer(&mut *json, m)?;
         let sealed = crypto::seal_record(&self.key, RecordKind::Meeting, &m.id, &json)?;
         write_atomic(&self.meeting_path(&m.id), &sealed)?;
         Ok(())
@@ -141,12 +142,13 @@ impl Store {
     }
 
     /// Every meeting, newest first, plus the files that failed to open.
+    /// Parallelizes decryption and JSON decoding across cores for larger libraries.
     pub fn load_all(&self) -> (Vec<Meeting>, Vec<LoadFailure>) {
-        let mut meetings = Vec::new();
         let mut failures = Vec::new();
         let Ok(entries) = fs::read_dir(self.dir.join("meetings")) else {
-            return (meetings, failures);
+            return (Vec::new(), failures);
         };
+        let mut files: Vec<(String, PathBuf)> = Vec::new();
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().and_then(|e| e.to_str()) != Some("wxs") {
@@ -159,9 +161,39 @@ impl Store {
                 failures.push(LoadFailure { file: path, error: StoreError::NotFound.to_string() });
                 continue;
             }
-            match self.load_meeting_at(id, &path) {
-                Ok(m) => meetings.push(m),
-                Err(e) => failures.push(LoadFailure { file: path, error: e.to_string() }),
+            files.push((id.to_owned(), path));
+        }
+        let mut meetings = Vec::with_capacity(files.len());
+        let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+        if files.len() < 16 || workers <= 1 {
+            for (id, path) in files {
+                match self.load_meeting_at(&id, &path) {
+                    Ok(m) => meetings.push(m),
+                    Err(e) => failures.push(LoadFailure { file: path, error: e.to_string() }),
+                }
+            }
+        } else {
+            let chunk_size = files.len().div_ceil(workers);
+            let parts: Vec<(Vec<Meeting>, Vec<LoadFailure>)> = std::thread::scope(|scope| {
+                let mut handles = Vec::new();
+                for chunk in files.chunks(chunk_size) {
+                    handles.push(scope.spawn(move || {
+                        let mut ok = Vec::with_capacity(chunk.len());
+                        let mut err = Vec::new();
+                        for (id, path) in chunk {
+                            match self.load_meeting_at(id, path) {
+                                Ok(m) => ok.push(m),
+                                Err(e) => err.push(LoadFailure { file: path.clone(), error: e.to_string() }),
+                            }
+                        }
+                        (ok, err)
+                    }));
+                }
+                handles.into_iter().filter_map(|h| h.join().ok()).collect()
+            });
+            for (ok, err) in parts {
+                meetings.extend(ok);
+                failures.extend(err);
             }
         }
         meetings.sort_by_key(|m| std::cmp::Reverse(m.created_at));
@@ -219,7 +251,8 @@ impl Store {
     }
 
     pub fn save_library(&self, lib: &Library) -> Result<(), StoreError> {
-        let json = Zeroizing::new(serde_json::to_vec(lib)?);
+        let mut json = Zeroizing::new(Vec::with_capacity(2048));
+        serde_json::to_writer(&mut *json, lib)?;
         let sealed = crypto::seal_record(&self.key, RecordKind::Library, "library", &json)?;
         write_atomic(&self.dir.join("library.wxs"), &sealed)?;
         Ok(())
@@ -295,5 +328,21 @@ mod tests {
         assert!(matches!(store.delete_audio("../vault"), Err(StoreError::NotFound)));
         assert!(matches!(store.read_audio("../vault"), Err(StoreError::NotFound)));
         assert_eq!(store.audio_bytes_on_disk("../vault"), 0);
+    }
+
+    #[test]
+    fn parallel_load_all_preserves_newest_first_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::with_key(dir.path(), DataKey::generate().unwrap()).unwrap();
+        let base = Utc::now();
+        for i in 0..24i64 {
+            let m = Meeting::new(format!("Call {i}"), MeetingSource::Recorded { app: None, mic: true, system: false }, "general", base + chrono::Duration::minutes(i));
+            store.save_meeting(&m).unwrap();
+        }
+        let (all, failures) = store.load_all();
+        assert!(failures.is_empty());
+        assert_eq!(all.len(), 24);
+        assert_eq!(all[0].title, "Call 23");
+        assert_eq!(all[23].title, "Call 0");
     }
 }
