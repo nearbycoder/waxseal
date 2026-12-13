@@ -2,6 +2,20 @@
 
 All notable changes to Waxseal. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.2 — 2026-12-13
+
+Second deep optimization pass across core storage, search, audio DSP, playback, export engines, desktop UI, background services, packaging, and website, plus Rune and CI runner updates.
+
+### Performance & architecture
+- **Core storage, crypto & search:** parallel multi-core library decryption/loading (`Store::load_all`), pre-sized JSON serialization buffers, stack-allocated stream AAD and overflow-checked chunk bounds, `Zeroizing` plaintext guards on seal error paths, atomic rollback of vault metadata on save failure, single-pass startup preference loading and legacy cleanup (`Prefs::load_and_cleanup`), durable `sync_all()` on preference writes, top-`limit` partial selection (`select_nth_unstable_by`) with deferred snippet formatting and single-pass single-term search, zero-allocation live process detection (`ProcessScanner::detect`), fast-fail `Content-Length`/`Content-Range` download validation, and 256 KiB response caps + zero-alloc canonical JSON formatting in update verification.
+- **Audio DSP, playback & AI workers:** 4-way unrolled SIMD-friendly FIR dot products with drift-free exact integer stepping (e.g. 48 kHz → 16 kHz), 4-way unrolled VAD energy calculation and slice-based pre-roll copies, exact-sized audio capture packet copies (cutting callback memory churn by 8×–25×), click-free 4 ms fade-in/fade-out gain ramps on playback start/pause/seek, bulk `SealedWriter` channel draining, zero-clone per-packet audio import, 8 MiB IPC request caps with buffered worker stdin pipes, cached GGUF chat templates and zero-copy UTF-8 completion returns in `waxseal-llm`, and zero-allocation empty-segment filtering in `waxseal-stt`.
+- **Exporters, summarization & desktop UI:** single-buffer streaming plain-text export (eliminating intermediate `Vec<String>` allocations), zero-alloc inline `<br>` detection and in-place inline trimming, cached 128-bit ASCII font coverage bitsets, pure-LTR single-pass PDF line building, deduplicated PDF fill state emissions, zero-clone map-reduce group ranges in `summarize`, borrowed template iteration (`App::template_refs`) eliminating deep template clones on UI frames, and single-pass speaker metadata lookups in transcripts.
+- **Services, tooling & website:** automatic cancellation of in-flight summaries and active playback on meeting delete/lock/shutdown, zero-HashMap fixed-slot audio segmenter and speaker-tail tables in the recorder, parallelized `cargo xtask notices` metadata resolution, safe temp-file cleanup traps in macOS/Linux packaging scripts, cached CSP/date formatters and quote-safe CSS minification in `site/`, and auto-disconnecting scroll reveal observers + cached tab panel references in `site.js`.
+
+### Dependencies & CI
+- Updated Rune (`rune`, `rune-kit`, `rune-notify`, `rune-mac`, and patches) to `e475ac3b` and refreshed `Cargo.lock` and `THIRD_PARTY_NOTICES.md`.
+- Upgraded GitHub Actions workflows across the repository and website publisher to Node 24 actions (`actions/checkout@v7`, `actions/setup-node@v7`, `actions/cache@v6`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, `actions/configure-pages@v6`, `actions/upload-pages-artifact@v5`, `actions/deploy-pages@v5`) and Node 24 LTS.
+
 ## 1.0.1 — 2026-12-12
 
 Performance, reliability, and dependency maintenance release across the core library, audio pipeline, local AI workers, desktop UI, and website.
