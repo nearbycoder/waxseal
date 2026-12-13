@@ -34,7 +34,7 @@ jobs:
           - os_name: macos
             runner: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Linux system packages
         if: matrix.os_name == 'linux'
         run: |
@@ -66,7 +66,7 @@ jobs:
           # Software Vulkan on headless Linux runners.
           VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
         run: cargo xtask screenshots --ci-platform ${{ matrix.os_name }} --out target/ci-screenshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: screenshots-${{ matrix.os_name }}
           path: target/ci-screenshots/*.png
@@ -78,7 +78,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check Markdown links and image paths
         uses: lycheeverse/lychee-action@v2
         with:
@@ -106,9 +106,9 @@ jobs:
       run:
         working-directory: site
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
       - run: npm run build
       - run: npm run check

@@ -103,7 +103,7 @@ C and C++ code that `whisper-rs-sys` and `llama-cpp-sys-2` build with CMake and 
 
 ## Rune
 
-Waxseal's user interface is built with [Rune](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) (revision `0d44733ce9b0`), MIT License, Copyright (c) 2026 Anomaly. Its crates are listed under Rust crates. These are the other things Rune compiles into the app:
+Waxseal's user interface is built with [Rune](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) (revision `e475ac3bc76c`), MIT License, Copyright (c) 2026 Anomaly. Its crates are listed under Rust crates. These are the other things Rune compiles into the app:
 
 | Component | Version | License | Copyright | Used in |
 | --- | --- | --- | --- | --- |
@@ -284,7 +284,7 @@ Compiled into every Rust program.
 | [miniz_oxide](https://crates.io/crates/miniz_oxide/0.8.9) | 0.8.9 | `MIT OR Zlib OR Apache-2.0` | Copyright 2013-2014 RAD Game Tools and Valve Software<br>Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC<br>Copyright (c) 2017 Frommi<br>Copyright (c) 2017-2024 oyvindln | app |
 | [miniz_oxide](https://crates.io/crates/miniz_oxide/0.9.1) | 0.9.1 | `MIT OR Zlib OR Apache-2.0` | Copyright 2013-2014 RAD Game Tools and Valve Software<br>Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC<br>Copyright (c) 2017 Frommi<br>Copyright (c) 2017-2024 oyvindln | all |
 | [mio](https://crates.io/crates/mio/1.2.6) | 1.2.6 | `MIT` | Copyright (c) 2014 Carl Lerche and other MIO contributors | app · Linux |
-| [naga](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 30.0.1 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
+| [naga](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 30.0.1 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
 | [naga-types](https://crates.io/crates/naga-types/30.0.2) | 30.0.2 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
 | [nix](https://crates.io/crates/nix/0.32.0) | 0.32.0 | `MIT` | Copyright (c) 2015 Carl Lerche + nix-rust Authors | app, stt, llm · macOS |
 | [nom](https://crates.io/crates/nom/8.0.0) | 8.0.0 | `MIT` | Copyright (c) 2014-2019 Geoffroy Couprie | app · Linux |
@@ -328,7 +328,7 @@ Compiled into every Rust program.
 | [parley](https://crates.io/crates/parley/0.12.0) | 0.12.0 | `Apache-2.0 OR MIT` | Copyright 2020 the Parley Authors | app |
 | [parley_data](https://crates.io/crates/parley_data/0.12.0) | 0.12.0 | `Apache-2.0 OR MIT` | Copyright 2020 the Parley Authors | app |
 | [parley_emoji](https://crates.io/crates/parley_emoji/0.12.0) | 0.12.0 | `MIT` | Copyright 2020 the Parley Authors<br>Copyright (c) 2026 Christian Hansen &lt;chansen@cpan.org&gt; | app |
-| [parley_engine](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.12.0 | `Apache-2.0 OR MIT` | Copyright 2025 the Parley Authors | app |
+| [parley_engine](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.12.0 | `Apache-2.0 OR MIT` | Copyright 2025 the Parley Authors | app |
 | [password-hash](https://crates.io/crates/password-hash/0.6.1) | 0.6.1 | `MIT OR Apache-2.0` | Copyright (c) 2020-2026 RustCrypto Developers | all |
 | [pdf-writer](https://crates.io/crates/pdf-writer/0.15.0) | 0.15.0 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Laurenz, Martin Haug* | all |
 | [percent-encoding](https://crates.io/crates/percent-encoding/2.3.2) | 2.3.2 | `MIT OR Apache-2.0` | Copyright (c) 2013-2025 The rust-url developers | all |
@@ -348,7 +348,7 @@ Compiled into every Rust program.
 | [presser](https://crates.io/crates/presser/0.3.1) | 0.3.1 | `MIT OR Apache-2.0` | Copyright (c) 2019 Embark Studios | app |
 | [primal-check](https://crates.io/crates/primal-check/0.3.4) | 0.3.4 | `MIT OR Apache-2.0` | Copyright (c) 2014 Huon Wilson | app |
 | [proc-macro2](https://crates.io/crates/proc-macro2/1.0.107) | 1.0.107 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: David Tolnay, Alex Crichton* | app · Linux |
-| [procwatch](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.1.0 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [procwatch](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.1.0 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
 | [profiling](https://crates.io/crates/profiling/1.0.18) | 1.0.18 | `MIT OR Apache-2.0` | *no license file in the package; authors: Philip Degarmo* | app |
 | [psm](https://crates.io/crates/psm/0.1.32) | 0.1.32 | `MIT OR Apache-2.0` | Copyright © 2018, Simonas Kazlauskas | app |
 | [pulldown-cmark](https://crates.io/crates/pulldown-cmark/0.13.6) | 0.13.6 | `MIT` | Copyright 2015 Google Inc. All rights reserved. | all |
@@ -368,32 +368,32 @@ Compiled into every Rust program.
 | [rfd](https://crates.io/crates/rfd/0.17.2) | 0.17.2 | `MIT` | Copyright (c) 2022 Bartłomiej Maryńczak<br>Copyright (c) 2020 Bilal Elmoussaoui (`src/backend/xdg_desktop_portal/window_identifier/LICENSE`) | app · macOS |
 | [rgb](https://crates.io/crates/rgb/0.8.53) | 0.8.53 | `MIT` | Copyright (c) 2019 Kornel | app |
 | [roxmltree](https://crates.io/crates/roxmltree/0.21.3) | 0.21.3 | `MIT OR Apache-2.0` | Copyright (c) 2018 Yevhenii Reizner | app |
-| [rune](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-accesskit-atspi-common](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.21.1 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · Linux |
-| [rune-accesskit-macos](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.27.2 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · macOS |
-| [rune-accesskit-unix](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.24.1 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · Linux |
-| [rune-accesskit-windows](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.35.2 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · Windows |
-| [rune-core](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-edit](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-gpu](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-headless](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-image](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-justify](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.1.0 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-kit](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-kit-core](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-mac](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-media](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-motion](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.1.0 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-notify](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-paint](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-present](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-preview](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-render](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-spell](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-staging](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-taffy](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-text](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
-| [rune-transfer](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-accesskit-atspi-common](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.21.1 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · Linux |
+| [rune-accesskit-macos](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.27.2 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · macOS |
+| [rune-accesskit-unix](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.24.1 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · Linux |
+| [rune-accesskit-windows](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.35.2 | `MIT OR Apache-2.0` | *no license file in the package; authors: The AccessKit contributors* | app · Windows |
+| [rune-core](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-edit](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-gpu](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-headless](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-image](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-justify](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.1.0 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-kit](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-kit-core](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-mac](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-media](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-motion](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.1.0 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-notify](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-paint](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-present](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-preview](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-render](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-spell](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-staging](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-taffy](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-text](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
+| [rune-transfer](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE* | app |
 | [rustc-demangle](https://crates.io/crates/rustc-demangle/0.1.28) | 0.1.28 | `MIT/Apache-2.0` | Copyright (c) 2014 Alex Crichton | app · macOS |
 | [rustc-hash](https://crates.io/crates/rustc-hash/1.1.0) | 1.1.0 | `Apache-2.0/MIT` | *no copyright line in its license file; authors: The Rust Project Developers* | app |
 | [rustc-hash](https://crates.io/crates/rustc-hash/2.1.4) | 2.1.4 | `Apache-2.0 OR MIT` | *no copyright line in its license file; authors: The Rust Project Developers* | all |
@@ -405,7 +405,7 @@ Compiled into every Rust program.
 | [rustybuzz](https://crates.io/crates/rustybuzz/0.20.1) | 0.20.1 | `MIT` | Copyright (c) HarfBuzz developers<br>Copyright (c) 2020 Yevhenii Reizner | all |
 | [scoped-tls](https://crates.io/crates/scoped-tls/1.0.1) | 1.0.1 | `MIT/Apache-2.0` | Copyright (c) 2014 Alex Crichton | app · Linux |
 | [scopeguard](https://crates.io/crates/scopeguard/1.2.0) | 1.2.0 | `MIT OR Apache-2.0` | Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers | app |
-| [sctk-adwaita](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.10.1 | `MIT` | Copyright (c) 2022 Bartłomiej Maryńczak | app · Linux |
+| [sctk-adwaita](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.10.1 | `MIT` | Copyright (c) 2022 Bartłomiej Maryńczak | app · Linux |
 | [serde](https://crates.io/crates/serde/1.0.230) | 1.0.230 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Erick Tryzelaar, David Tolnay* | all |
 | [serde_core](https://crates.io/crates/serde_core/1.0.230) | 1.0.230 | `MIT OR Apache-2.0` | *no copyright line in its license file; authors: Erick Tryzelaar, David Tolnay* | all |
 | [serde_json](https://crates.io/crates/serde_json/1.0.157) | 1.0.157 | `MIT OR Apache-2.0` | *no copyright line in its license file* | all |
@@ -473,7 +473,7 @@ Compiled into every Rust program.
 | [wgpu-core](https://crates.io/crates/wgpu-core/30.0.2) | 30.0.2 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
 | [wgpu-core-deps-apple](https://crates.io/crates/wgpu-core-deps-apple/30.0.2) | 30.0.2 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app · macOS |
 | [wgpu-core-deps-windows-linux-android](https://crates.io/crates/wgpu-core-deps-windows-linux-android/30.0.2) | 30.0.2 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app · Windows, Linux |
-| [wgpu-hal](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 30.0.1 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
+| [wgpu-hal](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 30.0.1 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
 | [wgpu-naga-bridge](https://crates.io/crates/wgpu-naga-bridge/30.0.2) | 30.0.2 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
 | [wgpu-types](https://crates.io/crates/wgpu-types/30.0.2) | 30.0.2 | `MIT OR Apache-2.0` | Copyright (c) 2025 The gfx-rs developers | app |
 | [winapi](https://crates.io/crates/winapi/0.3.9) | 0.3.9 | `MIT/Apache-2.0` | Copyright (c) 2015-2018 The winapi-rs Developers | app, stt, llm · Windows |
@@ -566,7 +566,7 @@ Compiled into every Rust program.
 | [ryu](https://crates.io/crates/ryu/1.0.23) | 1.0.23 | `Apache-2.0 OR BSL-1.0` | — | all |
 | [spirv](https://crates.io/crates/spirv/0.4.0+sdk-1.4.341.0) | 0.4.0+sdk-1.4.341.0 | `Apache-2.0` | *no license file in the package* | app |
 | [unicode-linebreak](https://crates.io/crates/unicode-linebreak/0.1.5) | 0.1.5 | `Apache-2.0` | — | all |
-| [winit](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.30.13 | `Apache-2.0` | — | app |
+| [winit](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.30.13 | `Apache-2.0` | — | app |
 | [zopfli](https://crates.io/crates/zopfli/0.8.4) | 0.8.4 | `Apache-2.0` | Copyright 2011 Google Inc. | all |
 
 ### Mozilla Public License 2.0 (15)
@@ -595,7 +595,7 @@ Compiled into every Rust program.
 | --- | --- | --- | --- | --- |
 | [curve25519-dalek](https://crates.io/crates/curve25519-dalek/5.1.0) | 5.1.0 | `BSD-3-Clause` | Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.<br>Copyright (c) 2016-2021 Henry de Valence. All rights reserved.<br>Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved. | all |
 | [ed25519-dalek](https://crates.io/crates/ed25519-dalek/3.0.0) | 3.0.0 | `BSD-3-Clause` | Copyright (c) 2017-2019 isis agora lovecruft. All rights reserved. | all |
-| [rune-tiny-skia-path](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.11.4 | `BSD-3-Clause` | Copyright (c) 2011 Google Inc. All rights reserved.<br>Copyright (c) 2020 Yevhenii Reizner All rights reserved. | app |
+| [rune-tiny-skia-path](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.11.4 | `BSD-3-Clause` | Copyright (c) 2011 Google Inc. All rights reserved.<br>Copyright (c) 2020 Yevhenii Reizner All rights reserved. | app |
 | [subtle](https://crates.io/crates/subtle/2.6.1) | 2.6.1 | `BSD-3-Clause` | Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.<br>Copyright (c) 2016-2024 Isis Agora Lovecruft. All rights reserved. | all |
 | [tiny-skia](https://crates.io/crates/tiny-skia/0.11.4) | 0.11.4 | `BSD-3-Clause` | Copyright (c) 2011 Google Inc. All rights reserved.<br>Copyright (c) 2020 Yevhenii Reizner All rights reserved. | app · Linux |
 | [tiny-skia](https://crates.io/crates/tiny-skia/0.12.0) | 0.12.0 | `BSD-3-Clause` | Copyright (c) 2011 Google Inc. All rights reserved.<br>Copyright (c) 2020 Yevhenii Reizner All rights reserved. | app |
@@ -640,7 +640,7 @@ Compiled into every Rust program.
 | Crate | Version | Offered under | Copyright | Used in |
 | --- | --- | --- | --- | --- |
 | [dpi](https://crates.io/crates/dpi/0.1.2) | 0.1.2 | `Apache-2.0 AND MIT` | Copyright (c) 2018 Jorge Aparicio<br>Copyright © 2005-2020 Rich Felker, et al.<br>Copyright © 1993,2004 Sun Microsystems or<br>Copyright © 2003-2011 David Schultz or<br>Copyright © 2003-2009 Steven G. Kargl or<br>Copyright © 2003-2009 Bruce D. Evans or<br>Copyright © 2008 Stephen L. Moshier or<br>Copyright © 2017-2018 Arm Limited | app |
-| [rune-highlights](https://github.com/anomalyco/rune/tree/0d44733ce9b0e345f991afca745373a445ff5479) | 0.0.1 | `MIT AND Apache-2.0` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE; no Apache-2.0 text in the package* | app |
+| [rune-highlights](https://github.com/anomalyco/rune/tree/e475ac3bc76c506b3f5e59c83cabe048ab014c66) | 0.0.1 | `MIT AND Apache-2.0` | Copyright (c) 2026 Anomaly<br>*license file: the repository's LICENSE; no Apache-2.0 text in the package* | app |
 
 ### The Unlicense (2)
 

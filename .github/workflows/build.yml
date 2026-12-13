@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: System packages
         run: |
           sudo apt-get update -q
@@ -86,7 +86,7 @@ jobs:
           dpkg-deb --contents dist/waxseal-linux-amd64.deb | grep -E 'usr/lib/waxseal/waxseal(-stt|-llm)?$'
           cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/dist/Waxseal-linux-x86_64.AppImage --appimage-extract >/dev/null
           test -x squashfs-root/usr/bin/waxseal && test -x squashfs-root/usr/bin/waxseal-stt && test -x squashfs-root/usr/bin/waxseal-llm
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .models
           key: smoke-models-v1
@@ -111,13 +111,13 @@ jobs:
           echo "the app was still running after 15 s"; cat "$RUNNER_TEMP/launch.log"
           SH
           xvfb-run -a -s "-screen 0 1280x800x24" bash "$RUNNER_TEMP/launch.sh"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: launch-linux
           path: ${{ runner.temp }}/launch-linux.png
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: waxseal-linux
           path: |
@@ -134,7 +134,7 @@ jobs:
       HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
       WAXSEAL_GPU_TARGET_DIR: C:\wg
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
@@ -166,7 +166,7 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: packaging/windows/build.ps1 -Gpu
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .models
           key: smoke-models-v1
@@ -205,13 +205,13 @@ jobs:
           if ($p.HasExited) { throw "waxseal.exe exited with code $($p.ExitCode)" }
           Stop-Process -Id $p.Id -Force
           Write-Host 'the app was still running after 15 s'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: launch-windows
           path: ${{ runner.temp }}/launch-windows.png
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: waxseal-windows
           path: |
@@ -227,7 +227,7 @@ jobs:
       HAS_MAC_CERT: ${{ secrets.MACOS_CERTIFICATE != '' }}
       HAS_NOTARY: ${{ secrets.APPLE_API_KEY != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rust toolchain & universal targets
         run: |
           rustup toolchain install
@@ -264,7 +264,7 @@ jobs:
           echo '${{ secrets.APPLE_API_KEY }}' | base64 --decode > "$RUNNER_TEMP/notary.p8"
           APPLE_API_KEY_PATH="$RUNNER_TEMP/notary.p8" APPLE_API_KEY_ID='${{ secrets.APPLE_API_KEY_ID }}' \
             APPLE_API_ISSUER='${{ secrets.APPLE_API_ISSUER }}' packaging/macos/notarize.sh dist/Waxseal-macos-universal.dmg
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .models
           key: smoke-models-v1
@@ -277,7 +277,7 @@ jobs:
           # binaries include Metal support, and we smoke-test them on CPU here.
           cargo xtask demo-notes --wav "$RUNNER_TEMP/smoke.wav" --bin-dir dist/Waxseal.app/Contents/MacOS \
             --stt ggml-base-q5_1.bin --llm Qwen3-1.7B-Q4_K_M.gguf --ctx 4096 --no-gpu --expect "$SMOKE_EXPECT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: waxseal-macos
           path: dist/Waxseal-macos-universal.dmg
@@ -291,16 +291,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: waxseal-macos
           path: release-files
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: waxseal-windows
           path: release-files
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: waxseal-linux
           path: release-files
