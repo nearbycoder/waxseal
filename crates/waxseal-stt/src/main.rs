@@ -61,6 +61,8 @@ fn backend_name(gpu: bool) -> &'static str {
     }
 }
 
+const INV_I16: f32 = 1.0 / 32768.0;
+
 /// Transcribes `pcm` (16 kHz mono) and returns segments with times relative to its start.
 /// Reuses `samples` across chunks to avoid repeated allocations.
 fn transcribe(
@@ -74,7 +76,7 @@ fn transcribe(
     samples.clear();
     let target_len = pcm.len().max(17_600);
     samples.reserve(target_len.saturating_sub(samples.capacity()));
-    samples.extend(pcm.iter().map(|&s| s as f32 / 32768.0));
+    samples.extend(pcm.iter().map(|&s| s as f32 * INV_I16));
     // whisper.cpp wants at least a second of audio; pad short chunks with silence.
     if samples.len() < 17_600 {
         samples.resize(17_600, 0.0);
@@ -96,16 +98,19 @@ fn transcribe(
     }
     state.full(params, samples).context("transcribing")?;
     let lang = whisper_rs::get_lang_str(state.full_lang_id_from_state()).unwrap_or(if language == "auto" { "en" } else { language }).to_owned();
-    let mut segments = Vec::new();
+    let mut segments = Vec::with_capacity(8);
     for seg in state.as_iter() {
-        let text = seg.to_str_lossy().map(|t| t.trim().to_owned()).unwrap_or_default();
-        if text.is_empty() {
+        let Ok(raw) = seg.to_str_lossy() else {
+            continue;
+        };
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
             continue;
         }
         // whisper.cpp timestamps are in hundredths of a second.
         let start = (seg.start_timestamp().max(0) as u64) * 10;
         let end = (seg.end_timestamp().max(0) as u64) * 10;
-        segments.push(TranscribedSegment { start_ms: start, end_ms: end.max(start), text, no_speech: seg.no_speech_probability() });
+        segments.push(TranscribedSegment { start_ms: start, end_ms: end.max(start), text: trimmed.to_owned(), no_speech: seg.no_speech_probability() });
     }
     Ok((lang, segments))
 }

@@ -17,7 +17,7 @@ use llama_cpp_2::context::params::LlamaContextParams;
 use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::params::LlamaModelParams;
-use llama_cpp_2::model::{LlamaChatMessage, LlamaModel};
+use llama_cpp_2::model::{LlamaChatMessage, LlamaChatTemplate, LlamaModel};
 use llama_cpp_2::sampling::LlamaSampler;
 use llama_cpp_2::token::data::LlamaTokenData;
 use llama_cpp_2::token::data_array::LlamaTokenDataArray;
@@ -83,26 +83,37 @@ fn chatml(messages: &[ChatMessage]) -> String {
     s
 }
 
-fn render_prompt(model: &LlamaModel, messages: &[ChatMessage]) -> String {
-    let chat: Option<Vec<LlamaChatMessage>> = messages.iter().map(|m| LlamaChatMessage::new(m.role.clone(), m.content.clone()).ok()).collect();
-    match (model.chat_template(None), chat) {
-        (Ok(tmpl), Some(chat)) => model.apply_chat_template(&tmpl, &chat, true).unwrap_or_else(|_| chatml(messages)),
-        _ => chatml(messages),
+fn render_prompt(model: &LlamaModel, template: Option<&LlamaChatTemplate>, messages: &[ChatMessage]) -> String {
+    if let Some(tmpl) = template
+        && let Some(chat) = messages.iter().map(|m| LlamaChatMessage::new(m.role.clone(), m.content.clone()).ok()).collect::<Option<Vec<_>>>()
+        && let Ok(rendered) = model.apply_chat_template(tmpl, &chat, true)
+    {
+        return rendered;
     }
+    chatml(messages)
 }
 
 const N_BATCH: u32 = 512;
 
 struct Session<'a, 'b> {
     model: &'a LlamaModel,
+    template: Option<&'b LlamaChatTemplate>,
     ctx: &'b mut LlamaContext<'a>,
     batch: &'b mut LlamaBatch<'a>,
     n_ctx: u32,
 }
 
-fn complete(s: &mut Session<'_, '_>, id: u64, messages: &[ChatMessage], max_tokens: u32, temperature: f32, grammar: Option<&str>) -> Result<Reply> {
+fn complete(
+    s: &mut Session<'_, '_>,
+    stdout: &mut io::StdoutLock<'_>,
+    id: u64,
+    messages: &[ChatMessage],
+    max_tokens: u32,
+    temperature: f32,
+    grammar: Option<&str>,
+) -> Result<Reply> {
     let started = Instant::now();
-    let prompt = render_prompt(s.model, messages);
+    let prompt = render_prompt(s.model, s.template, messages);
     let vocab = s.model.vocab();
     let tokens = vocab.tokenize(prompt.as_bytes(), true, true);
     if tokens.is_empty() {
@@ -142,7 +153,6 @@ fn complete(s: &mut Session<'_, '_>, id: u64, messages: &[ChatMessage], max_toke
     let mut one = LlamaTokenDataArray::new(vec![LlamaTokenData::new(tokens[0], 1.0, 0.0)], false);
     let mut n_cur = tokens.len() as i32;
     let mut generated = 0u32;
-    let mut stdout = io::stdout().lock();
     while generated < max_tokens {
         let idx = s.batch.n_tokens() - 1;
         let mut candidates = s.ctx.token_data_array_ith(idx);
@@ -168,20 +178,15 @@ fn complete(s: &mut Session<'_, '_>, id: u64, messages: &[ChatMessage], max_toke
         out.extend_from_slice(&vocab.token_to_piece(token, false, None));
         generated += 1;
         if generated.is_multiple_of(32) {
-            ipc::write_reply(&mut stdout, &Reply::Progress { id, tokens: generated })?;
+            ipc::write_reply(stdout, &Reply::Progress { id, tokens: generated })?;
         }
         s.batch.clear();
         s.batch.add(token, n_cur, &[0], true)?;
         n_cur += 1;
         s.ctx.decode(s.batch).context("generating")?;
     }
-    Ok(Reply::Completed {
-        id,
-        text: String::from_utf8_lossy(&out).into_owned(),
-        prompt_tokens: tokens.len() as u32,
-        completion_tokens: generated,
-        secs: started.elapsed().as_secs_f32(),
-    })
+    let text = String::from_utf8(out).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
+    Ok(Reply::Completed { id, text, prompt_tokens: tokens.len() as u32, completion_tokens: generated, secs: started.elapsed().as_secs_f32() })
 }
 
 fn main() {
@@ -210,26 +215,25 @@ fn run() -> Result<()> {
         .with_n_threads_batch(args.threads);
     let mut ctx = model.new_context(&backend, ctx_params).context("creating the model context")?;
     let mut batch = LlamaBatch::new(N_BATCH as usize, 1);
+    let template = model.chat_template(None).ok();
     let name = std::path::Path::new(&args.model).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    {
-        let mut stdout = io::stdout().lock();
-        ipc::write_reply(
-            &mut stdout,
-            &Reply::Ready { model: name, backend: backend_name(args.gpu), n_ctx: args.ctx, load_secs: started.elapsed().as_secs_f32() },
-        )?;
-    }
+    let mut stdout = io::stdout().lock();
+    ipc::write_reply(
+        &mut stdout,
+        &Reply::Ready { model: name, backend: backend_name(args.gpu), n_ctx: args.ctx, load_secs: started.elapsed().as_secs_f32() },
+    )?;
     let mut stdin = BufReader::new(io::stdin().lock());
     while let Some((req, _)) = ipc::read_request(&mut stdin)? {
         match req {
             Request::Complete { id, messages, max_tokens, temperature, grammar } => {
-                let mut session = Session { model: &model, ctx: &mut ctx, batch: &mut batch, n_ctx: args.ctx };
-                let reply = complete(&mut session, id, &messages, max_tokens, temperature, grammar.as_deref())
+                let mut session = Session { model: &model, template: template.as_ref(), ctx: &mut ctx, batch: &mut batch, n_ctx: args.ctx };
+                let reply = complete(&mut session, &mut stdout, id, &messages, max_tokens, temperature, grammar.as_deref())
                     .unwrap_or_else(|e| Reply::Error { id: Some(id), message: format!("{e:#}") });
-                ipc::write_reply(&mut io::stdout().lock(), &reply)?;
+                ipc::write_reply(&mut stdout, &reply)?;
             }
             Request::Shutdown => break,
             Request::Transcribe { id, .. } => {
-                ipc::write_reply(&mut io::stdout().lock(), &Reply::Error { id: Some(id), message: "this is the notes engine".into() })?;
+                ipc::write_reply(&mut stdout, &Reply::Error { id: Some(id), message: "this is the notes engine".into() })?;
             }
         }
     }

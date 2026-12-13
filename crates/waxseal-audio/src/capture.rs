@@ -171,6 +171,9 @@ struct Converter {
     levels: Arc<Levels>,
 }
 
+const INV_I16: f32 = 1.0 / 32768.0;
+const INV_I32: f32 = 1.0 / 2_147_483_648.0;
+
 impl Converter {
     fn push(&mut self, data: &[f32]) {
         self.out.clear();
@@ -179,8 +182,8 @@ impl Converter {
             return;
         }
         self.levels.set(self.source, vad::meter(vad::db(&self.out)));
-        let _ = self.tx.send(Packet { source: self.source, samples: std::mem::take(&mut self.out) });
-        self.out = Vec::with_capacity(4096);
+        // Clone exact packet length instead of replacing a 16 KiB capacity buffer on every callback.
+        let _ = self.tx.send(Packet { source: self.source, samples: self.out.clone() });
     }
 }
 
@@ -226,9 +229,9 @@ fn build(
                 Some(Duration::from_secs(5)),
             )
             .map_err(|e| e.to_string()),
-        cpal::SampleFormat::I16 => stream!(i16, |s: &i16| *s as f32 / 32768.0),
-        cpal::SampleFormat::I32 => stream!(i32, |s: &i32| *s as f32 / 2_147_483_648.0),
-        cpal::SampleFormat::U16 => stream!(u16, |s: &u16| (*s as f32 - 32768.0) / 32768.0),
+        cpal::SampleFormat::I16 => stream!(i16, |s: &i16| *s as f32 * INV_I16),
+        cpal::SampleFormat::I32 => stream!(i32, |s: &i32| *s as f32 * INV_I32),
+        cpal::SampleFormat::U16 => stream!(u16, |s: &u16| (*s as f32 - 32768.0) * INV_I16),
         cpal::SampleFormat::F64 => stream!(f64, |s: &f64| *s as f32),
         other => Err(format!("unsupported sample format {other:?}")),
     }
@@ -383,6 +386,8 @@ pub fn play_test_tone(secs: f32) -> Result<(), String> {
     let channels = config.channels() as usize;
     let total = (rate * secs) as usize;
     let mut n = 0usize;
+    let inv_rate = 1.0 / rate;
+    let inv_secs = 1.0 / secs.max(1e-6);
     let stream_config: cpal::StreamConfig = config.config();
     let stream = match config.sample_format() {
         cpal::SampleFormat::F32 => device
@@ -390,10 +395,10 @@ pub fn play_test_tone(secs: f32) -> Result<(), String> {
                 stream_config,
                 move |out: &mut [f32], _| {
                     for frame in out.chunks_mut(channels) {
-                        let t = n as f32 / rate;
-                        let env = if n < total { (std::f32::consts::PI * t / secs).sin() } else { 0.0 };
+                        let t = n as f32 * inv_rate;
+                        let env = if n < total { (std::f32::consts::PI * t * inv_secs).sin() } else { 0.0 };
                         let v = (2.0 * std::f32::consts::PI * 660.0 * t).sin() * 0.08 * env;
-                        frame.iter_mut().for_each(|s| *s = v);
+                        frame.fill(v);
                         n += 1;
                     }
                 },
@@ -406,10 +411,10 @@ pub fn play_test_tone(secs: f32) -> Result<(), String> {
                 stream_config,
                 move |out: &mut [i16], _| {
                     for frame in out.chunks_mut(channels) {
-                        let t = n as f32 / rate;
-                        let env = if n < total { (std::f32::consts::PI * t / secs).sin() } else { 0.0 };
+                        let t = n as f32 * inv_rate;
+                        let env = if n < total { (std::f32::consts::PI * t * inv_secs).sin() } else { 0.0 };
                         let v = ((2.0 * std::f32::consts::PI * 660.0 * t).sin() * 0.08 * env * 32767.0) as i16;
-                        frame.iter_mut().for_each(|s| *s = v);
+                        frame.fill(v);
                         n += 1;
                     }
                 },

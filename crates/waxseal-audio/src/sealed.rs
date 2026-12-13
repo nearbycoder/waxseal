@@ -30,6 +30,9 @@ pub struct SealedWriter {
     frames: u64,
 }
 
+const INV_I16: f32 = 1.0 / 32768.0;
+
+#[inline]
 fn to_i16(s: f32) -> i16 {
     (s.clamp(-1.0, 1.0) * 32767.0).round() as i16
 }
@@ -90,16 +93,36 @@ impl SealedWriter {
             let n = avail.min(second);
             self.pcm_buf.clear();
             if self.channels == 1 {
-                for _ in 0..n {
-                    let l = self.me.pop_front().unwrap_or(0.0);
-                    self.pcm_buf.extend_from_slice(&to_i16(l).to_le_bytes());
+                let take = n.min(self.me.len());
+                for s in self.me.drain(..take) {
+                    self.pcm_buf.extend_from_slice(&to_i16(s).to_le_bytes());
+                }
+                if take < n {
+                    self.pcm_buf.resize(n * 2, 0);
                 }
             } else {
-                for _ in 0..n {
-                    let l = self.me.pop_front().unwrap_or(0.0);
-                    let r = self.them.pop_front().unwrap_or(0.0);
-                    self.pcm_buf.extend_from_slice(&to_i16(l).to_le_bytes());
-                    self.pcm_buf.extend_from_slice(&to_i16(r).to_le_bytes());
+                let take_l = n.min(self.me.len());
+                let take_r = n.min(self.them.len());
+                let both = take_l.min(take_r);
+                for (l, r) in self.me.drain(..both).zip(self.them.drain(..both)) {
+                    let lb = to_i16(l).to_le_bytes();
+                    let rb = to_i16(r).to_le_bytes();
+                    self.pcm_buf.extend_from_slice(&[lb[0], lb[1], rb[0], rb[1]]);
+                }
+                if take_l > both {
+                    for l in self.me.drain(..(take_l - both)) {
+                        let lb = to_i16(l).to_le_bytes();
+                        self.pcm_buf.extend_from_slice(&[lb[0], lb[1], 0, 0]);
+                    }
+                } else if take_r > both {
+                    for r in self.them.drain(..(take_r - both)) {
+                        let rb = to_i16(r).to_le_bytes();
+                        self.pcm_buf.extend_from_slice(&[0, 0, rb[0], rb[1]]);
+                    }
+                }
+                let wrote = take_l.max(take_r);
+                if wrote < n {
+                    self.pcm_buf.resize(n * 4, 0);
                 }
             }
             self.sealer.push_into(&self.pcm_buf, &mut self.ct_buf).map_err(io::Error::other)?;
@@ -140,9 +163,9 @@ impl Decoded {
         let idx = ch.min(n - 1);
         let mut out = Vec::with_capacity(self.samples.len() / n);
         if n == 1 {
-            out.extend(self.samples.iter().map(|&s| s as f32 / 32768.0));
+            out.extend(self.samples.iter().map(|&s| s as f32 * INV_I16));
         } else {
-            out.extend(self.samples.chunks_exact(n).map(|frame| frame[idx] as f32 / 32768.0));
+            out.extend(self.samples.chunks_exact(n).map(|frame| frame[idx] as f32 * INV_I16));
         }
         out
     }

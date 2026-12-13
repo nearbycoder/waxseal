@@ -41,14 +41,60 @@ fn kernel(x: f64, half: usize, cutoff: f64) -> f64 {
     cutoff * sinc * window
 }
 
+/// 4-way unrolled FIR dot product to break FP accumulation chains and encourage SIMD FMA.
+#[inline]
+fn dot_f32(a: &[f32], b: &[f32]) -> f32 {
+    let (mut s0, mut s1, mut s2, mut s3) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+    let (ac, ar) = a.as_chunks::<4>();
+    let (bc, br) = b.as_chunks::<4>();
+    for (&x, &y) in ac.iter().zip(bc) {
+        s0 += x[0] * y[0];
+        s1 += x[1] * y[1];
+        s2 += x[2] * y[2];
+        s3 += x[3] * y[3];
+    }
+    let mut tail = 0.0f32;
+    for (&x, &y) in ar.iter().zip(br) {
+        tail += x * y;
+    }
+    (s0 + s1) + (s2 + s3) + tail
+}
+
+/// 4-way unrolled dual-phase FIR dot product for fractional polyphase interpolation.
+#[inline]
+fn dot_dual_f32(a: &[f32], c0: &[f32], c1: &[f32]) -> (f32, f32) {
+    let (mut a0, mut a1, mut a2, mut a3) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+    let (mut b0, mut b1, mut b2, mut b3) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+    let (ac, ar) = a.as_chunks::<4>();
+    let (c0c, c0r) = c0.as_chunks::<4>();
+    let (c1c, c1r) = c1.as_chunks::<4>();
+    for ((&x, &w0), &w1) in ac.iter().zip(c0c).zip(c1c) {
+        a0 += x[0] * w0[0];
+        b0 += x[0] * w1[0];
+        a1 += x[1] * w0[1];
+        b1 += x[1] * w1[1];
+        a2 += x[2] * w0[2];
+        b2 += x[2] * w1[2];
+        a3 += x[3] * w0[3];
+        b3 += x[3] * w1[3];
+    }
+    let (mut t0, mut t1) = (0.0f32, 0.0f32);
+    for ((&x, &w0), &w1) in ar.iter().zip(c0r).zip(c1r) {
+        t0 += x * w0;
+        t1 += x * w1;
+    }
+    ((a0 + a1) + (a2 + a3) + t0, (b0 + b1) + (b2 + b3) + t1)
+}
+
 pub struct Resampler {
     ratio: f64,
+    /// Exact integer stride when `ratio` is a positive integer (e.g. 48 kHz → 16 kHz = 3),
+    /// eliminating long-term floating-point drift over multi-hour recordings.
+    int_step: Option<u64>,
     /// Half-width of the filter in input samples (`taps = 2 * half`).
     half: usize,
     taps: usize,
-    /// True when `ratio` is an exact integer (e.g. 48 kHz → 16 kHz = 3): phase is always 0.
-    integer_ratio: bool,
-    /// Polyphase FIR coefficients: 1 phase of `taps` floats when `integer_ratio`, else
+    /// Polyphase FIR coefficients: 1 phase of `taps` floats when `int_step.is_some()`, else
     /// `(LUT_PHASES + 1) * taps` floats for linear phase interpolation.
     table: Vec<f32>,
     /// Input samples not yet fully consumed, starting at absolute index `base`.
@@ -56,12 +102,14 @@ pub struct Resampler {
     base: u64,
     /// Position of the next output sample, in input samples (absolute).
     pos: f64,
+    /// Exact integer position when `int_step.is_some()`.
+    int_pos: u64,
 }
 
 impl Resampler {
     pub fn new(in_rate: u32, out_rate: u32) -> Self {
         if in_rate == 0 || out_rate == 0 || in_rate == out_rate {
-            return Self { ratio: 1.0, half: 0, taps: 0, integer_ratio: true, table: Vec::new(), buf: Vec::new(), base: 0, pos: 0.0 };
+            return Self { ratio: 1.0, int_step: Some(1), half: 0, taps: 0, table: Vec::new(), buf: Vec::new(), base: 0, pos: 0.0, int_pos: 0 };
         }
         let ratio = in_rate as f64 / out_rate as f64;
         // Cutoff relative to the input rate's Nyquist: below the output Nyquist when
@@ -69,17 +117,17 @@ impl Resampler {
         let cutoff = if ratio > 1.0 { 0.92 / ratio } else { 0.92 };
         let half = ((16.0 * ratio.max(1.0)).ceil() as usize).max(8);
         let taps = 2 * half;
-        let integer_ratio = (ratio - ratio.round()).abs() < 1e-9;
-        let phases = if integer_ratio { 1 } else { LUT_PHASES + 1 };
+        let int_step = in_rate.is_multiple_of(out_rate).then(|| (in_rate / out_rate) as u64);
+        let phases = if int_step.is_some() { 1 } else { LUT_PHASES + 1 };
         let mut table = Vec::with_capacity(phases * taps);
         for p in 0..phases {
-            let frac = if integer_ratio { 0.0 } else { p as f64 / LUT_PHASES as f64 };
+            let frac = if int_step.is_some() { 0.0 } else { p as f64 / LUT_PHASES as f64 };
             for t in 0..taps {
                 let x = frac + (half as i64 - 1 - t as i64) as f64;
                 table.push(kernel(x, half, cutoff) as f32);
             }
         }
-        Self { ratio, half, taps, integer_ratio, table, buf: Vec::new(), base: 0, pos: 0.0 }
+        Self { ratio, int_step, half, taps, table, buf: Vec::with_capacity(taps * 4), base: 0, pos: 0.0, int_pos: 0 }
     }
 
     pub fn is_passthrough(&self) -> bool {
@@ -99,6 +147,32 @@ impl Resampler {
         let half = self.half;
         let taps = self.taps;
         let half_i64 = half as i64;
+        if let Some(step) = self.int_step {
+            let coeffs = &self.table[..taps];
+            loop {
+                let center = self.int_pos as i64;
+                if (center + half_i64) as u64 >= end {
+                    break;
+                }
+                let lo = center - half_i64 + 1;
+                let acc = if lo >= self.base as i64 {
+                    let start = (lo as u64 - self.base) as usize;
+                    dot_f32(&self.buf[start..start + taps], coeffs)
+                } else {
+                    let skip = (self.base as i64 - lo) as usize;
+                    dot_f32(&self.buf[..taps - skip], &coeffs[skip..])
+                };
+                out.push(acc);
+                self.int_pos += step;
+            }
+            let keep_from = (self.int_pos as i64 - half_i64).max(self.base as i64) as u64;
+            let drop = (keep_from - self.base) as usize;
+            if drop > 0 {
+                self.buf.drain(..drop.min(self.buf.len()));
+                self.base += drop as u64;
+            }
+            return;
+        }
         loop {
             let center = self.pos.floor() as i64;
             // Need input up to center + half.
@@ -106,46 +180,20 @@ impl Resampler {
                 break;
             }
             let lo = center - half_i64 + 1;
-            let acc = if self.integer_ratio {
-                let coeffs = &self.table[..taps];
-                if lo >= self.base as i64 {
-                    let start = (lo as u64 - self.base) as usize;
-                    let slice = &self.buf[start..start + taps];
-                    slice.iter().zip(coeffs).map(|(&s, &w)| s * w).sum::<f32>()
-                } else {
-                    let skip = (self.base as i64 - lo) as usize;
-                    let slice = &self.buf[..taps - skip];
-                    slice.iter().zip(&coeffs[skip..]).map(|(&s, &w)| s * w).sum::<f32>()
-                }
+            let frac = self.pos - center as f64;
+            let scaled = frac * LUT_PHASES as f64;
+            let p0 = (scaled as usize).min(LUT_PHASES - 1);
+            let alpha = (scaled - p0 as f64) as f32;
+            let c0 = &self.table[p0 * taps..(p0 + 1) * taps];
+            let c1 = &self.table[(p0 + 1) * taps..(p0 + 2) * taps];
+            let (a0, a1) = if lo >= self.base as i64 {
+                let start = (lo as u64 - self.base) as usize;
+                dot_dual_f32(&self.buf[start..start + taps], c0, c1)
             } else {
-                let frac = self.pos - center as f64;
-                let scaled = frac * LUT_PHASES as f64;
-                let p0 = (scaled as usize).min(LUT_PHASES - 1);
-                let alpha = (scaled - p0 as f64) as f32;
-                let c0 = &self.table[p0 * taps..(p0 + 1) * taps];
-                let c1 = &self.table[(p0 + 1) * taps..(p0 + 2) * taps];
-                if lo >= self.base as i64 {
-                    let start = (lo as u64 - self.base) as usize;
-                    let slice = &self.buf[start..start + taps];
-                    let (mut a0, mut a1) = (0.0f32, 0.0f32);
-                    for i in 0..taps {
-                        let s = slice[i];
-                        a0 += s * c0[i];
-                        a1 += s * c1[i];
-                    }
-                    a0 + (a1 - a0) * alpha
-                } else {
-                    let skip = (self.base as i64 - lo) as usize;
-                    let slice = &self.buf[..taps - skip];
-                    let (mut a0, mut a1) = (0.0f32, 0.0f32);
-                    for (i, &s) in slice.iter().enumerate() {
-                        a0 += s * c0[skip + i];
-                        a1 += s * c1[skip + i];
-                    }
-                    a0 + (a1 - a0) * alpha
-                }
+                let skip = (self.base as i64 - lo) as usize;
+                dot_dual_f32(&self.buf[..taps - skip], &c0[skip..], &c1[skip..])
             };
-            out.push(acc);
+            out.push(a0 + (a1 - a0) * alpha);
             self.pos += self.ratio;
         }
         // Drop input no longer needed.
@@ -167,7 +215,8 @@ pub struct ToSpeech {
 
 impl ToSpeech {
     pub fn new(in_rate: u32, channels: u16) -> Self {
-        Self { channels: channels.max(1) as usize, resampler: Resampler::new(in_rate, 16_000), mono: Vec::new() }
+        let ch = channels.max(1) as usize;
+        Self { channels: ch, resampler: Resampler::new(in_rate, 16_000), mono: if ch > 1 { Vec::with_capacity(2048) } else { Vec::new() } }
     }
 
     pub fn process(&mut self, interleaved: &[f32], out: &mut Vec<f32>) {

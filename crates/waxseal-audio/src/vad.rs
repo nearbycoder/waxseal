@@ -41,7 +41,19 @@ impl Chunk {
 }
 
 pub fn db(frame: &[f32]) -> f32 {
-    let ms = frame.iter().map(|s| s * s).sum::<f32>() / frame.len().max(1) as f32;
+    let (mut s0, mut s1, mut s2, mut s3) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+    let (chunks, rem) = frame.as_chunks::<4>();
+    for &c in chunks {
+        s0 += c[0] * c[0];
+        s1 += c[1] * c[1];
+        s2 += c[2] * c[2];
+        s3 += c[3] * c[3];
+    }
+    let mut tail = 0.0f32;
+    for &s in rem {
+        tail += s * s;
+    }
+    let ms = ((s0 + s1) + (s2 + s3) + tail) / frame.len().max(1) as f32;
     10.0 * (ms + 1e-12).log10()
 }
 
@@ -172,8 +184,16 @@ impl Segmenter {
                     self.history.drain(..drop);
                 }
                 if self.loud_run >= self.cfg.start_frames {
-                    let samples: Vec<f32> = self.history.drain(..).collect();
-                    let energies: Vec<f32> = self.history_energies.drain(..).collect();
+                    let mut samples = Vec::with_capacity(self.history.len() + FRAME * 64);
+                    let (a, b) = self.history.as_slices();
+                    samples.extend_from_slice(a);
+                    samples.extend_from_slice(b);
+                    self.history.clear();
+                    let mut energies = Vec::with_capacity(self.history_energies.len() + 64);
+                    let (ea, eb) = self.history_energies.as_slices();
+                    energies.extend_from_slice(ea);
+                    energies.extend_from_slice(eb);
+                    self.history_energies.clear();
                     let start = (frame_start + FRAME as u64).saturating_sub(samples.len() as u64);
                     let frames = energies.len();
                     self.active = Some(Active { start, samples, energies, quiet_run: 0, speech_frames: frames.min(self.cfg.start_frames) });

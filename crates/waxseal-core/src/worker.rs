@@ -6,7 +6,7 @@
 //! the app never shares an address space with whisper.cpp or llama.cpp.
 
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, BufWriter, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,7 +41,7 @@ pub struct ReadyInfo {
 
 pub struct Worker {
     child: Child,
-    stdin: ChildStdin,
+    stdin: BufWriter<ChildStdin>,
     replies: Receiver<Reply>,
     stderr: Arc<Mutex<VecDeque<String>>>,
     pub ready: ReadyInfo,
@@ -60,9 +60,24 @@ pub fn sibling_exe(name: &str) -> Option<PathBuf> {
 }
 
 fn tail(stderr: &Arc<Mutex<VecDeque<String>>>) -> String {
-    let lines = stderr.lock().map(|l| l.iter().cloned().collect::<Vec<_>>()).unwrap_or_default();
-    let text = lines.join("\n");
-    if text.trim().is_empty() { String::new() } else { format!(": {}", text.trim()) }
+    let Ok(q) = stderr.lock() else {
+        return String::new();
+    };
+    let cap: usize = q.iter().map(|l| l.len() + 1).sum();
+    let mut out = String::with_capacity(cap + 2);
+    for l in q.iter() {
+        let trimmed = l.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if out.is_empty() {
+            out.push_str(": ");
+        } else {
+            out.push('\n');
+        }
+        out.push_str(trimmed);
+    }
+    out
 }
 
 impl Worker {
@@ -78,7 +93,7 @@ impl Worker {
             cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
         }
         let mut child = cmd.spawn().map_err(|e| WorkerError::Spawn(exe.display().to_string(), e.to_string()))?;
-        let stdin = child.stdin.take().expect("piped stdin");
+        let stdin = BufWriter::with_capacity(32 * 1024, child.stdin.take().expect("piped stdin"));
         let stdout = child.stdout.take().expect("piped stdout");
         let stderr_pipe = child.stderr.take().expect("piped stderr");
         let (tx, rx) = mpsc::channel();
@@ -230,11 +245,12 @@ impl Worker {
 
     pub fn shutdown(mut self) {
         let _ = ipc::write_request(&mut self.stdin, &Request::Shutdown, None);
-        for _ in 0..20 {
+        // Check quickly at first so well-behaved workers exit without waiting a full 50 ms tick.
+        for i in 0..28 {
             if !self.is_alive() {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(Duration::from_millis(if i < 10 { 10 } else { 50 }));
         }
         let _ = self.child.kill();
         let _ = self.child.wait();

@@ -62,28 +62,42 @@ impl Playback {
                 let out_rate = config.sample_rate().max(1) as f64;
                 let out_ch = config.channels().max(1) as usize;
                 let step = rate as f64 / out_rate;
+                let ramp_step = (1.0 / (out_rate * 0.004).max(1.0)) as f32;
                 let sh2 = sh.clone();
                 let samples2 = samples.clone();
-                let render = move |out: &mut [f32]| {
-                    if !sh2.playing.load(Ordering::Relaxed) {
+                let mut gain = 0.0f32;
+                let mut last_gen = 0u64;
+                let mut render = move |out: &mut [f32]| {
+                    let playing = sh2.playing.load(Ordering::Relaxed);
+                    if !playing && gain <= 0.0 {
                         out.fill(0.0);
                         return;
                     }
                     let gen_before = sh2.seek_gen.load(Ordering::Acquire);
+                    if gen_before != last_gen {
+                        last_gen = gen_before;
+                        gain = 0.0;
+                    }
                     let start_bits = sh2.pos.load(Ordering::Relaxed);
                     let mut pos = f64::from_bits(start_bits);
                     let mut ended = false;
-                    let scale = 1.0 / 32768.0;
+                    let scale = 1.0f32 / 32768.0;
                     for frame in out.chunks_mut(out_ch) {
-                        if ended {
-                            frame.fill(0.0);
-                            continue;
+                        if playing && !ended {
+                            gain = (gain + ramp_step).min(1.0);
+                        } else {
+                            gain = (gain - ramp_step).max(0.0);
+                            if gain <= 0.0 {
+                                frame.fill(0.0);
+                                continue;
+                            }
                         }
                         let i = pos as u64;
                         if i + 1 >= frames {
                             sh2.playing.store(false, Ordering::Relaxed);
                             sh2.finished.store(true, Ordering::Relaxed);
                             ended = true;
+                            gain = 0.0;
                             frame.fill(0.0);
                             continue;
                         }
@@ -91,22 +105,22 @@ impl Playback {
                         let one_minus_t = 1.0 - t;
                         let idx0 = (i as usize) * channels;
                         let idx1 = idx0 + channels;
+                        let gscale = scale * gain;
                         if channels == 2 {
-                            let l = (samples2[idx0] as f32 * one_minus_t + samples2[idx1] as f32 * t) * scale;
-                            let r = (samples2[idx0 + 1] as f32 * one_minus_t + samples2[idx1 + 1] as f32 * t) * scale;
-                            // Both voices centred: a call reads better mixed than split L/R.
-                            let mono = (l + r) * 0.5;
+                            let l = (samples2[idx0] as f32 * one_minus_t + samples2[idx1] as f32 * t) * gscale;
+                            let r = (samples2[idx0 + 1] as f32 * one_minus_t + samples2[idx1 + 1] as f32 * t) * gscale;
+                            // Both voices centred (0.55*L + 0.45*R / 0.45*L + 0.55*R): natural stereo width without hard L/R split.
                             if out_ch >= 2 {
-                                let out_l = mono * 0.9 + l * 0.1;
-                                let out_r = mono * 0.9 + r * 0.1;
+                                let out_l = l * 0.55 + r * 0.45;
+                                let out_r = l * 0.45 + r * 0.55;
                                 for (c, s) in frame.iter_mut().enumerate() {
                                     *s = if c % 2 == 0 { out_l } else { out_r };
                                 }
                             } else {
-                                frame[0] = mono;
+                                frame[0] = (l + r) * 0.5;
                             }
                         } else {
-                            let mono = (samples2[idx0] as f32 * one_minus_t + samples2[idx1] as f32 * t) * scale;
+                            let mono = (samples2[idx0] as f32 * one_minus_t + samples2[idx1] as f32 * t) * gscale;
                             frame.fill(mono);
                         }
                         pos += step;

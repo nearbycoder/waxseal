@@ -52,7 +52,7 @@ pub fn decode_to_speech(path: &Path, progress: &mut dyn FnMut(f32)) -> Result<Ve
         .map(|(frames, rate)| ((frames as u128 * 16_000 / rate as u128) as usize).min(16_000 * 3600 * 4))
         .unwrap_or(0);
     let mut out = Vec::with_capacity(est_samples);
-    let mut buf: Vec<f32> = Vec::new();
+    let mut buf: Vec<f32> = Vec::with_capacity(8192);
     let mut conv: Option<ToSpeech> = None;
     let mut frames_done = 0u64;
     let mut last_reported = -1.0f32;
@@ -72,11 +72,13 @@ pub fn decode_to_speech(path: &Path, progress: &mut dyn FnMut(f32)) -> Result<Ve
             Err(SymError::DecodeError(_)) => continue, // skip a corrupt packet
             Err(e) => return Err(ImportError::Decode(e.to_string())),
         };
-        let spec = decoded.spec().clone();
         let frames = decoded.frames();
         buf.clear();
         decoded.copy_to_vec_interleaved(&mut buf);
-        let c = conv.get_or_insert_with(|| ToSpeech::new(spec.rate(), spec.channels().count() as u16));
+        let c = conv.get_or_insert_with(|| {
+            let spec = decoded.spec();
+            ToSpeech::new(spec.rate(), spec.channels().count() as u16)
+        });
         c.process(&buf, &mut out);
         frames_done += frames as u64;
         if let Some(total) = total_frames.filter(|t| *t > 0) {

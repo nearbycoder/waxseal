@@ -8,11 +8,13 @@
 //! exactly `pcm_bytes` bytes of little-endian `i16` mono samples at 16 kHz. Replies on stdout
 //! are one JSON [`Reply`] per line. Logs go to stderr.
 
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read, Write};
 
 use serde::{Deserialize, Serialize};
 
 pub const SAMPLE_RATE: u32 = 16_000;
+/// Cap on a single JSON request line (8 MiB) so malformed input cannot exhaust memory.
+const MAX_REQUEST_LINE: u64 = 8 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -104,8 +106,10 @@ pub enum Reply {
 }
 
 pub fn write_request(w: &mut impl Write, req: &Request, pcm: Option<&[i16]>) -> io::Result<()> {
-    serde_json::to_writer(&mut *w, req).map_err(io::Error::other)?;
-    w.write_all(b"\n")?;
+    let mut line = Vec::with_capacity(256);
+    serde_json::to_writer(&mut line, req).map_err(io::Error::other)?;
+    line.push(b'\n');
+    w.write_all(&line)?;
     if let Some(pcm) = pcm {
         // Stream PCM bytes through a fixed stack buffer to avoid allocating a full byte copy.
         let mut buf = [0u8; 16 * 1024];
@@ -121,16 +125,21 @@ pub fn write_request(w: &mut impl Write, req: &Request, pcm: Option<&[i16]>) -> 
 
 /// Reads one request (and its PCM payload, if any). `Ok(None)` at end of input.
 pub fn read_request(r: &mut impl BufRead) -> io::Result<Option<(Request, Vec<i16>)>> {
-    let mut line = String::new();
+    let mut raw = Vec::new();
     loop {
-        line.clear();
-        if r.read_line(&mut line)? == 0 {
+        raw.clear();
+        let n = r.by_ref().take(MAX_REQUEST_LINE + 1).read_until(b'\n', &mut raw)?;
+        if n == 0 {
             return Ok(None);
         }
-        if !line.trim().is_empty() {
+        if raw.len() as u64 > MAX_REQUEST_LINE {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "request line too long"));
+        }
+        if raw.iter().any(|b| !b.is_ascii_whitespace()) {
             break;
         }
     }
+    let line = std::str::from_utf8(&raw).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     let req: Request = serde_json::from_str(line.trim()).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     let pcm = match &req {
         Request::Transcribe { pcm_bytes, .. } => {
@@ -157,8 +166,10 @@ pub fn read_request(r: &mut impl BufRead) -> io::Result<Option<(Request, Vec<i16
 }
 
 pub fn write_reply(w: &mut impl Write, reply: &Reply) -> io::Result<()> {
-    serde_json::to_writer(&mut *w, reply).map_err(io::Error::other)?;
-    w.write_all(b"\n")?;
+    let mut line = Vec::with_capacity(256);
+    serde_json::to_writer(&mut line, reply).map_err(io::Error::other)?;
+    line.push(b'\n');
+    w.write_all(&line)?;
     w.flush()
 }
 
