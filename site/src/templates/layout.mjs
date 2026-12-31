@@ -117,7 +117,7 @@ function footer(page, ctx) {
       </nav>
     </div>
     <div class="colophon">
-      <p><span class="colophon-head">Colophon.</span> Set in Newsreader, Inter and IBM Plex Mono, self-hosted from this site. Zero analytics, zero cookies and zero third-party scripts anywhere. Released under the MIT License.</p>
+      <p><span class="colophon-head">Colophon.</span> Set in Newsreader, Inter and IBM Plex Mono, self-hosted from this site. This website counts visits anonymously, without cookies. Zero third-party scripts anywhere. Released under the MIT License.</p>
       <p class="colophon-meta"><span>MIT License · Waxseal</span><span>Version ${esc(release.version)}${release.prerelease ? ' (pre-release)' : ''}</span></p>
     </div>
   </div>

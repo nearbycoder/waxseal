@@ -5,7 +5,7 @@ third-party notices, and a 404 page. Built by a zero-dependency Node script (`bu
 Node 22 or later) from `src/` into `dist/`, and deployed to GitHub Pages at
 <https://nearbycoder.github.io/waxseal-site/>.
 
-Zero analytics, zero cookies, zero third-party scripts, fonts or CDNs.
+Visits are counted anonymously with our own server. Zero cookies, zero third-party scripts, fonts or CDNs.
 
 ## Commands
 

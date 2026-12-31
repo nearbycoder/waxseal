@@ -1,20 +1,20 @@
 ---
 title: Privacy policy
-description: How Waxseal handles information. The free, open-source app keeps your recordings on your computer and sends no telemetry; this website runs no analytics.
-lede: The short version is that your meetings never leave your computer, and we collect nothing from you. The long version follows.
-updated: 2026-12-01
+description: How Waxseal handles information. The free, open-source app keeps your recordings on your computer and sends no telemetry; this website counts visits without cookies.
+lede: The short version is that your meetings never leave your computer, and the app collects nothing from you. The long version follows.
+updated: 2026-12-30
 ---
 
 ## In brief
 
 - **Your meetings stay on your computer.** Waxseal records, transcribes and summarizes on your own computer. Audio, transcripts and notes are never sent to us or to anyone else.
 - **No account, no telemetry, no payments.** Waxseal is free, open-source software under the MIT License. It connects to the internet for two things only: to download its models, and to check for updates, which you can switch off.
-- **This website runs no analytics, sets no cookies and loads no third-party scripts.** Every font, stylesheet and image is served directly from this static site.
+- **This website counts visits anonymously, sets no cookies and loads no third-party scripts.** Every font, stylesheet and image is served directly from this static site.
 - **You can verify every claim.** The complete source code is public at [github.com/nearbycoder/waxseal]({{repoUrl}}).
 
 ## Scope
 
-This policy covers the Waxseal desktop application (v1.0.0 and later) and the static project website at {{siteUrl}}. Waxseal is maintained as an open-source project on GitHub and does not operate user accounts, backend servers, cloud storage or payment processors.
+This policy covers the Waxseal desktop application (v1.0.0 and later) and the static project website at {{siteUrl}}. Waxseal is maintained as an open-source project on GitHub and does not operate user accounts, backend servers for the app, cloud storage or payment processors.
 
 ## The Waxseal app
 
@@ -49,7 +49,7 @@ Waxseal records conversations that you take part in on your own computer. Becaus
 
 ## This website
 
-- **No analytics, no tracking, no third-party scripts.** There are no analytics scripts, tracking pixels, advertising tags, social widgets or third-party CDNs on this website. Fonts, styles and images are self-hosted.
+- **Visit counts, no third-party scripts.** This website counts page views and downloads with our own server. It sets no cookies and stores nothing in your browser for this. There are no tracking pixels, advertising tags, social widgets or third-party CDNs on this website. Fonts, styles and images are self-hosted.
 - **Hosting.** This static website is hosted on GitHub Pages, and release binaries are hosted on GitHub Releases, both operated by GitHub, Inc. GitHub may log standard technical information (such as IP addresses) to operate and secure its infrastructure. See the [GitHub General Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 - **Cookies and local storage.** This website sets no cookies. Your browser's `localStorage` remembers only your light or dark theme preference (`waxseal-theme`) on your own device; it is never sent over the network.
 
