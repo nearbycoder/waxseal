@@ -3,7 +3,7 @@
 //  - every page: lang, one <h1>, title, description, canonical under siteUrl, CSP,
 //    Open Graph and Twitter tags, an og:image that exists, valid JSON-LD
 //  - every internal href/src/srcset resolves under the base path; #fragments exist
-//  - zero third-party scripts, styles or fonts anywhere
+//  - zero third-party scripts, styles or fonts anywhere, apart from our own visit counter
 //  - sitemap.xml lists only pages that exist
 //   node scripts/check.mjs             rules above
 //   node scripts/check.mjs --validate  also run html-validate (via npx)
@@ -97,9 +97,10 @@ for (const [file, src] of docs) {
     }
   }
 
-  // Zero third-party resources anywhere
+  // Zero third-party resources anywhere, apart from our own visit counter
   for (const m of src.matchAll(/<(script|link|img|source|video|iframe)\b[^>]*\s(?:src|href|srcset)="(https?:)?\/\/([^/"]+)/g)) {
     if (m[1] === 'link' && /rel="(canonical|alternate)"/.test(m[0])) continue;
+    if (m[1] === 'script' && config.counter && src.startsWith(config.counter + '"', m.index + m[0].indexOf('src="') + 5)) continue;
     fail(file, `third-party ${m[1]} from ${m[3]}`);
   }
 

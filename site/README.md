@@ -33,6 +33,7 @@ if it is not in the usual location. `lighthouse` and `check -- --validate` run v
 | `basePath` | Path prefix for internal links (`/waxseal-site` for GitHub Pages; `""` for a custom domain). |
 | `releasesRepo` | `owner/repo` hosting the GitHub Releases (`nearbycoder/waxseal`). |
 | `repoUrl` | Full URL to the public source repository. |
+| `counter` | Script of our own visit counter. Left out of dev builds and of builds with another `WAXSEAL_SITE_URL`. |
 
 Environment overrides: `WAXSEAL_SITE_URL`, `WAXSEAL_BASE_PATH`, and `PORT`.
 

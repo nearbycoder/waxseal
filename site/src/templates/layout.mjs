@@ -15,14 +15,14 @@ const HEAD_SCRIPT =
 
 const HEAD_SCRIPT_HASH = `sha256-${createHash('sha256').update(HEAD_SCRIPT).digest('base64')}`;
 
-const CSP = [
+const csp = (counter) => [
   "default-src 'self'",
-  `script-src 'self' '${HEAD_SCRIPT_HASH}'`,
+  `script-src 'self' '${HEAD_SCRIPT_HASH}'${counter}`,
   "style-src 'self'",
   "img-src 'self' data:",
   "font-src 'self'",
   "media-src 'self'",
-  "connect-src 'self'",
+  `connect-src 'self'${counter}`,
   "frame-src 'none'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -144,7 +144,7 @@ export function renderPage(page, ctx) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="${CSP}">
+<meta http-equiv="Content-Security-Policy" content="${csp(config.counter ? ` ${new URL(config.counter).origin}` : '')}">
 <title>${esc(title)}</title>
 <script>${HEAD_SCRIPT}</script>
 ${preloads.map((f) => `<link rel="preload" href="${url('/assets/fonts/' + f)}" as="font" type="font/woff2" crossorigin>`).join('\n')}
@@ -178,7 +178,8 @@ ${jsonLd.map((j) => `<script type="application/ld+json">${JSON.stringify(j).repl
 ${scripts
   .filter((s) => assets.js[s])
   .map((s) => `<script src="${assets.js[s]}" integrity="${assets.jsIntegrity[s]}" defer></script>`)
-  .join('\n')}
+  .join('\n')}${config.counter ? `
+<script async crossorigin="anonymous" referrerpolicy="no-referrer" src="${config.counter}"></script>` : ''}
 </head>
 <body class="${page.bodyClass ?? ''}" data-base="${esc(config.basePath)}">
 <a class="skip-link" href="#main">Skip to content</a>

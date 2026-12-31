@@ -64,6 +64,8 @@ async function loadConfig({ dev }) {
   if (config.basePath && !config.basePath.startsWith('/')) config.basePath = '/' + config.basePath;
   config.repoUrl = trimSlash(config.repoUrl || `https://github.com/${config.releasesRepo}`);
   config.dev = !!dev;
+  // The visit counter belongs to the public site only, not to dev builds or copies hosted elsewhere.
+  if (config.dev || config.siteUrl !== trimSlash(raw.siteUrl)) config.counter = '';
   return config;
 }
 
